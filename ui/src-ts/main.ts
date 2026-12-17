@@ -199,7 +199,9 @@ async function boot(): Promise<void> {
         renderHandoffQueue(roster, characters, activeSlug, handleOpenHandoffInDesk);
       },
       onUndo: () => {
-        handoffSummary.value = summary;
+        if (!handoffSummary.value.trim()) {
+          handoffSummary.value = summary;
+        }
       },
       onChange: syncRecallUi,
     });

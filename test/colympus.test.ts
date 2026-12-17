@@ -69,8 +69,8 @@ test('public OSS repository contains zero Store prices or Store IAP SKUs and enf
     'roster/characters.json',
     'ui/index.html',
     'ui/dist/main.js',
-    'app/src-tauri/src/lib.rs',
-    'app/src-tauri/tauri.conf.json',
+    'desktop-linux/src-tauri/src/lib.rs',
+    'desktop-linux/src-tauri/tauri.conf.json',
   ]) {
     const content = readFileSync(join(ROOT, rel), 'utf8');
     assert.equal(content.includes('99.99'), false, `Unexpected Store price in ${rel}`);
@@ -81,6 +81,15 @@ test('public OSS repository contains zero Store prices or Store IAP SKUs and enf
       `Unexpected Store SKU in ${rel}`,
     );
     assert.equal(content.includes('ColoradoStartups.Colympus'), false, `Unexpected MSIX ID in ${rel}`);
+  }
+
+  for (const forbidden of [
+    'desktop-linux/src-tauri/icons/icon.icns',
+    'desktop-linux/src-tauri/icons/icon.ico',
+    'desktop-linux/src-tauri/Entitlements.plist',
+    'desktop-linux/src-tauri/windows/AppxManifest.xml',
+  ]) {
+    assert.equal(existsSync(join(ROOT, forbidden)), false, `Store artifact must stay private: ${forbidden}`);
   }
 });
 
@@ -146,7 +155,7 @@ test('compiled dist-pkg binary works via symlink and dist-pkg/roster.mjs loads a
       ],
       { encoding: 'utf8' },
     );
-    assert.ok(out.includes('Updated'));
+    assert.equal(out.split('Updated').length - 1, 1, 'CLI must execute exactly once per invocation');
     assert.ok(readFileSync(cfgPath, 'utf8').includes('https://legallas.coloradostartups.workers.dev/mcp'));
 
     const rosterMod = await import(pathToFileURL(join(ROOT, 'dist-pkg', 'roster.mjs')).href);

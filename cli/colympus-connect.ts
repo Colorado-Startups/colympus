@@ -2,10 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Tier 5 local MCP config auto-wirer and portable Teammate Pack exporter.
 
-import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { removeClientConfig, writeClientConfig } from '@colorado-startups/character-kit/connect';
 import { buildTeammatePack } from '@colorado-startups/character-kit/pack';
 import { getClient } from '@colorado-startups/character-kit/registry';
@@ -117,17 +116,4 @@ export function runCli(argv: string[]): void {
   });
   const action = res.changed ? 'Updated' : 'No change for';
   process.stdout.write(`${action} ${res.filePath} (dir: ${dirname(res.filePath)})\n`);
-}
-
-function isDirectEntry(): boolean {
-  if (!process.argv[1]) return false;
-  try {
-    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-  }
-}
-
-if (isDirectEntry()) {
-  runCli(process.argv.slice(2));
 }

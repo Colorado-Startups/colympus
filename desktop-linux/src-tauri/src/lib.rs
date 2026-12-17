@@ -68,17 +68,7 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("Colympus OSS could not start");
 
-    app.run(|app, event| {
-        #[cfg(target_os = "macos")]
-        if let tauri::RunEvent::Reopen { .. } = event
-            && let Some(w) = app.get_webview_window("main")
-        {
-            let _ = w.show();
-            let _ = w.set_focus();
-        }
-        #[cfg(not(target_os = "macos"))]
-        let _ = (app, event);
-    });
+    app.run(|_, _| {});
 }
 
 #[cfg(test)]

@@ -1,5 +1,5 @@
 node_modules/
 ui/dist/
 dist-pkg/
-app/src-tauri/target/
+desktop-linux/src-tauri/target/
 .DS_Store

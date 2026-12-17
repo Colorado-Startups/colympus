@@ -17,6 +17,12 @@ interface TranscriptEntry {
 
 const MAX_TRANSCRIPT_ENTRIES = 40;
 const MAX_LIVE_MESSAGES = 24;
+const MAX_HISTORY_MSG_CHARS = 12000;
+
+function clipHistoryContent(text: string): string {
+  if (text.length <= MAX_HISTORY_MSG_CHARS) return text;
+  return `${text.slice(0, MAX_HISTORY_MSG_CHARS)}... [truncated for follow-up history]`;
+}
 
 const KEY_BY_PROVIDER: Partial<Record<DeskProvider, string>> = {
   anthropic: 'anthropic_api_key',
@@ -55,6 +61,7 @@ export function initDesk(opts: {
   let lastReply = getSampleReply(activeCharacter, '');
 
   const transcriptsBySlug = new Map<string, TranscriptEntry[]>();
+  const draftsBySlug = new Map<string, string>();
   const liveHistoryByScope = new Map<string, DeskMessage[]>();
   const consentedProviders = new Set<DeskProvider>();
 
@@ -180,6 +187,7 @@ export function initDesk(opts: {
     const prompt = promptInput.value.trim();
     if (!prompt) return;
     promptInput.value = '';
+    draftsBySlug.delete(activeCharacter.slug);
 
     const targetCharacter = activeCharacter;
     pushTranscript(targetCharacter, 'user', prompt);
@@ -198,7 +206,10 @@ export function initDesk(opts: {
     const cloudConsentGranted = isCloudProvider(mode) ? consentedProviders.has(mode) : false;
     const scopeKey = `${targetCharacter.slug}:${mode}`;
     const priorLiveTurns = liveHistoryByScope.get(scopeKey) ?? [];
-    const outgoingMessages: DeskMessage[] = [...priorLiveTurns, { role: 'user', content: prompt }];
+    const outgoingMessages: DeskMessage[] = [
+      ...priorLiveTurns,
+      { role: 'user', content: clipHistoryContent(prompt) },
+    ];
 
     try {
       const res = await opts.ipc.characterDeskChat({
@@ -211,8 +222,9 @@ export function initDesk(opts: {
       });
       lastReply = res.reply;
       const updatedTurns: DeskMessage[] = [
-        ...outgoingMessages,
-        { role: 'assistant', content: res.reply },
+        ...priorLiveTurns,
+        { role: 'user', content: clipHistoryContent(prompt) },
+        { role: 'assistant', content: clipHistoryContent(res.reply) },
       ];
       liveHistoryByScope.set(scopeKey, updatedTurns.slice(-MAX_LIVE_MESSAGES));
       pushTranscript(targetCharacter, 'assistant', `${targetCharacter.name}: ${res.reply}`);
@@ -228,7 +240,9 @@ export function initDesk(opts: {
   return {
     setCharacter(character: UiCharacter): void {
       if (character.slug !== activeCharacter.slug) {
+        draftsBySlug.set(activeCharacter.slug, promptInput.value);
         activeCharacter = character;
+        promptInput.value = draftsBySlug.get(character.slug) ?? '';
         renderActiveTranscript();
       }
     },
@@ -236,7 +250,10 @@ export function initDesk(opts: {
       isUnlocked = unlocked;
     },
     loadPrompt(text: string): void {
-      promptInput.value = text;
+      const existing = promptInput.value.trim();
+      const next = existing ? `${existing}\n\n${text}` : text;
+      promptInput.value = next;
+      draftsBySlug.set(activeCharacter.slug, next);
       promptInput.focus();
     },
   };
