@@ -201,6 +201,8 @@ async function boot(): Promise<void> {
       onUndo: () => {
         if (!handoffSummary.value.trim()) {
           handoffSummary.value = summary;
+        } else {
+          handleOpenHandoffInDesk({ from: sourceSlug, to: target, summary });
         }
       },
       onChange: syncRecallUi,

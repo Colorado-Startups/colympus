@@ -208,7 +208,7 @@ export function initDesk(opts: {
     const priorLiveTurns = liveHistoryByScope.get(scopeKey) ?? [];
     const outgoingMessages: DeskMessage[] = [
       ...priorLiveTurns,
-      { role: 'user', content: clipHistoryContent(prompt) },
+      { role: 'user', content: prompt },
     ];
 
     try {
