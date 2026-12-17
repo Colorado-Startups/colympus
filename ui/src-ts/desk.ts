@@ -17,11 +17,27 @@ interface TranscriptEntry {
 
 const MAX_TRANSCRIPT_ENTRIES = 40;
 const MAX_LIVE_MESSAGES = 24;
-const MAX_HISTORY_MSG_CHARS = 12000;
+const MAX_NATIVE_PROMPT_BYTES = 32768;
+const MAX_HISTORY_MSG_BYTES = 16000;
+const UTF8_ENCODER = new TextEncoder();
 
-function clipHistoryContent(text: string): string {
-  if (text.length <= MAX_HISTORY_MSG_CHARS) return text;
-  return `${text.slice(0, MAX_HISTORY_MSG_CHARS)}... [truncated for follow-up history]`;
+export function utf8ByteLength(text: string): number {
+  return UTF8_ENCODER.encode(text).length;
+}
+
+export function clipHistoryContent(text: string, maxBytes = MAX_HISTORY_MSG_BYTES): string {
+  if (utf8ByteLength(text) <= maxBytes) return text;
+  const suffix = '... [truncated for follow-up history]';
+  const budget = Math.max(0, maxBytes - utf8ByteLength(suffix));
+  let used = 0;
+  let out = '';
+  for (const ch of text) {
+    const chBytes = UTF8_ENCODER.encode(ch).length;
+    if (used + chBytes > budget) break;
+    out += ch;
+    used += chBytes;
+  }
+  return `${out}${suffix}`;
 }
 
 const KEY_BY_PROVIDER: Partial<Record<DeskProvider, string>> = {
@@ -186,13 +202,24 @@ export function initDesk(opts: {
     ev.preventDefault();
     const prompt = promptInput.value.trim();
     if (!prompt) return;
-    promptInput.value = '';
-    draftsBySlug.delete(activeCharacter.slug);
 
     const targetCharacter = activeCharacter;
+    const mode = providerSelect.value as DeskMode;
+    const isLiveRequest = mode !== 'sample' && isUnlocked && Boolean(opts.ipc);
+    const promptBytes = utf8ByteLength(prompt);
+    if (isLiveRequest && promptBytes > MAX_NATIVE_PROMPT_BYTES) {
+      pushTranscript(
+        targetCharacter,
+        'assistant',
+        `${targetCharacter.name} Desk error: Prompt exceeds the 32 KiB limit (${promptBytes} bytes). Edit your draft above before resending.`,
+      );
+      return;
+    }
+
+    promptInput.value = '';
+    draftsBySlug.delete(activeCharacter.slug);
     pushTranscript(targetCharacter, 'user', prompt);
 
-    const mode = providerSelect.value as DeskMode;
     if (mode === 'sample' || !isUnlocked || !opts.ipc) {
       const preview = getSampleReply(targetCharacter, prompt);
       const prefix = !isUnlocked && mode !== 'sample'

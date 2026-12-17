@@ -165,3 +165,12 @@ test('compiled dist-pkg binary works via symlink and dist-pkg/roster.mjs loads a
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('clipHistoryContent caps multibyte UTF-8 replies safely under the 32 KiB limit', async () => {
+  const { clipHistoryContent, utf8ByteLength } = await import('../ui/src-ts/desk.ts');
+  const emojiStorm = '🦀'.repeat(12000);
+  assert.equal(utf8ByteLength(emojiStorm), 48000);
+  const clipped = clipHistoryContent(emojiStorm);
+  assert.ok(utf8ByteLength(clipped) <= 16000);
+  assert.ok(utf8ByteLength(clipped) < 32768);
+});

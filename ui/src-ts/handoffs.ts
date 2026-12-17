@@ -18,11 +18,21 @@ export function createColympusRoster(
   );
 }
 
+export interface RecalledHandoffDraft {
+  readonly id: string;
+  readonly from: string;
+  readonly to: string;
+  readonly summary: string;
+}
+
 export function renderHandoffQueue(
   roster: RosterManager,
   characters: readonly UiCharacter[],
   activeSlug: string,
   onOpenInDesk?: (item: { id: string; from: string; to: string; summary: string }) => void,
+  recalledDrafts: readonly RecalledHandoffDraft[] = [],
+  onRestoreRecalled?: (draft: RecalledHandoffDraft) => void,
+  onDismissRecalled?: (id: string) => void,
 ): void {
   const select = document.getElementById('handoffTargetSelect') as HTMLSelectElement | null;
   const list = document.getElementById('handoffQueue');
@@ -46,12 +56,49 @@ export function renderHandoffQueue(
 
   const snap = roster.snapshot();
   list.replaceChildren();
-  if (snap.handoffs.length === 0) {
+  if (snap.handoffs.length === 0 && recalledDrafts.length === 0) {
     const empty = document.createElement('li');
     empty.className = 'hint';
     empty.textContent = 'No teammate handoffs queued yet.';
     list.appendChild(empty);
     return;
+  }
+
+  for (const draft of recalledDrafts) {
+    const li = document.createElement('li');
+    li.className = 'handoff-item';
+
+    const label = document.createElement('span');
+    label.textContent = `[Recalled draft] ${draft.from} -> ${draft.to}: ${draft.summary}`;
+    li.appendChild(label);
+
+    const actions = document.createElement('div');
+    actions.className = 'approve-actions';
+
+    if (onRestoreRecalled) {
+      const restoreBtn = document.createElement('button');
+      restoreBtn.type = 'button';
+      restoreBtn.className = 'btn btn-secondary';
+      restoreBtn.textContent = 'Restore Draft';
+      restoreBtn.addEventListener('click', () => {
+        onRestoreRecalled(draft);
+      });
+      actions.appendChild(restoreBtn);
+    }
+
+    if (onDismissRecalled) {
+      const dismissBtn = document.createElement('button');
+      dismissBtn.type = 'button';
+      dismissBtn.className = 'btn btn-ghost';
+      dismissBtn.textContent = 'Dismiss';
+      dismissBtn.addEventListener('click', () => {
+        onDismissRecalled(draft.id);
+      });
+      actions.appendChild(dismissBtn);
+    }
+
+    li.appendChild(actions);
+    list.appendChild(li);
   }
 
   for (const item of snap.handoffs) {
@@ -83,7 +130,15 @@ export function renderHandoffQueue(
     doneBtn.disabled = item.status === 'completed';
     doneBtn.addEventListener('click', () => {
       roster.completeHandoff(item.id);
-      renderHandoffQueue(roster, characters, activeSlug, onOpenInDesk);
+      renderHandoffQueue(
+        roster,
+        characters,
+        activeSlug,
+        onOpenInDesk,
+        recalledDrafts,
+        onRestoreRecalled,
+        onDismissRecalled,
+      );
     });
     actions.appendChild(doneBtn);
 

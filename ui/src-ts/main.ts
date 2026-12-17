@@ -5,7 +5,11 @@ import {
   type EntitlementSnapshot,
 } from '@colorado-startups/character-kit/app';
 import { initDesk } from './desk.ts';
-import { createColympusRoster, renderHandoffQueue } from './handoffs.ts';
+import {
+  createColympusRoster,
+  renderHandoffQueue,
+  type RecalledHandoffDraft,
+} from './handoffs.ts';
 import type { UiCharacter, UiRosterManifest } from './types.ts';
 import { renderWizardForCharacter } from './wizard.ts';
 
@@ -114,10 +118,41 @@ async function boot(): Promise<void> {
     initialUnlocked: isSlugUnlocked(characters[0].slug),
   });
 
+  const recalledDrafts: RecalledHandoffDraft[] = [];
+
   const handleOpenHandoffInDesk = (item: { from: string; to: string; summary: string }): void => {
     activeSlug = item.to;
     selectActiveCharacter();
     desk.loadPrompt(`[Handoff from ${item.from}] ${item.summary}`);
+  };
+
+  const handleRestoreRecalled = (draft: RecalledHandoffDraft): void => {
+    const idx = recalledDrafts.findIndex((d) => d.id === draft.id);
+    if (idx !== -1) recalledDrafts.splice(idx, 1);
+    activeSlug = draft.from;
+    selectActiveCharacter();
+    handoffSelect.value = draft.to;
+    const existing = handoffSummary.value.trim();
+    handoffSummary.value = existing ? `${existing} | ${draft.summary}` : draft.summary;
+    renderCurrentHandoffs();
+  };
+
+  const handleDismissRecalled = (id: string): void => {
+    const idx = recalledDrafts.findIndex((d) => d.id === id);
+    if (idx !== -1) recalledDrafts.splice(idx, 1);
+    renderCurrentHandoffs();
+  };
+
+  const renderCurrentHandoffs = (): void => {
+    renderHandoffQueue(
+      roster,
+      characters,
+      activeSlug,
+      handleOpenHandoffInDesk,
+      recalledDrafts,
+      handleRestoreRecalled,
+      handleDismissRecalled,
+    );
   };
 
   const renderRoster = (): void => {
@@ -177,7 +212,7 @@ async function boot(): Promise<void> {
     desk.setCharacter(active);
     desk.setUnlocked(unlocked);
     renderWizardForCharacter(active, manifest.featuredOssClientId);
-    renderHandoffQueue(roster, characters, active.slug, handleOpenHandoffInDesk);
+    renderCurrentHandoffs();
   };
 
   const handoffForm = document.getElementById('handoffForm') as HTMLFormElement;
@@ -188,21 +223,24 @@ async function boot(): Promise<void> {
     const summary = handoffSummary.value.trim();
     const target = handoffSelect.value;
     const sourceSlug = activeSlug;
+    const recallId = `handoff-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     if (!summary || !target) return;
     handoffSummary.value = '';
     recallQueue.arm({
-      id: `handoff-${Date.now()}`,
+      id: recallId,
       label: `10s Recall: ${sourceSlug} -> ${target} handoff`,
       originMode: 'sample',
       onCommit: () => {
         roster.enqueueHandoff({ from: sourceSlug, to: target, summary });
-        renderHandoffQueue(roster, characters, activeSlug, handleOpenHandoffInDesk);
+        renderCurrentHandoffs();
       },
       onUndo: () => {
-        if (!handoffSummary.value.trim()) {
+        if (!handoffSummary.value.trim() && activeSlug === sourceSlug) {
+          handoffSelect.value = target;
           handoffSummary.value = summary;
         } else {
-          handleOpenHandoffInDesk({ from: sourceSlug, to: target, summary });
+          recalledDrafts.unshift({ id: recallId, from: sourceSlug, to: target, summary });
+          renderCurrentHandoffs();
         }
       },
       onChange: syncRecallUi,
