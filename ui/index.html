@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' ipc: http://ipc.localhost; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Colympus Coworking Space</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="crest" aria-hidden="true">C</div>
+      <div>
+        <h1 class="brand-title">Colympus</h1>
+        <p class="brand-subtitle">10 Mythical AI Teammates</p>
+      </div>
+    </div>
+    <div class="status-pills">
+      <span class="pill pill-xp" id="xpBadge">850 XP · Level 2</span>
+      <span class="pill pill-shields" id="shieldsBadge">5/5 Boss Shields Active</span>
+      <button type="button" class="btn btn-ghost" id="themeToggle">Dark Mode</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="roster-rail" aria-label="Colympus Teammates">
+      <div class="rail-header">
+        <h2>Team Roster (10)</h2>
+        <span class="hint" id="unlockSummary">All desks open</span>
+      </div>
+      <div id="rosterList" class="roster-list"></div>
+      <div id="storeAdapterSlot" class="store-slot" hidden></div>
+    </aside>
+
+    <section class="desk-stage">
+      <article class="hero-card" id="activeHero"></article>
+
+      <div id="recallBanner" class="recall-banner" hidden>
+        <span id="recallText">External draft queued</span>
+        <button type="button" class="btn btn-warn" id="recallUndoBtn">Undo Action</button>
+      </div>
+
+      <section class="panel" aria-labelledby="deskHeading">
+        <div class="panel-head">
+          <h2 id="deskHeading">Direct Character Desk</h2>
+          <div class="desk-controls">
+            <label for="deskProviderSelect" class="sr-only">Inference Provider</label>
+            <select id="deskProviderSelect" class="select">
+              <option value="sample">Sample Mode ($0 preview)</option>
+              <option value="ollama_local">Local Ollama (127.0.0.1:11434)</option>
+              <option value="anthropic">Anthropic (BYOK Keychain)</option>
+              <option value="openai">OpenAI (BYOK Keychain)</option>
+              <option value="gemini">Gemini (BYOK Keychain)</option>
+              <option value="openrouter">OpenRouter (BYOK Keychain)</option>
+            </select>
+            <label for="deskModelInput" class="sr-only">Model</label>
+            <input id="deskModelInput" class="input" type="text" value="llama3.2" placeholder="Model name (any open-weight or cloud ID)">
+            <button type="button" class="btn btn-ghost" id="voiceBtn">Speak Reply</button>
+          </div>
+        </div>
+
+        <div id="byokConsentBox" class="consent-box" hidden>
+          <p class="consent-copy">
+            <strong>Cloud Privacy Consent:</strong> Prompts sent to your selected cloud BYOK API leave this device for inference only. Local Ollama runs stay 100% on 127.0.0.1.
+          </p>
+          <div class="consent-row">
+            <label class="checkbox-label">
+              <input type="checkbox" id="cloudConsentCheck">
+              <span>I consent to sending prompts to this cloud BYOK provider</span>
+            </label>
+            <div class="key-save-group">
+              <input id="byokKeyInput" class="input input-sm" type="password" placeholder="Save API key to OS Keychain" autocomplete="off">
+              <button type="button" class="btn btn-secondary" id="saveKeyBtn">Save Key</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="deskTranscript" class="transcript" aria-live="polite"></div>
+
+        <form id="deskForm" class="desk-form">
+          <textarea id="deskPromptInput" class="textarea" rows="3" placeholder="Ask this teammate to review, plan, audit, or draft..."></textarea>
+          <div class="form-actions">
+            <button type="button" class="btn btn-ghost" id="micBtn">Voice Input</button>
+            <button type="submit" class="btn btn-primary" id="deskSendBtn">Send to Desk</button>
+          </div>
+        </form>
+      </section>
+
+      <div class="two-col">
+        <section class="panel" aria-labelledby="wizardHeading">
+          <div class="panel-head">
+            <h2 id="wizardHeading">Hermes-First Setup Wizard</h2>
+            <span class="badge badge-mit">MIT Open Source</span>
+          </div>
+          <div id="featuredHostCard" class="featured-host"></div>
+          <details class="drawer" id="otherHostsDrawer">
+            <summary>Already use another AI app? (18 supported hosts)</summary>
+            <div id="otherHostsList" class="host-drawer-list"></div>
+          </details>
+        </section>
+
+        <section class="panel" aria-labelledby="handoffHeading">
+          <div class="panel-head">
+            <h2 id="handoffHeading">Cross-Character Handoffs</h2>
+            <span class="badge">Live Queue</span>
+          </div>
+          <form id="handoffForm" class="handoff-form">
+            <label for="handoffTargetSelect" class="sr-only">Target Teammate</label>
+            <select id="handoffTargetSelect" class="select"></select>
+            <input id="handoffSummaryInput" class="input" type="text" placeholder="Task note to pass to teammate...">
+            <button type="submit" class="btn btn-secondary">Hand Off</button>
+          </form>
+          <ul id="handoffQueue" class="handoff-list"></ul>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

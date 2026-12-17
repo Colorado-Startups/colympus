@@ -1,0 +1,46 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Main window capabilities for Colympus (excludes isolated approval-window commands).",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "opener:default",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        { "url": "https://*" },
+        { "url": "http://127.0.0.1:*" },
+        { "url": "goose://extension*" }
+      ]
+    },
+    "dialog:default",
+    "character-kit:allow-secret-has",
+    "character-kit:allow-secret-set",
+    "character-kit:allow-secret-delete",
+    "character-kit:allow-secret-clear-all",
+    "character-kit:allow-cf-connect",
+    "character-kit:allow-cf-disconnect",
+    "character-kit:allow-cf-accounts",
+    "character-kit:allow-cf-deploy",
+    "character-kit:allow-cf-set-secrets",
+    "character-kit:allow-cf-remove",
+    "character-kit:allow-gh-device-start",
+    "character-kit:allow-gh-device-poll",
+    "character-kit:allow-gh-disconnect",
+    "character-kit:allow-gh-orgs",
+    "character-kit:allow-gh-create-repo",
+    "character-kit:allow-oauth-loopback-start",
+    "character-kit:allow-oauth-loopback-wait",
+    "character-kit:allow-http-request",
+    "character-kit:allow-fetch-public-https",
+    "character-kit:allow-save-download",
+    "character-kit:allow-state-load",
+    "character-kit:allow-state-save",
+    "character-kit:allow-iap-catalog",
+    "character-kit:allow-iap-entitlements",
+    "character-kit:allow-iap-purchase",
+    "character-kit:allow-iap-restore",
+    "character-kit:allow-character-desk-chat"
+  ]
+}

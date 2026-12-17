@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { AI_CLIENTS } from '@colorado-startups/character-kit/registry';
+import { exportTeammatePack, wireClientConfig } from '../cli/colympus-connect.ts';
+import { CHARACTERS, ENDOWED_XP, FEATURED_OSS_CLIENT_ID, getSampleReply } from '../roster/index.ts';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+test('roster defines all 10 mythical teammates, Hermes #1, and 512px portraits', () => {
+  assert.equal(CHARACTERS.length, 10);
+  assert.equal(FEATURED_OSS_CLIENT_ID, 'hermes');
+  assert.equal(ENDOWED_XP, 850);
+
+  const expectedSlugs = [
+    'assistwen',
+    'calendriel',
+    'gameia',
+    'guildalf',
+    'leaderbeard',
+    'legallas',
+    'linken',
+    'perkules',
+    'resourzeus',
+    'webseidon',
+  ];
+  assert.deepEqual(
+    CHARACTERS.map((c) => c.slug),
+    expectedSlugs,
+  );
+
+  for (const character of CHARACTERS) {
+    const avatarPath = join(ROOT, 'ui', character.avatar.replace('./', ''));
+    assert.equal(existsSync(avatarPath), true, `Missing portrait for ${character.slug}`);
+    assert.ok(character.sampleQuests.length >= 2);
+    assert.ok(character.handoffTargets.length >= 2);
+    assert.ok(getSampleReply(character.slug, '').includes('Sample Mode'));
+  }
+});
+
+test('wizard registry keeps Hermes first and excludes OpenBot and Cherry Studio', () => {
+  assert.equal(AI_CLIENTS.length, 19);
+  assert.equal(AI_CLIENTS[0]?.id, 'hermes');
+  const ids = new Set(AI_CLIENTS.map((c) => c.id));
+  assert.equal(ids.has('openbot'), false);
+  assert.equal(ids.has('cherry-studio'), false);
+});
+
+test('public OSS repository contains zero Store prices or Store IAP SKUs and enforces strict CSP', () => {
+  const indexHtml = readFileSync(join(ROOT, 'ui', 'dist', 'index.html'), 'utf8');
+  const approveHtml = readFileSync(join(ROOT, 'ui', 'dist', 'approve.html'), 'utf8');
+  for (const html of [indexHtml, approveHtml]) {
+    assert.match(html, /default-src 'self'/);
+    assert.match(html, /base-uri 'none'/);
+    assert.match(html, /form-action 'none'/);
+    assert.equal(/'unsafe-inline'|'unsafe-eval'/.test(html), false);
+    assert.equal(/<script(?![^>]*\ssrc=)/i.test(html), false);
+  }
+
+  for (const rel of [
+    'package.json',
+    'README.md',
+    'roster/characters.json',
+    'ui/index.html',
+    'ui/dist/main.js',
+    'app/src-tauri/src/lib.rs',
+    'app/src-tauri/tauri.conf.json',
+  ]) {
+    const content = readFileSync(join(ROOT, rel), 'utf8');
+    assert.equal(content.includes('99.99'), false, `Unexpected Store price in ${rel}`);
+    assert.equal(content.includes('499.99'), false, `Unexpected Store price in ${rel}`);
+    assert.equal(
+      content.includes('org.coloradostartups.colympus.full_team'),
+      false,
+      `Unexpected Store SKU in ${rel}`,
+    );
+    assert.equal(content.includes('ColoradoStartups.Colympus'), false, `Unexpected MSIX ID in ${rel}`);
+  }
+});
+
+test('Tier 5 CLI auto-wirer writes and removes Hermes YAML config and exports Teammate Pack ZIP', () => {
+  const dir = mkdtempSync(join(os.tmpdir(), 'colympus-cli-'));
+  try {
+    const cfgPath = join(dir, 'config.yaml');
+    const writeRes = wireClientConfig({
+      clientId: 'hermes',
+      characterSlug: 'legallas',
+      mcpUrl: 'https://legallas.example.workers.dev/mcp',
+      filePath: cfgPath,
+    });
+    assert.equal(writeRes.changed, true);
+    const yaml = readFileSync(cfgPath, 'utf8');
+    assert.ok(yaml.includes('mcp_servers:'));
+    assert.ok(yaml.includes('legallas:'));
+    assert.ok(yaml.includes('https://legallas.example.workers.dev/mcp'));
+
+    const rmRes = wireClientConfig({
+      clientId: 'hermes',
+      characterSlug: 'legallas',
+      mcpUrl: 'https://legallas.example.workers.dev/mcp',
+      filePath: cfgPath,
+      remove: true,
+    });
+    assert.equal(rmRes.changed, true);
+    assert.equal(readFileSync(cfgPath, 'utf8').includes('legallas:'), false);
+
+    const exported = exportTeammatePack({
+      characterSlug: 'webseidon',
+      mcpUrl: 'https://webseidon.example.workers.dev/mcp',
+      outDir: join(dir, 'packs'),
+    });
+    assert.equal(existsSync(exported.zipPath), true);
+    assert.equal(exported.pack.agentJson.schemaVersion, 'a2a/1.0');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

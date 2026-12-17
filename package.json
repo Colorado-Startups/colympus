@@ -1,0 +1,38 @@
+{
+  "name": "@colorado-startups/colympus",
+  "version": "1.0.0",
+  "description": "Open-source coworking space for your 10 mythical AI teammates (Hermes-first, Free Linux app, CLI auto-wirer).",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "colympus-connect": "./cli/colympus-connect.ts"
+  },
+  "exports": {
+    ".": "./cli/colympus-connect.ts",
+    "./roster": "./roster/index.ts",
+    "./roster/characters.json": "./roster/characters.json"
+  },
+  "files": [
+    "cli/",
+    "roster/",
+    "ui/",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build:ui": "node scripts/build-ui.mjs",
+    "test": "npm run build:ui && npm run typecheck && node tools/check-dashes.ts && node --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@colorado-startups/character-kit": "^1.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,0 +1,29 @@
+# Colympus
+
+Open-source coworking space uniting all 10 Colorado Startups mythical AI teammates in one desktop app (`Apache-2.0`).
+
+```mermaid
+flowchart LR
+  UI["Colympus Coworking UI<br/>10 Teammates + Direct Desk<br/>850 XP + Boss Shields"] -->|"Local or BYOK Keychain"| DESK["Ollama 127.0.0.1<br/>or Claude/OpenAI/Gemini/OpenRouter"]
+  UI -->|"Hermes-First Setup"| HOSTS["Hermes Desktop MIT (#1)<br/>+ 18 Supported Hosts Drawer"]
+  CLI["colympus-connect CLI"] -->|"0600 YAML/JSON/TOML"| HOSTS
+```
+
+## Highlights
+
+| Capability | Included in Colympus OSS |
+|---|---|
+| Teammate Roster | `Assistwen`, `Calendriel`, `Gameia`, `Guildalf`, `Leaderbeard`, `Legallas`, `Linken`, `Perkules`, `Resourzeus`, `Webseidon` |
+| Direct Character Desk | Instant Sample Mode, local Ollama (`127.0.0.1:11434`, any open-weight model), and Keychain-backed BYOK with explicit consent |
+| Featured AI Host | **Hermes Desktop (MIT)** first, with 18 additional non-PRC hosts inside a clean expandable drawer |
+| Cross-Character Handoffs | Pass work between teammates plus isolated SHA-256 Wax Seal approvals and 10-second Recall |
+| Tier 5 CLI Auto-Wirer | `colympus-connect --character legallas --mcp-url https://... --client hermes` |
+| Linux Distribution | `$0` free open-source `.AppImage` and `.deb` (`AlwaysUnlocked`) |
+
+## Quick Commands
+
+```bash
+npm install
+npm test
+cargo test --locked --manifest-path app/src-tauri/Cargo.toml
+```

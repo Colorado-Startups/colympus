@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' ipc: http://ipc.localhost; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Colympus Wax Seal Approval</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body class="approve-body">
+  <main class="approve-shell">
+    <div class="panel approve-panel">
+      <div class="panel-head">
+        <h1>Wax Seal Human Approval</h1>
+        <span class="badge" id="digestBadge">Verifying SHA-256...</span>
+      </div>
+      <p class="consent-copy">
+        Review the exact canonical action payload below. External side effects remain paused until you click Approve.
+      </p>
+      <pre id="approvalPayloadPre" class="payload-pre">Loading pending action...</pre>
+      <p class="digest-line">SHA-256: <code id="approvalDigestCode">pending</code></p>
+      <div class="approve-actions">
+        <button type="button" class="btn btn-ghost" id="denyBtn">Cancel & Deny</button>
+        <button type="button" class="btn btn-primary" id="approveBtn" disabled>Approve & Seal</button>
+      </div>
+    </div>
+  </main>
+  <script type="module" src="./approve.js"></script>
+</body>
+</html>
