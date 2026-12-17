@@ -38,6 +38,7 @@ export function renderHandoffQueue(
   const list = document.getElementById('handoffQueue');
   if (!select || !list) return;
 
+  const prevSelection = select.value;
   select.replaceChildren();
   const active = characters.find((c) => c.slug === activeSlug) ?? characters[0];
   const targets = characters.filter((c) => c.slug !== active.slug);
@@ -52,6 +53,9 @@ export function renderHandoffQueue(
     opt.value = target.slug;
     opt.textContent = `${target.name} (${target.title})`;
     select.appendChild(opt);
+  }
+  if (prevSelection && targets.some((t) => t.slug === prevSelection)) {
+    select.value = prevSelection;
   }
 
   const snap = roster.snapshot();

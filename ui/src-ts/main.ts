@@ -129,12 +129,22 @@ async function boot(): Promise<void> {
   const handleRestoreRecalled = (draft: RecalledHandoffDraft): void => {
     const idx = recalledDrafts.findIndex((d) => d.id === draft.id);
     if (idx !== -1) recalledDrafts.splice(idx, 1);
+
+    const occupiedSummary = handoffSummary.value.trim();
+    const occupiedTarget = handoffSelect.value;
+    if (occupiedSummary && occupiedTarget && activeSlug !== occupiedTarget) {
+      recalledDrafts.unshift({
+        id: `handoff-draft-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        from: activeSlug,
+        to: occupiedTarget,
+        summary: occupiedSummary,
+      });
+    }
+
     activeSlug = draft.from;
     selectActiveCharacter();
     handoffSelect.value = draft.to;
-    const existing = handoffSummary.value.trim();
-    handoffSummary.value = existing ? `${existing} | ${draft.summary}` : draft.summary;
-    renderCurrentHandoffs();
+    handoffSummary.value = draft.summary;
   };
 
   const handleDismissRecalled = (id: string): void => {
