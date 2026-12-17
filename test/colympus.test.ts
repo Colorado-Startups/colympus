@@ -80,7 +80,7 @@ test('public OSS repository contains zero Store prices or Store IAP SKUs and enf
       `Unexpected commercial pricing string in ${rel}`,
     );
     assert.equal(
-      /StoreKit2|WinRtStore|colympus-app/i.test(content),
+      /StoreKit2|WinRtStore|Colorado-Startups\/[a-z0-9-]+-app/i.test(content),
       false,
       `Unexpected private store reference in ${rel}`,
     );
