@@ -158,25 +158,25 @@ async function boot(): Promise<void> {
     const idx = recalledDrafts.findIndex((d) => d.id === draft.id);
     if (idx !== -1) recalledDrafts.splice(idx, 1);
 
+    switchActiveCharacter(draft.from);
+
     const occupiedSummary = handoffSummary.value.trim();
     const occupiedTarget = handoffSelect.value;
     if (occupiedSummary && occupiedTarget && activeSlug !== occupiedTarget) {
       recalledDrafts.unshift({
         id: `handoff-draft-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        from: activeSlug,
+        from: draft.from,
         to: occupiedTarget,
         summary: occupiedSummary,
       });
-      handoffSummary.value = '';
-      handoffDraftsBySlug.delete(activeSlug);
     }
 
-    switchActiveCharacter(draft.from);
     if (Array.from(handoffSelect.options).some((o) => o.value === draft.to)) {
       handoffSelect.value = draft.to;
     }
     handoffSummary.value = draft.summary;
     handoffDraftsBySlug.delete(draft.from);
+    renderCurrentHandoffs();
   };
 
   const handleDismissRecalled = (id: string): void => {
