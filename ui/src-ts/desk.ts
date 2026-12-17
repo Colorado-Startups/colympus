@@ -1,0 +1,287 @@
+import type { CharacterKitIpc, DeskChatRequest, DeskProvider } from '@colorado-startups/character-kit/app';
+import type { UiCharacter } from './types.ts';
+
+type DeskMessage = DeskChatRequest['messages'][number];
+export type DeskMode = 'sample' | DeskProvider;
+
+export interface DeskController {
+  setCharacter(character: UiCharacter): void;
+  setUnlocked(unlocked: boolean): void;
+  loadPrompt(text: string): void;
+}
+
+interface TranscriptEntry {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+const MAX_TRANSCRIPT_ENTRIES = 40;
+const MAX_LIVE_MESSAGES = 24;
+const MAX_NATIVE_PROMPT_BYTES = 32768;
+const MAX_HISTORY_MSG_BYTES = 16000;
+const UTF8_ENCODER = new TextEncoder();
+
+export function utf8ByteLength(text: string): number {
+  return UTF8_ENCODER.encode(text).length;
+}
+
+export function clipHistoryContent(text: string, maxBytes = MAX_HISTORY_MSG_BYTES): string {
+  if (utf8ByteLength(text) <= maxBytes) return text;
+  const suffix = '... [truncated for follow-up history]';
+  const budget = Math.max(0, maxBytes - utf8ByteLength(suffix));
+  let used = 0;
+  let out = '';
+  for (const ch of text) {
+    const chBytes = UTF8_ENCODER.encode(ch).length;
+    if (used + chBytes > budget) break;
+    out += ch;
+    used += chBytes;
+  }
+  return `${out}${suffix}`;
+}
+
+const KEY_BY_PROVIDER: Partial<Record<DeskProvider, string>> = {
+  anthropic: 'anthropic_api_key',
+  openai: 'openai_api_key',
+  gemini: 'gemini_api_key',
+  openrouter: 'openrouter_api_key',
+};
+
+function isCloudProvider(mode: DeskMode): mode is Exclude<DeskProvider, 'ollama_local'> {
+  return mode !== 'sample' && mode !== 'ollama_local';
+}
+
+function appendBubble(transcript: HTMLElement, role: 'user' | 'assistant', text: string): void {
+  const bubble = document.createElement('div');
+  bubble.className = role === 'user' ? 'bubble bubble-user' : 'bubble';
+  bubble.textContent = text;
+  transcript.appendChild(bubble);
+  transcript.scrollTop = transcript.scrollHeight;
+}
+
+function getSampleReply(character: UiCharacter, prompt: string): string {
+  const clean = prompt.trim();
+  if (clean && Object.hasOwn(character.sampleReplies, clean)) {
+    return character.sampleReplies[clean];
+  }
+  return character.sampleReplies.default ?? `${character.name} is ready in Sample Mode.`;
+}
+
+export function initDesk(opts: {
+  ipc: CharacterKitIpc | null;
+  initialCharacter: UiCharacter;
+  initialUnlocked: boolean;
+}): DeskController {
+  let activeCharacter = opts.initialCharacter;
+  let isUnlocked = opts.initialUnlocked;
+  let lastReply = getSampleReply(activeCharacter, '');
+
+  const transcriptsBySlug = new Map<string, TranscriptEntry[]>();
+  const draftsBySlug = new Map<string, string>();
+  const liveHistoryByScope = new Map<string, DeskMessage[]>();
+  const consentedProviders = new Set<DeskProvider>();
+
+  const providerSelect = document.getElementById('deskProviderSelect') as HTMLSelectElement;
+  const modelInput = document.getElementById('deskModelInput') as HTMLInputElement;
+  const consentBox = document.getElementById('byokConsentBox') as HTMLElement;
+  const consentCheck = document.getElementById('cloudConsentCheck') as HTMLInputElement;
+  const keyInput = document.getElementById('byokKeyInput') as HTMLInputElement;
+  const saveKeyBtn = document.getElementById('saveKeyBtn') as HTMLButtonElement;
+  const transcript = document.getElementById('deskTranscript') as HTMLElement;
+  const form = document.getElementById('deskForm') as HTMLFormElement;
+  const promptInput = document.getElementById('deskPromptInput') as HTMLTextAreaElement;
+  const micBtn = document.getElementById('micBtn') as HTMLButtonElement;
+  const voiceBtn = document.getElementById('voiceBtn') as HTMLButtonElement;
+
+  const ensureTranscript = (character: UiCharacter): TranscriptEntry[] => {
+    let entries = transcriptsBySlug.get(character.slug);
+    if (!entries) {
+      const greeting = getSampleReply(character, '');
+      entries = [{ role: 'assistant', text: `${character.name}: ${greeting}` }];
+      transcriptsBySlug.set(character.slug, entries);
+    }
+    return entries;
+  };
+
+  const pushTranscript = (character: UiCharacter, role: 'user' | 'assistant', text: string): void => {
+    const entries = ensureTranscript(character);
+    entries.push({ role, text });
+    if (entries.length > MAX_TRANSCRIPT_ENTRIES) {
+      entries.splice(0, entries.length - MAX_TRANSCRIPT_ENTRIES);
+    }
+    appendBubble(transcript, role, text);
+  };
+
+  const renderActiveTranscript = (): void => {
+    transcript.replaceChildren();
+    const entries = ensureTranscript(activeCharacter);
+    for (const entry of entries) {
+      appendBubble(transcript, entry.role, entry.text);
+    }
+    const lastAssistant = [...entries].reverse().find((e) => e.role === 'assistant');
+    lastReply = lastAssistant ? lastAssistant.text : getSampleReply(activeCharacter, '');
+  };
+
+  const syncProviderUi = (): void => {
+    const mode = providerSelect.value as DeskMode;
+    const isCloud = isCloudProvider(mode);
+    consentBox.hidden = !isCloud;
+    consentCheck.checked = isCloud && consentedProviders.has(mode);
+    if (mode === 'ollama_local' && (!modelInput.value.trim() || modelInput.value === 'claude-sonnet-4-5')) {
+      modelInput.value = 'llama3.2';
+    } else if (mode === 'anthropic') {
+      modelInput.value = 'claude-sonnet-4-5';
+    } else if (mode === 'openai') {
+      modelInput.value = 'gpt-5-mini';
+    } else if (mode === 'gemini') {
+      modelInput.value = 'gemini-2.5-flash';
+    }
+  };
+
+  consentCheck.addEventListener('change', () => {
+    const mode = providerSelect.value as DeskMode;
+    if (!isCloudProvider(mode)) return;
+    if (consentCheck.checked) {
+      consentedProviders.add(mode);
+    } else {
+      consentedProviders.delete(mode);
+    }
+  });
+
+  providerSelect.addEventListener('change', syncProviderUi);
+  syncProviderUi();
+  renderActiveTranscript();
+
+  saveKeyBtn.addEventListener('click', async () => {
+    const mode = providerSelect.value as DeskProvider;
+    const keyName = KEY_BY_PROVIDER[mode];
+    const secret = keyInput.value.trim();
+    if (!keyName || !secret || !opts.ipc) {
+      pushTranscript(activeCharacter, 'assistant', 'Enter a valid cloud API key inside the desktop app first.');
+      return;
+    }
+    try {
+      await opts.ipc.secretSet(keyName, secret);
+      keyInput.value = '';
+      pushTranscript(activeCharacter, 'assistant', `Saved ${keyName} securely to OS Keychain.`);
+    } catch (err) {
+      pushTranscript(
+        activeCharacter,
+        'assistant',
+        `Keychain save failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  });
+
+  voiceBtn.addEventListener('click', () => {
+    if ('speechSynthesis' in window && lastReply) {
+      const utter = new SpeechSynthesisUtterance(lastReply);
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(utter);
+    }
+  });
+
+  micBtn.addEventListener('click', () => {
+    const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
+    if (!Recognition) {
+      pushTranscript(activeCharacter, 'assistant', 'Speech input is unavailable in this webview.');
+      return;
+    }
+    const rec = new Recognition();
+    rec.lang = 'en-US';
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    rec.onresult = (ev) => {
+      const spoken = ev.results[0]?.[0]?.transcript ?? '';
+      if (spoken) promptInput.value = spoken;
+    };
+    rec.start();
+  });
+
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const prompt = promptInput.value.trim();
+    if (!prompt) return;
+
+    const targetCharacter = activeCharacter;
+    const mode = providerSelect.value as DeskMode;
+    const isLiveRequest = mode !== 'sample' && isUnlocked && Boolean(opts.ipc);
+    const promptBytes = utf8ByteLength(prompt);
+    if (isLiveRequest && promptBytes > MAX_NATIVE_PROMPT_BYTES) {
+      pushTranscript(
+        targetCharacter,
+        'assistant',
+        `${targetCharacter.name} Desk error: Prompt exceeds the 32 KiB limit (${promptBytes} bytes). Edit your draft above before resending.`,
+      );
+      return;
+    }
+
+    promptInput.value = '';
+    draftsBySlug.delete(activeCharacter.slug);
+    pushTranscript(targetCharacter, 'user', prompt);
+
+    if (mode === 'sample' || !isUnlocked || !opts.ipc) {
+      const preview = getSampleReply(targetCharacter, prompt);
+      const prefix = !isUnlocked && mode !== 'sample'
+        ? `[Sample Mode: unlock ${targetCharacter.name} for live keys] `
+        : '';
+      lastReply = `${prefix}${preview}`;
+      pushTranscript(targetCharacter, 'assistant', `${targetCharacter.name}: ${lastReply}`);
+      return;
+    }
+
+    const cloudConsentGranted = isCloudProvider(mode) ? consentedProviders.has(mode) : false;
+    const scopeKey = `${targetCharacter.slug}:${mode}`;
+    const priorLiveTurns = liveHistoryByScope.get(scopeKey) ?? [];
+    const outgoingMessages: DeskMessage[] = [
+      ...priorLiveTurns,
+      { role: 'user', content: prompt },
+    ];
+
+    try {
+      const res = await opts.ipc.characterDeskChat({
+        provider: mode,
+        model: modelInput.value.trim() || 'llama3.2',
+        systemPrompt: targetCharacter.systemPrompt,
+        characterSlug: targetCharacter.slug,
+        cloudConsentGranted,
+        messages: outgoingMessages,
+      });
+      lastReply = res.reply;
+      const updatedTurns: DeskMessage[] = [
+        ...priorLiveTurns,
+        { role: 'user', content: clipHistoryContent(prompt) },
+        { role: 'assistant', content: clipHistoryContent(res.reply) },
+      ];
+      liveHistoryByScope.set(scopeKey, updatedTurns.slice(-MAX_LIVE_MESSAGES));
+      pushTranscript(targetCharacter, 'assistant', `${targetCharacter.name}: ${res.reply}`);
+    } catch (err) {
+      pushTranscript(
+        targetCharacter,
+        'assistant',
+        `${targetCharacter.name} Desk error: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  });
+
+  return {
+    setCharacter(character: UiCharacter): void {
+      if (character.slug !== activeCharacter.slug) {
+        draftsBySlug.set(activeCharacter.slug, promptInput.value);
+        activeCharacter = character;
+        promptInput.value = draftsBySlug.get(character.slug) ?? '';
+        renderActiveTranscript();
+      }
+    },
+    setUnlocked(unlocked: boolean): void {
+      isUnlocked = unlocked;
+    },
+    loadPrompt(text: string): void {
+      const existing = promptInput.value.trim();
+      const next = existing ? `${existing}\n\n${text}` : text;
+      promptInput.value = next;
+      draftsBySlug.set(activeCharacter.slug, next);
+      promptInput.focus();
+    },
+  };
+}

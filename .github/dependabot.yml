@@ -1,0 +1,25 @@
+# Bumps Bastion, Cargo crates, and Colorado-Startups/character-kit references cleanly.
+version: 2
+multi-ecosystem-groups:
+  character-kit:
+    schedule:
+      interval: weekly
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    multi-ecosystem-group: character-kit
+    patterns:
+      - "*"
+  - package-ecosystem: cargo
+    directory: /desktop-linux/src-tauri
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    multi-ecosystem-group: character-kit
+    patterns:
+      - "*"

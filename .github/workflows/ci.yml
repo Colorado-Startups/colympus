@@ -1,0 +1,48 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    uses: SoulCraft-Org/bastion/.github/workflows/ci-standard.yml@0719662ec0229ad14c8d1aca4a5f2dfd4c954abf # v7.2.0
+    with:
+      node-version: "26"
+      paths: |
+        cli/**
+        roster/**
+        scripts/**
+        test/**
+        tools/**
+        ui/**
+        package.json
+        package-lock.json
+        tsconfig.json
+        **/*.md
+        .github/workflows/ci.yml
+      short: |
+        npm ci --ignore-scripts
+        npm test
+      standard-paths: |
+        desktop-linux/src-tauri/**
+        package.json
+        package-lock.json
+        .github/workflows/ci.yml
+      standard: |
+        npm ci --ignore-scripts
+        npm run build:ui
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev libgtk-3-dev
+        rustup toolchain install stable --profile minimal
+        rustup default stable
+        cargo test --locked --manifest-path desktop-linux/src-tauri/Cargo.toml
+      timeout: 30
