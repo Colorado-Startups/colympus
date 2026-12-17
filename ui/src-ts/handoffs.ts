@@ -38,9 +38,10 @@ export function renderHandoffQueue(
   const list = document.getElementById('handoffQueue');
   if (!select || !list) return;
 
-  const prevSelection = select.value;
-  select.replaceChildren();
   const active = characters.find((c) => c.slug === activeSlug) ?? characters[0];
+  const prevSelection = select.dataset.activeSlug === active.slug ? select.value : '';
+  select.dataset.activeSlug = active.slug;
+  select.replaceChildren();
   const targets = characters.filter((c) => c.slug !== active.slug);
   targets.sort((a, b) => {
     const aPreferred = active.handoffTargets.includes(a.slug) ? 0 : 1;
