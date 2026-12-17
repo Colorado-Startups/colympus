@@ -13,8 +13,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: linux-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   linux:
+    permissions:
+      contents: write
     uses: Colorado-Startups/character-kit/.github/workflows/linux-build.yml@5224e89e0ca9f124c51fe8ac07ad6f1a530f8b70 # v1.5.0
     with:
       app-dir: app

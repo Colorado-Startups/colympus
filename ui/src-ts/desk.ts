@@ -1,12 +1,22 @@
-import type { CharacterKitIpc, DeskProvider } from '@colorado-startups/character-kit/app';
+import type { CharacterKitIpc, DeskChatRequest, DeskProvider } from '@colorado-startups/character-kit/app';
 import type { UiCharacter } from './types.ts';
 
+type DeskMessage = DeskChatRequest['messages'][number];
 export type DeskMode = 'sample' | DeskProvider;
 
 export interface DeskController {
   setCharacter(character: UiCharacter): void;
   setUnlocked(unlocked: boolean): void;
+  loadPrompt(text: string): void;
 }
+
+interface TranscriptEntry {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+const MAX_TRANSCRIPT_ENTRIES = 40;
+const MAX_LIVE_MESSAGES = 24;
 
 const KEY_BY_PROVIDER: Partial<Record<DeskProvider, string>> = {
   anthropic: 'anthropic_api_key',
@@ -14,6 +24,10 @@ const KEY_BY_PROVIDER: Partial<Record<DeskProvider, string>> = {
   gemini: 'gemini_api_key',
   openrouter: 'openrouter_api_key',
 };
+
+function isCloudProvider(mode: DeskMode): mode is Exclude<DeskProvider, 'ollama_local'> {
+  return mode !== 'sample' && mode !== 'ollama_local';
+}
 
 function appendBubble(transcript: HTMLElement, role: 'user' | 'assistant', text: string): void {
   const bubble = document.createElement('div');
@@ -35,11 +49,14 @@ export function initDesk(opts: {
   ipc: CharacterKitIpc | null;
   initialCharacter: UiCharacter;
   initialUnlocked: boolean;
-  onDraftQueued?: (label: string, onUndo: () => void) => void;
 }): DeskController {
   let activeCharacter = opts.initialCharacter;
   let isUnlocked = opts.initialUnlocked;
   let lastReply = getSampleReply(activeCharacter, '');
+
+  const transcriptsBySlug = new Map<string, TranscriptEntry[]>();
+  const liveHistoryByScope = new Map<string, DeskMessage[]>();
+  const consentedProviders = new Set<DeskProvider>();
 
   const providerSelect = document.getElementById('deskProviderSelect') as HTMLSelectElement;
   const modelInput = document.getElementById('deskModelInput') as HTMLInputElement;
@@ -53,10 +70,40 @@ export function initDesk(opts: {
   const micBtn = document.getElementById('micBtn') as HTMLButtonElement;
   const voiceBtn = document.getElementById('voiceBtn') as HTMLButtonElement;
 
+  const ensureTranscript = (character: UiCharacter): TranscriptEntry[] => {
+    let entries = transcriptsBySlug.get(character.slug);
+    if (!entries) {
+      const greeting = getSampleReply(character, '');
+      entries = [{ role: 'assistant', text: `${character.name}: ${greeting}` }];
+      transcriptsBySlug.set(character.slug, entries);
+    }
+    return entries;
+  };
+
+  const pushTranscript = (character: UiCharacter, role: 'user' | 'assistant', text: string): void => {
+    const entries = ensureTranscript(character);
+    entries.push({ role, text });
+    if (entries.length > MAX_TRANSCRIPT_ENTRIES) {
+      entries.splice(0, entries.length - MAX_TRANSCRIPT_ENTRIES);
+    }
+    appendBubble(transcript, role, text);
+  };
+
+  const renderActiveTranscript = (): void => {
+    transcript.replaceChildren();
+    const entries = ensureTranscript(activeCharacter);
+    for (const entry of entries) {
+      appendBubble(transcript, entry.role, entry.text);
+    }
+    const lastAssistant = [...entries].reverse().find((e) => e.role === 'assistant');
+    lastReply = lastAssistant ? lastAssistant.text : getSampleReply(activeCharacter, '');
+  };
+
   const syncProviderUi = (): void => {
     const mode = providerSelect.value as DeskMode;
-    const isCloud = mode !== 'sample' && mode !== 'ollama_local';
+    const isCloud = isCloudProvider(mode);
     consentBox.hidden = !isCloud;
+    consentCheck.checked = isCloud && consentedProviders.has(mode);
     if (mode === 'ollama_local' && (!modelInput.value.trim() || modelInput.value === 'claude-sonnet-4-5')) {
       modelInput.value = 'llama3.2';
     } else if (mode === 'anthropic') {
@@ -68,30 +115,38 @@ export function initDesk(opts: {
     }
   };
 
-  const renderGreeting = (): void => {
-    transcript.replaceChildren();
-    lastReply = getSampleReply(activeCharacter, '');
-    appendBubble(transcript, 'assistant', `${activeCharacter.name}: ${lastReply}`);
-  };
+  consentCheck.addEventListener('change', () => {
+    const mode = providerSelect.value as DeskMode;
+    if (!isCloudProvider(mode)) return;
+    if (consentCheck.checked) {
+      consentedProviders.add(mode);
+    } else {
+      consentedProviders.delete(mode);
+    }
+  });
 
   providerSelect.addEventListener('change', syncProviderUi);
   syncProviderUi();
-  renderGreeting();
+  renderActiveTranscript();
 
   saveKeyBtn.addEventListener('click', async () => {
     const mode = providerSelect.value as DeskProvider;
     const keyName = KEY_BY_PROVIDER[mode];
     const secret = keyInput.value.trim();
     if (!keyName || !secret || !opts.ipc) {
-      appendBubble(transcript, 'assistant', 'Enter a valid cloud API key inside the desktop app first.');
+      pushTranscript(activeCharacter, 'assistant', 'Enter a valid cloud API key inside the desktop app first.');
       return;
     }
     try {
       await opts.ipc.secretSet(keyName, secret);
       keyInput.value = '';
-      appendBubble(transcript, 'assistant', `Saved ${keyName} securely to OS Keychain.`);
+      pushTranscript(activeCharacter, 'assistant', `Saved ${keyName} securely to OS Keychain.`);
     } catch (err) {
-      appendBubble(transcript, 'assistant', `Keychain save failed: ${err instanceof Error ? err.message : String(err)}`);
+      pushTranscript(
+        activeCharacter,
+        'assistant',
+        `Keychain save failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   });
 
@@ -106,7 +161,7 @@ export function initDesk(opts: {
   micBtn.addEventListener('click', () => {
     const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
     if (!Recognition) {
-      appendBubble(transcript, 'assistant', 'Speech input is unavailable in this webview.');
+      pushTranscript(activeCharacter, 'assistant', 'Speech input is unavailable in this webview.');
       return;
     }
     const rec = new Recognition();
@@ -125,47 +180,64 @@ export function initDesk(opts: {
     const prompt = promptInput.value.trim();
     if (!prompt) return;
     promptInput.value = '';
-    appendBubble(transcript, 'user', prompt);
+
+    const targetCharacter = activeCharacter;
+    pushTranscript(targetCharacter, 'user', prompt);
 
     const mode = providerSelect.value as DeskMode;
     if (mode === 'sample' || !isUnlocked || !opts.ipc) {
-      const preview = getSampleReply(activeCharacter, prompt);
+      const preview = getSampleReply(targetCharacter, prompt);
       const prefix = !isUnlocked && mode !== 'sample'
-        ? `[Sample Mode: unlock ${activeCharacter.name} for live keys] `
+        ? `[Sample Mode: unlock ${targetCharacter.name} for live keys] `
         : '';
       lastReply = `${prefix}${preview}`;
-      appendBubble(transcript, 'assistant', `${activeCharacter.name}: ${lastReply}`);
+      pushTranscript(targetCharacter, 'assistant', `${targetCharacter.name}: ${lastReply}`);
       return;
     }
+
+    const cloudConsentGranted = isCloudProvider(mode) ? consentedProviders.has(mode) : false;
+    const scopeKey = `${targetCharacter.slug}:${mode}`;
+    const priorLiveTurns = liveHistoryByScope.get(scopeKey) ?? [];
+    const outgoingMessages: DeskMessage[] = [...priorLiveTurns, { role: 'user', content: prompt }];
 
     try {
       const res = await opts.ipc.characterDeskChat({
         provider: mode,
         model: modelInput.value.trim() || 'llama3.2',
-        systemPrompt: activeCharacter.systemPrompt,
-        characterSlug: activeCharacter.slug,
-        cloudConsentGranted: consentCheck.checked,
-        messages: [{ role: 'user', content: prompt }],
+        systemPrompt: targetCharacter.systemPrompt,
+        characterSlug: targetCharacter.slug,
+        cloudConsentGranted,
+        messages: outgoingMessages,
       });
       lastReply = res.reply;
-      appendBubble(transcript, 'assistant', `${activeCharacter.name}: ${res.reply}`);
-      if (opts.onDraftQueued && /draft|send|publish|email/i.test(prompt)) {
-        opts.onDraftQueued(`10s Recall: ${activeCharacter.name} external draft`, () => {
-          appendBubble(transcript, 'assistant', `${activeCharacter.name}: Recalled queued action cleanly.`);
-        });
-      }
+      const updatedTurns: DeskMessage[] = [
+        ...outgoingMessages,
+        { role: 'assistant', content: res.reply },
+      ];
+      liveHistoryByScope.set(scopeKey, updatedTurns.slice(-MAX_LIVE_MESSAGES));
+      pushTranscript(targetCharacter, 'assistant', `${targetCharacter.name}: ${res.reply}`);
     } catch (err) {
-      appendBubble(transcript, 'assistant', `${activeCharacter.name} Desk error: ${err instanceof Error ? err.message : String(err)}`);
+      pushTranscript(
+        targetCharacter,
+        'assistant',
+        `${targetCharacter.name} Desk error: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   });
 
   return {
     setCharacter(character: UiCharacter): void {
-      activeCharacter = character;
-      renderGreeting();
+      if (character.slug !== activeCharacter.slug) {
+        activeCharacter = character;
+        renderActiveTranscript();
+      }
     },
     setUnlocked(unlocked: boolean): void {
       isUnlocked = unlocked;
+    },
+    loadPrompt(text: string): void {
+      promptInput.value = text;
+      promptInput.focus();
     },
   };
 }

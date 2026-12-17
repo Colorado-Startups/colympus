@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -29,7 +29,11 @@ export interface RosterManifest {
   readonly characters: readonly CharacterDefinition[];
 }
 
-const ROSTER_PATH = join(dirname(fileURLToPath(import.meta.url)), 'characters.json');
+const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
+const CANDIDATE_LOCAL = join(MODULE_DIR, 'characters.json');
+const ROSTER_PATH = existsSync(CANDIDATE_LOCAL)
+  ? CANDIDATE_LOCAL
+  : join(MODULE_DIR, '..', 'roster', 'characters.json');
 const RAW_MANIFEST = JSON.parse(readFileSync(ROSTER_PATH, 'utf8')) as RosterManifest;
 
 export const ROSTER_MANIFEST: RosterManifest = Object.freeze(RAW_MANIFEST);

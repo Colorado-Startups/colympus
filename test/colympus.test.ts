@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { AI_CLIENTS } from '@colorado-startups/character-kit/registry';
 import { exportTeammatePack, wireClientConfig } from '../cli/colympus-connect.ts';
 import { CHARACTERS, ENDOWED_XP, FEATURED_OSS_CLIENT_ID, getSampleReply } from '../roster/index.ts';
@@ -116,6 +117,41 @@ test('Tier 5 CLI auto-wirer writes and removes Hermes YAML config and exports Te
     });
     assert.equal(existsSync(exported.zipPath), true);
     assert.equal(exported.pack.agentJson.schemaVersion, 'a2a/1.0');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('compiled dist-pkg binary works via symlink and dist-pkg/roster.mjs loads all 10 teammates', async () => {
+  const dir = mkdtempSync(join(os.tmpdir(), 'colympus-bin-'));
+  try {
+    const binPath = join(ROOT, 'dist-pkg', 'colympus-connect.mjs');
+    assert.equal(existsSync(binPath), true);
+
+    const symlinkPath = join(dir, 'colympus-connect');
+    symlinkSync(binPath, symlinkPath);
+
+    const cfgPath = join(dir, 'hermes.yaml');
+    const out = execFileSync(
+      symlinkPath,
+      [
+        '--character',
+        'legallas',
+        '--mcp-url',
+        'https://legallas.coloradostartups.workers.dev/mcp',
+        '--client',
+        'hermes',
+        '--config-path',
+        cfgPath,
+      ],
+      { encoding: 'utf8' },
+    );
+    assert.ok(out.includes('Updated'));
+    assert.ok(readFileSync(cfgPath, 'utf8').includes('https://legallas.coloradostartups.workers.dev/mcp'));
+
+    const rosterMod = await import(pathToFileURL(join(ROOT, 'dist-pkg', 'roster.mjs')).href);
+    assert.equal(rosterMod.CHARACTERS.length, 10);
+    assert.equal(rosterMod.FEATURED_OSS_CLIENT_ID, 'hermes');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

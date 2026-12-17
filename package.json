@@ -8,16 +8,16 @@
     "node": ">=24"
   },
   "bin": {
-    "colympus-connect": "./cli/colympus-connect.ts"
+    "colympus-connect": "./dist-pkg/colympus-connect.mjs"
   },
   "exports": {
-    ".": "./cli/colympus-connect.ts",
-    "./roster": "./roster/index.ts",
+    ".": "./dist-pkg/index.mjs",
+    "./roster": "./dist-pkg/roster.mjs",
     "./roster/characters.json": "./roster/characters.json"
   },
   "files": [
-    "cli/",
-    "roster/",
+    "dist-pkg/",
+    "roster/characters.json",
     "ui/",
     "LICENSE",
     "README.md"
@@ -25,6 +25,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build:ui": "node scripts/build-ui.mjs",
+    "prepack": "npm run build:ui",
     "test": "npm run build:ui && npm run typecheck && node tools/check-dashes.ts && node --test test/*.test.ts"
   },
   "dependencies": {

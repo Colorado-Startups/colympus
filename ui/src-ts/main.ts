@@ -112,17 +112,13 @@ async function boot(): Promise<void> {
     ipc,
     initialCharacter: characters[0],
     initialUnlocked: isSlugUnlocked(characters[0].slug),
-    onDraftQueued: (label, onUndo) => {
-      recallQueue.arm({
-        id: `draft-${Date.now()}`,
-        label,
-        originMode: 'live',
-        onUndo,
-        onChange: syncRecallUi,
-      });
-      syncRecallUi();
-    },
   });
+
+  const handleOpenHandoffInDesk = (item: { from: string; to: string; summary: string }): void => {
+    activeSlug = item.to;
+    selectActiveCharacter();
+    desk.loadPrompt(`[Handoff from ${item.from}] ${item.summary}`);
+  };
 
   const renderRoster = (): void => {
     rosterList.replaceChildren();
@@ -181,7 +177,7 @@ async function boot(): Promise<void> {
     desk.setCharacter(active);
     desk.setUnlocked(unlocked);
     renderWizardForCharacter(active, manifest.featuredOssClientId);
-    renderHandoffQueue(roster, characters, active.slug);
+    renderHandoffQueue(roster, characters, active.slug, handleOpenHandoffInDesk);
   };
 
   const handoffForm = document.getElementById('handoffForm') as HTMLFormElement;
@@ -191,10 +187,23 @@ async function boot(): Promise<void> {
     ev.preventDefault();
     const summary = handoffSummary.value.trim();
     const target = handoffSelect.value;
+    const sourceSlug = activeSlug;
     if (!summary || !target) return;
-    roster.enqueueHandoff({ from: activeSlug, to: target, summary });
     handoffSummary.value = '';
-    renderHandoffQueue(roster, characters, activeSlug);
+    recallQueue.arm({
+      id: `handoff-${Date.now()}`,
+      label: `10s Recall: ${sourceSlug} -> ${target} handoff`,
+      originMode: 'sample',
+      onCommit: () => {
+        roster.enqueueHandoff({ from: sourceSlug, to: target, summary });
+        renderHandoffQueue(roster, characters, activeSlug, handleOpenHandoffInDesk);
+      },
+      onUndo: () => {
+        handoffSummary.value = summary;
+      },
+      onChange: syncRecallUi,
+    });
+    syncRecallUi();
   });
 
   themeToggle.addEventListener('click', () => {

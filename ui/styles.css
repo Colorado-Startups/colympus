@@ -400,6 +400,17 @@ body {
   color: var(--ok);
 }
 
+.wizard-endpoint {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.wizard-url-input {
+  width: 100%;
+}
+
 .featured-host {
   padding: 12px;
   border-radius: 10px;

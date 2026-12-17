@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Tier 5 local MCP config auto-wirer and portable Teammate Pack exporter.
 
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -90,7 +90,7 @@ function parseArgValue(argv: string[], flag: string): string | undefined {
   return argv[idx + 1];
 }
 
-function runCli(argv: string[]): void {
+export function runCli(argv: string[]): void {
   const characterSlug = parseArgValue(argv, '--character');
   const mcpUrl = parseArgValue(argv, '--mcp-url');
   if (!characterSlug || !mcpUrl) {
@@ -119,6 +119,15 @@ function runCli(argv: string[]): void {
   process.stdout.write(`${action} ${res.filePath} (dir: ${dirname(res.filePath)})\n`);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+function isDirectEntry(): boolean {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  }
+}
+
+if (isDirectEntry()) {
   runCli(process.argv.slice(2));
 }

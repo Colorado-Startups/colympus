@@ -93,6 +93,13 @@
             <h2 id="wizardHeading">Hermes-First Setup Wizard</h2>
             <span class="badge badge-mit">MIT Open Source</span>
           </div>
+          <div class="wizard-endpoint">
+            <label for="wizardMcpUrlInput" class="consent-copy">
+              <strong>Your Teammate MCP Endpoint:</strong> Enter your deployed <code>/mcp</code> URL before copying or running host setup recipes.
+            </label>
+            <input id="wizardMcpUrlInput" class="input wizard-url-input" type="url" placeholder="https://legallas.your-domain.workers.dev/mcp">
+            <p id="wizardUrlStatus" class="consent-copy"></p>
+          </div>
           <div id="featuredHostCard" class="featured-host"></div>
           <details class="drawer" id="otherHostsDrawer">
             <summary>Already use another AI app? (18 supported hosts)</summary>

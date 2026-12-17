@@ -22,6 +22,7 @@ export function renderHandoffQueue(
   roster: RosterManager,
   characters: readonly UiCharacter[],
   activeSlug: string,
+  onOpenInDesk?: (item: { id: string; from: string; to: string; summary: string }) => void,
 ): void {
   const select = document.getElementById('handoffTargetSelect') as HTMLSelectElement | null;
   const list = document.getElementById('handoffQueue');
@@ -61,17 +62,32 @@ export function renderHandoffQueue(
     label.textContent = `${item.from} -> ${item.to}: ${item.summary}`;
     li.appendChild(label);
 
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'btn btn-ghost';
-    btn.textContent = item.status === 'completed' ? 'Done' : 'Complete';
-    btn.disabled = item.status === 'completed';
-    btn.addEventListener('click', () => {
-      roster.completeHandoff(item.id);
-      renderHandoffQueue(roster, characters, activeSlug);
-    });
-    li.appendChild(btn);
+    const actions = document.createElement('div');
+    actions.className = 'approve-actions';
 
+    if (item.status !== 'completed' && onOpenInDesk) {
+      const openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'btn btn-secondary';
+      openBtn.textContent = 'Open in Desk';
+      openBtn.addEventListener('click', () => {
+        onOpenInDesk(item);
+      });
+      actions.appendChild(openBtn);
+    }
+
+    const doneBtn = document.createElement('button');
+    doneBtn.type = 'button';
+    doneBtn.className = 'btn btn-ghost';
+    doneBtn.textContent = item.status === 'completed' ? 'Done' : 'Complete';
+    doneBtn.disabled = item.status === 'completed';
+    doneBtn.addEventListener('click', () => {
+      roster.completeHandoff(item.id);
+      renderHandoffQueue(roster, characters, activeSlug, onOpenInDesk);
+    });
+    actions.appendChild(doneBtn);
+
+    li.appendChild(actions);
     list.appendChild(li);
   }
 }
