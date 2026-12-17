@@ -66,6 +66,7 @@ test('public OSS repository contains zero Store prices or Store IAP SKUs and enf
   for (const rel of [
     'package.json',
     'README.md',
+    'docs/wiki/Home.md',
     'roster/characters.json',
     'ui/index.html',
     'ui/dist/main.js',
@@ -73,21 +74,27 @@ test('public OSS repository contains zero Store prices or Store IAP SKUs and enf
     'desktop-linux/src-tauri/tauri.conf.json',
   ]) {
     const content = readFileSync(join(ROOT, rel), 'utf8');
-    assert.equal(content.includes('99.99'), false, `Unexpected Store price in ${rel}`);
-    assert.equal(content.includes('499.99'), false, `Unexpected Store price in ${rel}`);
     assert.equal(
-      content.includes('org.coloradostartups.colympus.full_team'),
+      /\$[1-9]\d+\.\d{2}/.test(content),
       false,
-      `Unexpected Store SKU in ${rel}`,
+      `Unexpected commercial pricing string in ${rel}`,
     );
-    assert.equal(content.includes('ColoradoStartups.Colympus'), false, `Unexpected MSIX ID in ${rel}`);
+    assert.equal(
+      /StoreKit2|WinRtStore|colympus-app/i.test(content),
+      false,
+      `Unexpected private store reference in ${rel}`,
+    );
   }
+
+  const libRs = readFileSync(join(ROOT, 'desktop-linux', 'src-tauri', 'src', 'lib.rs'), 'utf8');
+  assert.ok(libRs.includes('EntitlementsMode::AlwaysUnlocked'));
+  assert.ok(libRs.includes('.oss"'));
 
   for (const forbidden of [
     'desktop-linux/src-tauri/icons/icon.icns',
     'desktop-linux/src-tauri/icons/icon.ico',
     'desktop-linux/src-tauri/Entitlements.plist',
-    'desktop-linux/src-tauri/windows/AppxManifest.xml',
+    'desktop-linux/src-tauri/windows',
   ]) {
     assert.equal(existsSync(join(ROOT, forbidden)), false, `Store artifact must stay private: ${forbidden}`);
   }
