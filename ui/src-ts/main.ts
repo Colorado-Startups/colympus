@@ -119,10 +119,38 @@ async function boot(): Promise<void> {
   });
 
   const recalledDrafts: RecalledHandoffDraft[] = [];
+  const handoffDraftsBySlug = new Map<string, { to: string; summary: string }>();
+  const handoffForm = document.getElementById('handoffForm') as HTMLFormElement;
+  const handoffSelect = document.getElementById('handoffTargetSelect') as HTMLSelectElement;
+  const handoffSummary = document.getElementById('handoffSummaryInput') as HTMLInputElement;
+
+  const switchActiveCharacter = (nextSlug: string): void => {
+    if (nextSlug === activeSlug) {
+      selectActiveCharacter();
+      return;
+    }
+    const unsentSummary = handoffSummary.value;
+    if (unsentSummary.trim() && handoffSelect.value) {
+      handoffDraftsBySlug.set(activeSlug, { to: handoffSelect.value, summary: unsentSummary });
+    } else {
+      handoffDraftsBySlug.delete(activeSlug);
+    }
+
+    activeSlug = nextSlug;
+    handoffSummary.value = '';
+    selectActiveCharacter();
+
+    const saved = handoffDraftsBySlug.get(nextSlug);
+    if (saved) {
+      if (Array.from(handoffSelect.options).some((o) => o.value === saved.to)) {
+        handoffSelect.value = saved.to;
+      }
+      handoffSummary.value = saved.summary;
+    }
+  };
 
   const handleOpenHandoffInDesk = (item: { from: string; to: string; summary: string }): void => {
-    activeSlug = item.to;
-    selectActiveCharacter();
+    switchActiveCharacter(item.to);
     desk.loadPrompt(`[Handoff from ${item.from}] ${item.summary}`);
   };
 
@@ -139,12 +167,16 @@ async function boot(): Promise<void> {
         to: occupiedTarget,
         summary: occupiedSummary,
       });
+      handoffSummary.value = '';
+      handoffDraftsBySlug.delete(activeSlug);
     }
 
-    activeSlug = draft.from;
-    selectActiveCharacter();
-    handoffSelect.value = draft.to;
+    switchActiveCharacter(draft.from);
+    if (Array.from(handoffSelect.options).some((o) => o.value === draft.to)) {
+      handoffSelect.value = draft.to;
+    }
     handoffSummary.value = draft.summary;
+    handoffDraftsBySlug.delete(draft.from);
   };
 
   const handleDismissRecalled = (id: string): void => {
@@ -206,8 +238,7 @@ async function boot(): Promise<void> {
       btn.appendChild(meta);
 
       btn.addEventListener('click', () => {
-        activeSlug = c.slug;
-        selectActiveCharacter();
+        switchActiveCharacter(c.slug);
       });
       rosterList.appendChild(btn);
     }
@@ -225,9 +256,6 @@ async function boot(): Promise<void> {
     renderCurrentHandoffs();
   };
 
-  const handoffForm = document.getElementById('handoffForm') as HTMLFormElement;
-  const handoffSelect = document.getElementById('handoffTargetSelect') as HTMLSelectElement;
-  const handoffSummary = document.getElementById('handoffSummaryInput') as HTMLInputElement;
   handoffForm.addEventListener('submit', (ev) => {
     ev.preventDefault();
     const summary = handoffSummary.value.trim();
@@ -236,6 +264,7 @@ async function boot(): Promise<void> {
     const recallId = `handoff-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     if (!summary || !target) return;
     handoffSummary.value = '';
+    handoffDraftsBySlug.delete(sourceSlug);
     recallQueue.arm({
       id: recallId,
       label: `10s Recall: ${sourceSlug} -> ${target} handoff`,
