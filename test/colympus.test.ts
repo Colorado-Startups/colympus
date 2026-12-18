@@ -337,6 +337,21 @@ test('wizard validates MCP endpoints, disables copy until valid, and copies exac
     assert.equal(copied[1], ok.featuredRecipe.remoteConfig);
     assert.equal(cliBtn.textContent, 'Copied');
     assert.equal(yamlBtn.textContent, 'Copied');
+
+    const otherList = dom.byId.get('otherHostsList')!;
+    const portalRows = otherList.children.filter(
+      (row) => row.children[0]?.children[0]?.textContent?.startsWith('OpenHands')
+        || row.children[0]?.children[0]?.textContent?.startsWith('Microsoft 365 Copilot'),
+    );
+    assert.equal(portalRows.length, 2);
+    for (const row of portalRows) {
+      const btn = row.children[0].children[1];
+      assert.equal(btn.textContent, 'Copy URL');
+      btn.dispatch('click');
+    }
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(copied[2], ok.validUrl);
+    assert.equal(copied[3], ok.validUrl);
   } finally {
     if (prevDoc === undefined) {
       delete (globalThis as { document?: Document }).document;

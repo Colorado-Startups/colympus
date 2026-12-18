@@ -204,8 +204,9 @@ function renderRecipes(character: UiCharacter, featuredHostId: string): void {
     const head = document.createElement('strong');
     head.textContent = `${rendered.name}${rendered.oss ? ' [OSS]' : ''}`;
     rowHead.appendChild(head);
-    const copyPayload = rendered.remoteCli || rendered.remoteConfig;
-    const copyLabel = rendered.remoteCli ? 'Copy CLI' : 'Copy Config';
+    const isPortal = rendered.configFormat === 'portal';
+    const copyPayload = isPortal ? validated.validUrl : rendered.remoteCli || rendered.remoteConfig;
+    const copyLabel = isPortal ? 'Copy URL' : rendered.remoteCli ? 'Copy CLI' : 'Copy Config';
     rowHead.appendChild(createCopyButton(copyPayload, copyLabel, false));
     row.appendChild(rowHead);
 
