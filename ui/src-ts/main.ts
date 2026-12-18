@@ -228,6 +228,7 @@ async function boot(): Promise<void> {
       handoffSelect.value = restored.to;
     }
     handoffSummary.value = restored.summary;
+    saveCharacterHandoffDraft(draftState, activeSlug, handoffSelect.value, handoffSummary.value);
     persistHandoffs();
     renderCurrentHandoffs();
   };

@@ -164,6 +164,33 @@ export function sanitizePersistedState(
   };
 }
 
+export const MAX_STATE_BYTES = 120_000;
+const STATE_UTF8 = new TextEncoder();
+
+function trimDraftsToBudget(state: PersistedColympusState): PersistedColympusState {
+  if (STATE_UTF8.encode(JSON.stringify(state)).length <= MAX_STATE_BYTES) {
+    return state;
+  }
+  const deskDrafts = { ...state.deskDraftsBySlug };
+  const byLengthDesc = Object.entries(deskDrafts).sort((a, b) => b[1].length - a[1].length);
+  for (const [slug] of byLengthDesc) {
+    delete deskDrafts[slug];
+    const candidate = { ...state, deskDraftsBySlug: deskDrafts };
+    if (STATE_UTF8.encode(JSON.stringify(candidate)).length <= MAX_STATE_BYTES) {
+      return candidate;
+    }
+  }
+  const handoffDrafts = { ...state.handoffDraftsBySlug };
+  for (const slug of Object.keys(handoffDrafts)) {
+    delete handoffDrafts[slug];
+    const candidate = { ...state, deskDraftsBySlug: {}, handoffDraftsBySlug: handoffDrafts };
+    if (STATE_UTF8.encode(JSON.stringify(candidate)).length <= MAX_STATE_BYTES) {
+      return candidate;
+    }
+  }
+  return { ...state, deskDraftsBySlug: {}, handoffDraftsBySlug: {}, recalledDrafts: [] };
+}
+
 export interface StateStoreController {
   load(): Promise<PersistedColympusState>;
   scheduleSave(next: Partial<PersistedColympusState>): void;
@@ -193,7 +220,8 @@ export function createColympusStateStore(
     if (!persistence || !dirty) return;
     dirty = false;
     try {
-      await persistence.save(sanitizePersistedState(current) as unknown as Record<string, unknown>);
+      const fitted = trimDraftsToBudget(sanitizePersistedState(current));
+      await persistence.save(fitted as unknown as Record<string, unknown>);
     } catch {
       // Non-fatal in browser previews or read-only sandboxes.
     }

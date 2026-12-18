@@ -732,4 +732,15 @@ test('state persistence saves validated URLs, explicit consent, models, and draf
   });
   assert.equal(restored.recalledDrafts.length, 1);
   assert.equal(restored.recalledDrafts[0].id, 'rec-1');
+
+  const hugeDraft = 'x'.repeat(140_000);
+  firstSession.scheduleSave({
+    deskProvider: 'openai',
+    deskDraftsBySlug: { assistwen: hugeDraft },
+  });
+  await firstSession.flush();
+  assert.ok(Buffer.byteLength(storedJson!, 'utf8') <= 120_000);
+  const afterHuge = await secondSession.load();
+  assert.equal(afterHuge.deskProvider, 'openai');
+  assert.equal(afterHuge.deskDraftsBySlug.assistwen, undefined);
 });
