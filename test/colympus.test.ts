@@ -665,3 +665,71 @@ test('Brand v5.5.0 lock and sunlit Mount Olympus light-only theme enforce Decisi
     assert.equal(/data-theme="dark"|prefers-color-scheme:\s*dark|#000000|#0f172a|#0b1220/i.test(css), false, `${rel} contains non-brand dark/slate color or dark-theme selector`);
   }
 });
+
+test('state persistence saves validated URLs, explicit consent, models, and drafts without secrets across restarts', async () => {
+  const { createColympusStateStore } = await import('../ui/src-ts/state.ts');
+  let storedJson: string | null = null;
+  const mockIpc = {
+    stateLoad: async () => storedJson,
+    stateSave: async (raw: string) => {
+      storedJson = raw;
+    },
+  };
+
+  const firstSession = createColympusStateStore(
+    mockIpc as unknown as Parameters<typeof createColympusStateStore>[0],
+    5,
+  );
+  await firstSession.load();
+  firstSession.scheduleSave({
+    activeSlug: 'legallas',
+    wizardUrlsBySlug: {
+      legallas: 'https://legallas.coloradostartups.workers.dev/mcp',
+      bad_http: 'http://insecure.local/mcp',
+      bad_example: 'https://example.com/mcp',
+    },
+    deskProvider: 'anthropic',
+    customModelsByProvider: {
+      ollama_local: 'qwen3:8b',
+      sample: 'should-drop',
+    },
+    consentedProviders: ['anthropic', 'ollama_local' as 'anthropic', 'anthropic'],
+    deskDraftsBySlug: {
+      legallas: 'Check CSP headers',
+      empty: '   ',
+    },
+    handoffDraftsBySlug: {
+      legallas: { to: 'linken', summary: 'Draft post' },
+    },
+    recalledDrafts: [
+      { id: 'rec-1', from: 'assistwen', to: 'webseidon', summary: 'Verify TLS' },
+    ],
+    ...({ api_token: 'secret-must-drop', anthropic_api_key: 'sk-ant-nope' } as Record<string, unknown>),
+  });
+  await firstSession.flush();
+
+  assert.ok(storedJson);
+  const parsedRaw = JSON.parse(storedJson!) as Record<string, unknown>;
+  assert.equal('api_token' in parsedRaw, false);
+  assert.equal('anthropic_api_key' in parsedRaw, false);
+
+  const secondSession = createColympusStateStore(
+    mockIpc as unknown as Parameters<typeof createColympusStateStore>[0],
+    5,
+  );
+  const restored = await secondSession.load();
+  assert.equal(restored.activeSlug, 'legallas');
+  assert.deepEqual(restored.wizardUrlsBySlug, {
+    legallas: 'https://legallas.coloradostartups.workers.dev/mcp',
+  });
+  assert.equal(restored.deskProvider, 'anthropic');
+  assert.deepEqual(restored.customModelsByProvider, { ollama_local: 'qwen3:8b' });
+  assert.deepEqual(restored.consentedProviders, ['anthropic']);
+  assert.equal(restored.consentedProviders.includes('openai'), false);
+  assert.deepEqual(restored.deskDraftsBySlug, { legallas: 'Check CSP headers' });
+  assert.deepEqual(restored.handoffDraftsBySlug, {
+    legallas: { to: 'linken', summary: 'Draft post' },
+  });
+  assert.equal(restored.recalledDrafts.length, 1);
+  assert.equal(restored.recalledDrafts[0].id, 'rec-1');
+});

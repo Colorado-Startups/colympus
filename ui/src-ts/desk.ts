@@ -92,10 +92,19 @@ function getSampleReply(character: UiCharacter, prompt: string): string {
   return character.sampleReplies.default ?? `${character.name} is ready in Sample Mode.`;
 }
 
+export interface DeskPersistedState {
+  provider: DeskMode;
+  customModelsByProvider: Record<string, string>;
+  consentedProviders: DeskProvider[];
+  draftsBySlug: Record<string, string>;
+}
+
 export function initDesk(opts: {
   ipc: CharacterKitIpc | null;
   initialCharacter: UiCharacter;
   initialUnlocked: boolean;
+  initialState?: Partial<DeskPersistedState>;
+  onStateChange?: (state: DeskPersistedState) => void;
 }): DeskController {
   let activeCharacter = opts.initialCharacter;
   let isUnlocked = opts.initialUnlocked;
@@ -106,6 +115,25 @@ export function initDesk(opts: {
   const liveHistoryByScope = new Map<string, DeskMessage[]>();
   const consentedProviders = new Set<DeskProvider>();
   const customModelsByProvider = new Map<DeskProvider, string>();
+
+  if (opts.initialState?.draftsBySlug) {
+    for (const [slug, text] of Object.entries(opts.initialState.draftsBySlug)) {
+      if (slug && text.trim()) draftsBySlug.set(slug, text);
+    }
+  }
+  if (opts.initialState?.consentedProviders) {
+    for (const provider of opts.initialState.consentedProviders) {
+      if (isCloudProvider(provider)) consentedProviders.add(provider);
+    }
+  }
+  if (opts.initialState?.customModelsByProvider) {
+    for (const [provider, model] of Object.entries(opts.initialState.customModelsByProvider)) {
+      const clean = model.trim();
+      if (provider !== 'sample' && clean) {
+        customModelsByProvider.set(provider as DeskProvider, clean);
+      }
+    }
+  }
 
   const providerSelect = document.getElementById('deskProviderSelect') as HTMLSelectElement;
   const modelInput = document.getElementById('deskModelInput') as HTMLInputElement;
@@ -148,6 +176,24 @@ export function initDesk(opts: {
     lastReply = lastAssistant ? lastAssistant.text : getSampleReply(activeCharacter, '');
   };
 
+  const emitState = (): void => {
+    if (!opts.onStateChange) return;
+    const customModelsObj: Record<string, string> = {};
+    for (const [provider, model] of customModelsByProvider.entries()) {
+      customModelsObj[provider] = model;
+    }
+    const draftsObj: Record<string, string> = {};
+    for (const [slug, draft] of draftsBySlug.entries()) {
+      if (draft.trim()) draftsObj[slug] = draft;
+    }
+    opts.onStateChange({
+      provider: (providerSelect.value as DeskMode) || 'sample',
+      customModelsByProvider: customModelsObj,
+      consentedProviders: Array.from(consentedProviders),
+      draftsBySlug: draftsObj,
+    });
+  };
+
   const syncProviderUi = (): void => {
     const mode = providerSelect.value as DeskMode;
     const isCloud = isCloudProvider(mode);
@@ -165,6 +211,7 @@ export function initDesk(opts: {
     } else {
       customModelsByProvider.delete(mode);
     }
+    emitState();
   });
 
   consentCheck.addEventListener('change', () => {
@@ -175,9 +222,26 @@ export function initDesk(opts: {
     } else {
       consentedProviders.delete(mode);
     }
+    emitState();
   });
 
-  providerSelect.addEventListener('change', syncProviderUi);
+  providerSelect.addEventListener('change', () => {
+    syncProviderUi();
+    emitState();
+  });
+  promptInput.addEventListener('input', () => {
+    if (promptInput.value.trim()) {
+      draftsBySlug.set(activeCharacter.slug, promptInput.value);
+    } else {
+      draftsBySlug.delete(activeCharacter.slug);
+    }
+    emitState();
+  });
+
+  if (opts.initialState?.provider) {
+    providerSelect.value = opts.initialState.provider;
+  }
+  promptInput.value = draftsBySlug.get(activeCharacter.slug) ?? '';
   syncProviderUi();
   renderActiveTranscript();
 
@@ -270,6 +334,7 @@ export function initDesk(opts: {
 
     promptInput.value = '';
     draftsBySlug.delete(activeCharacter.slug);
+    emitState();
     pushTranscript(targetCharacter, 'user', prompt);
 
     if (mode === 'sample' || !isUnlocked || !opts.ipc) {
@@ -333,6 +398,7 @@ export function initDesk(opts: {
       const next = existing ? `${existing}\n\n${text}` : text;
       promptInput.value = next;
       draftsBySlug.set(activeCharacter.slug, next);
+      emitState();
       promptInput.focus();
     },
   };
