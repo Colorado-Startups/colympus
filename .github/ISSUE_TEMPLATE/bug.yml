@@ -1,0 +1,21 @@
+name: Bug
+description: "Something does not work as written. Feature mini-plans go on Board #48, not here."
+title: "[P2] Area: what breaks"
+type: Bug
+labels: ["bug"]
+body:
+  - type: textarea
+    id: table
+    attributes:
+      label: Finding
+      description: "Fill the table with Where, Expected, Actual, Reproduce, and Verify. Keep paragraphs out."
+      placeholder: |
+        | Field | Value |
+        |---|---|
+        | Where | file and function or line |
+        | Expected | |
+        | Actual | |
+        | Reproduce | |
+        | Verify | `npm test` or test case |
+    validations:
+      required: true

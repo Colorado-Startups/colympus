@@ -1,0 +1,29 @@
+# Security and Privacy
+
+Colympus is built around fail-closed security controls enforced in both TypeScript UI code and the native Rust Tauri 2 shell (`desktop-linux/src-tauri`).
+
+```mermaid
+flowchart TB
+  W["WebView (main)<br/>Strict CSP + Zero Readable Keys"] -->|"IPC: secretSet only"| K["OS Keychain<br/>writable_secrets only"]
+  W -->|"IPC: characterDeskChat"| G{"Consent + Host Gate"}
+  G -->|"ollama_local"| OL["Loopback Only<br/>127.0.0.1 / localhost / [::1]"]
+  G -->|"Cloud BYOK + cloudConsentGranted=true"| BY["Direct Official Provider HTTPS<br/>No HTTP Redirects"]
+  W -->|"Privileged External Action"| AP["Isolated Window (approve-*)<br/>SHA-256 Digest Verification"]
+```
+
+## Implemented Controls
+
+| Control | Enforcement | Files |
+| --- | --- | --- |
+| Strict WebView CSP | `default-src 'self' ipc: http://ipc.localhost; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'` | `ui/index.html`, `ui/approve.html`, `desktop-linux/src-tauri/tauri.conf.json` |
+| Write-only BYOK Keychain | `writable_secrets` holds `anthropic_api_key`, `openai_api_key`, `gemini_api_key`, `openrouter_api_key`; `readable_secrets` is empty (`Vec::new()`) | `desktop-linux/src-tauri/src/lib.rs`, `ui/src-ts/desk.ts` |
+| Isolated Approval Window | `capabilities/default.json` binds strictly to `windows: ["main"]` and omits `allow-approve-*`; `capabilities/approve.json` binds strictly to `windows: ["approve-*"]` and verifies SHA-256 digests | `desktop-linux/src-tauri/capabilities/{default,approve}.json`, `ui/src-ts/approve.ts` |
+| Explicit Cloud BYOK Consent | `consentedProviders` tracks consent independently per cloud provider; live cloud inference fails closed unless `#cloudConsentCheck` is checked | `ui/src-ts/desk.ts` |
+| Loopback-Only Local Inference | `ollama_local` communicates strictly with user-hosted loopback (`127.0.0.1`) | `ui/src-ts/desk.ts`, `character-kit-core` |
+| Non-PRC Host Registry | `AI_CLIENTS` ships `19` dated non-PRC connectors led by Hermes Desktop (`MIT`), excluding OpenBot and Cherry Studio (`test/colympus.test.ts`) | `@colorado-startups/character-kit/registry`, `ui/src-ts/wizard.ts` |
+| Safe Local Config Writes | `colympus-connect` delegates atomic mode `0600` config updates and symlink checks to `@colorado-startups/character-kit/connect` | `cli/colympus-connect.ts` |
+| Repository Protections | DCO sign-off (`git commit -s`), secret scanning, push protection, CodeQL default scanning, immutable releases, and protected `v*` release tags | Repository settings & `.github/` |
+
+## Vulnerability Reporting
+
+Report vulnerabilities privately using [GitHub Private Vulnerability Reporting](https://github.com/Colorado-Startups/colympus/security/advisories/new) (see `SECURITY.md`). Never post keys, tokens, or personal credentials in public issues, discussions, or pull requests.

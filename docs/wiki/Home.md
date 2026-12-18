@@ -4,34 +4,38 @@
 
 ```mermaid
 flowchart TB
-  K["character-kit v1.5.0 (Apache-2.0)<br/>Core UI + Rust Shell + Direct Desk IPC"] --> OSS["Colorado-Startups/colympus (Public · Apache-2.0)<br/>UI + Roster + Hermes #1 Setup + Free Linux Shell"]
+  K["@colorado-startups/character-kit v1.5.0 (Apache-2.0)<br/>Core UI + Rust Shell + Direct Desk IPC + Connect + Pack"] --> OSS["Colorado-Startups/colympus (Public · Apache-2.0)<br/>UI + Roster + Hermes #1 Setup + CLI Auto-Wirer + Free Linux Shell"]
   OSS --> LIN["Free Linux Desktop (.AppImage + .deb)<br/>AlwaysUnlocked ($0)"]
-  OSS -. "product.lock (commit pin)" .-> DIST["Downstream Commercial Distribution<br/>macOS & Windows Packaging"]
+  OSS -. "product.lock (commit pin)" .-> DIST["Downstream Commercial Distribution<br/>Optional Store Adapter Hook"]
 ```
 
 ## Public Open-Source Scope
 
 | Layer | Repository | Visibility | Scope |
-|---|---|---|---|
-| Coworking UI, Roster, CLI & Linux Shell | `Colorado-Startups/colympus` | Public (`Apache-2.0`) | Gives back shared UI, Hermes-first setup wizard, CLI auto-wirer, and `$0` Linux builds |
-| Shared Platform Base | `Colorado-Startups/character-kit` | Public (`Apache-2.0`) | Core native plugin, Worker MCP base, A2A v1.0, and host registry |
+| --- | --- | --- | --- |
+| Coworking UI, Roster, CLI & Linux Shell | [`Colorado-Startups/colympus`](https://github.com/Colorado-Startups/colympus) | Public (`Apache-2.0`) | Shared coworking UI, Hermes-first setup wizard, `colympus-connect` CLI auto-wirer, and `$0` Free Linux desktop bundles |
+| Shared Platform Base | [`Colorado-Startups/character-kit`](https://github.com/Colorado-Startups/character-kit) | Public (`Apache-2.0`) | Core Tauri plugin (`tauri-plugin-character-kit`), Worker MCP base, `19` non-PRC AI connectors, and Linux build workflows |
 
 ## 10 Mythical Teammates
 
-| Slug | Name | Domain | Default Handoffs |
-|---|---|---|---|
-| `assistwen` | Assistwen | Executive inbox, triage, calendar | `legallas`, `calendriel`, `linken` |
-| `calendriel` | Calendriel | Startup events and schedules | `assistwen`, `linken`, `perkules` |
-| `gameia` | Gameia | Character generation and 3D assets | `webseidon`, `leaderbeard`, `resourzeus` |
-| `guildalf` | Guildalf | Community and peer mentoring | `calendriel`, `linken`, `perkules` |
-| `leaderbeard` | Leaderbeard | Benchmarks and leaderboards | `resourzeus`, `perkules`, `gameia` |
-| `legallas` | Legallas | Legal compliance and contracts | `assistwen`, `guildalf`, `webseidon` |
-| `linken` | Linken | Relationship and outreach ally | `assistwen`, `guildalf`, `calendriel` |
-| `perkules` | Perkules | Startup perks and cloud credits | `resourzeus`, `leaderbeard`, `calendriel` |
-| `resourzeus` | Resourzeus | Infrastructure, tools, catalogs | `webseidon`, `perkules`, `gameia` |
-| `webseidon` | Webseidon | Sites, edge workers, and MCP | `resourzeus`, `gameia`, `legallas` |
+| Slug | Name | Title | Domain | Default Handoffs |
+| --- | --- | --- | --- | --- |
+| `assistwen` | Assistwen | Chief of Staff | Email triage, calendar defense, travel & follow-up queues | `calendriel`, `linken`, `legallas` |
+| `calendriel` | Calendriel | Keeper of Time | Community events, RSVPs, ICS feeds, and time-zone sync | `assistwen`, `perkules`, `guildalf` |
+| `gameia` | Gameia | World Builder | WebGL stages, playtest loops, SFX, and interactive launches | `webseidon`, `perkules`, `linken` |
+| `guildalf` | Guildalf | Community Wizard | Peer circles, mentor matching, and community health | `calendriel`, `leaderbeard`, `perkules` |
+| `leaderbeard` | Leaderbeard | Chronicler of Reach | Ecosystem directories, milestone rankings, and transparent KPIs | `linken`, `resourzeus`, `guildalf` |
+| `legallas` | Legallas | Shield of Counsel | NDA triage, privacy disclosures, OSS license audits, and risk tables | `assistwen`, `webseidon`, `resourzeus` |
+| `linken` | Linken | Herald of Signal | Release notes, founder stories, and human-clicked publishing | `webseidon`, `calendriel`, `leaderbeard` |
+| `perkules` | Perkules | Champion of Runway | Cloud credits, free tiers, and zero-overage tooling | `resourzeus`, `calendriel`, `gameia` |
+| `resourzeus` | Resourzeus | Architect of Systems | Operational playbooks, grant packets, and canonical docs | `perkules`, `legallas`, `leaderbeard` |
+| `webseidon` | Webseidon | Sovereign of Edge | Cloudflare Workers, CSP hardening, Boss Audits, and live checks | `gameia`, `legallas`, `linken` |
 
-## Tracking & Documentation
+## Documentation Map
 
-- **Project Board**: [Colympus Board #48](https://github.com/orgs/Colorado-Startups/projects/48)
-- **Featured AI Host**: **Hermes Desktop (MIT)** first, with `18` additional non-PRC hosts under the expandable drawer
+| Page | Purpose |
+| --- | --- |
+| [[Architecture]] | Module layout, `@colorado-startups/character-kit` IPC seams, strict CSP, and adapter contract |
+| [[Autonomous-Developer-Runbook]] | Agent execution playbook: test commands, code invariants, Board `#48` vs Issues, DCO, and wiki mirror rules |
+| [[Security-and-Privacy]] | Write-only BYOK Keychain, per-provider cloud consent, Ollama loopback guard, Wax Seal approval window, and OSS purity checks |
+| [[Roadmap]] | Live mirror of Board `#48` feature mini-plans (`PVTI_...`) and bounded repo Issues (`#2..#7`) |

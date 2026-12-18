@@ -1,0 +1,21 @@
+name: Quick fix
+description: "A bounded one-PR fix or spike. Multi-step features go on Board #48."
+title: "[P2] Area: what to fix"
+type: Task
+labels: ["bug"]
+body:
+  - type: textarea
+    id: table
+    attributes:
+      label: Fix
+      description: "Fill the table with Where, Change, Why, Files, and Verify."
+      placeholder: |
+        | Field | Value |
+        |---|---|
+        | Where | file or symbol |
+        | Change | |
+        | Why | |
+        | Files | |
+        | Verify | `npm test` |
+    validations:
+      required: true

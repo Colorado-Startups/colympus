@@ -28,7 +28,9 @@ npm test
 cargo test --locked --manifest-path desktop-linux/src-tauri/Cargo.toml
 ```
 
-## Governance
+## Governance & Documentation
 
-- **Project Board**: [Board #48](https://github.com/orgs/Colorado-Startups/projects/48)
-- **Wiki**: [Colympus Wiki](https://github.com/Colorado-Startups/colympus/wiki) (`docs/wiki/Home.md`)
+- **Agent Instructions**: [`AGENTS.md`](AGENTS.md) and [`CLAUDE.md`](CLAUDE.md)
+- **Contributing & Community**: [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md), [`GOVERNANCE.md`](GOVERNANCE.md), [`MAINTAINERS.md`](MAINTAINERS.md), [`SUPPORT.md`](SUPPORT.md), [`SECURITY.md`](SECURITY.md)
+- **Project Board**: [Board #48](https://github.com/orgs/Colorado-Startups/projects/48) (feature mini-plans only) and [Issues](https://github.com/Colorado-Startups/colympus/issues) (bugs, test gaps, and quick fixes)
+- **Wiki**: [Colympus Wiki](https://github.com/Colorado-Startups/colympus/wiki) ([`Home`](docs/wiki/Home.md), [`Architecture`](docs/wiki/Architecture.md), [`Autonomous Developer Runbook`](docs/wiki/Autonomous-Developer-Runbook.md), [`Security & Privacy`](docs/wiki/Security-and-Privacy.md), [`Roadmap`](docs/wiki/Roadmap.md))

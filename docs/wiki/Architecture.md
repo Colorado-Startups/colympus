@@ -1,0 +1,49 @@
+# Architecture
+
+`Colorado-Startups/colympus` builds cleanly on `@colorado-startups/character-kit` (`v1.5.0`) while keeping all Colympus-specific roster definitions, multi-character coworking UI, Hermes-first host recipes, CLI auto-wiring, and Free Linux packaging inside one public Apache-2.0 repository.
+
+```mermaid
+flowchart LR
+  subgraph UI["WebView UI (ui/src-ts -> ui/dist)"]
+    M["main.ts<br/>Boot, Roster, RecallQueue, Theme, Store Adapter Slot"]
+    D["desk.ts<br/>Direct Character Desk, UTF-8 Caps, BYOK Consent"]
+    W["wizard.ts<br/>Hermes #1 + 18 Host Drawer, URL Validator"]
+    H["handoffs.ts<br/>Cross-Character Routing & Recalled Drafts"]
+    A["approve.ts<br/>Isolated Wax Seal Window (approve-*)"]
+  end
+  subgraph IPC["Native Tauri 2 Shell (desktop-linux/src-tauri)"]
+    L["src/lib.rs<br/>EntitlementsMode::AlwaysUnlocked, writable_secrets"]
+    C["capabilities/{default,approve}.json<br/>main vs approve-* isolation"]
+  end
+  subgraph CLI["Node ESM Package & CLI (cli/ + roster/)"]
+    R["roster/index.ts + characters.json"]
+    CC["cli/colympus-connect.ts + cli/bin.ts<br/>dist-pkg/colympus-connect.mjs"]
+  end
+  M <-->|"createCharacterKitIpc()"| L
+  D -->|"characterDeskChat / secretSet"| L
+  A -->|"approveReady / approveAnswer"| C
+  CC --> R
+```
+
+## Source & Build Layout
+
+| Path | Role | Output / Notes |
+| --- | --- | --- |
+| `roster/characters.json` | Canonical manifest for all 10 teammates, `featuredOssClientId` (`"hermes"`), `endowedXp` (`850`), sample quests, replies, and handoff targets | Copied to `ui/dist/roster/characters.json` |
+| `roster/index.ts` | Frozen ESM exports (`ROSTER_MANIFEST`, `CHARACTERS`, `getCharacterBySlug`, `getSampleReply`) | Bundled to `dist-pkg/roster.mjs` |
+| `ui/src-ts/main.ts` | Boot sequence, roster rail, `createRecallQueue({ countdownSeconds: 10 })`, `handoffDraftsBySlug`, `recalledDrafts`, Light/Dark toggle, and optional `window.__COLYMPUS_STORE_ADAPTER__` mount | Bundled to `ui/dist/main.js` |
+| `ui/src-ts/desk.ts` | Direct Character Desk (`sample`, `ollama_local`, `anthropic`, `openai`, `gemini`, `openrouter`), `consentedProviders` isolation, UTF-8 byte clipping (`16000` / `32768`), Keychain write-only save | Bundled into `ui/dist/main.js` |
+| `ui/src-ts/wizard.ts` | Strict `https://` endpoint validator (`buildValidatedRecipes`), featured Hermes Desktop (`MIT`) card, and 18-host expandable drawer from `AI_CLIENTS` (`19` total) | Bundled into `ui/dist/main.js` |
+| `ui/src-ts/handoffs.ts` | Target sort (`active.handoffTargets` first), recalled draft restore/dismiss actions, and `Open in Desk` | Bundled into `ui/dist/main.js` |
+| `ui/src-ts/approve.ts` | Isolated Wax Seal human approval window verifying `SHA-256` payload digest via `verifyApprovalEnvelope` before enabling `Approve & Seal` | Bundled to `ui/dist/approve.js` |
+| `cli/colympus-connect.ts`, `cli/bin.ts` | Tier 5 local MCP config auto-wirer (`writeClientConfig`, `removeClientConfig` at mode `0600`) and A2A v1.0 Teammate Pack ZIP exporter (`exportTeammatePack`) | Bundled to `dist-pkg/colympus-connect.mjs` and `dist-pkg/index.mjs` |
+| `scripts/build-ui.mjs` | `esbuild` bundler for `ui/dist/` and `dist-pkg/` (`prepare`, `prepack`, and `npm test` all run it) | Marks `dist-pkg/colympus-connect.mjs` executable (`0755`) |
+| `desktop-linux/src-tauri/` | Free `$0` Linux Tauri 2 shell (`org.coloradostartups.colympus.oss`, `EntitlementsMode::AlwaysUnlocked`) | Built via `.github/workflows/linux-build.yml` |
+| `tools/check-dashes.ts` | Repository gate failing on Unicode em dashes (`U+2014`) or spaced en dashes (` U+2013 `) across source, config, and docs | Executed in `npm test` |
+| `test/colympus.test.ts` | `node:test` suite verifying roster integrity, Hermes #1 + exclusions, CSP & public OSS boundary, CLI auto-wirer, symlink execution, and `dist-pkg/roster.mjs` | Executed in `npm test` |
+
+## Downstream Extension Seam (`__COLYMPUS_STORE_ADAPTER__`)
+
+Downstream distributions load an optional adapter script ahead of `./main.js` in `ui/dist/index.html` implementing `window.__COLYMPUS_STORE_ADAPTER__.mount({ container, ipc, getActiveSlug, onEntitlementsChange })`.
+When `__COLYMPUS_STORE_ADAPTER__` is absent (web preview and Linux `$0` builds), `main.ts` keeps all 10 desks unlocked (`!window.__COLYMPUS_STORE_ADAPTER__ || Boolean(entitlements?.fullTeam)`).
+Public `colympus` never hardcodes downstream packaging identifiers, product prices, or proprietary entitlement backends inside `ui/`, `roster/`, `cli/`, `desktop-linux/`, or `docs/`.
