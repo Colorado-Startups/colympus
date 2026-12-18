@@ -15,8 +15,13 @@ import {
   renderHandoffQueue,
   type RecalledHandoffDraft,
 } from './handoffs.ts';
+import { createColympusStateStore } from './state.ts';
 import type { UiCharacter, UiRosterManifest } from './types.ts';
-import { renderWizardForCharacter } from './wizard.ts';
+import {
+  renderWizardForCharacter,
+  seedWizardUrls,
+  setWizardUrlChangeHandler,
+} from './wizard.ts';
 
 async function loadManifest(): Promise<UiRosterManifest> {
   const resp = await fetch('./roster/characters.json');
@@ -68,6 +73,26 @@ async function boot(): Promise<void> {
     ipc = createCharacterKitIpc();
   }
 
+  const stateStore = createColympusStateStore(ipc);
+  const persisted = await stateStore.load();
+  const initialCharacter =
+    characters.find((c) => c.slug === persisted.activeSlug) ?? characters[0];
+  activeSlug = initialCharacter.slug;
+
+  const persistedWizardUrls: Record<string, string> = { ...persisted.wizardUrlsBySlug };
+  seedWizardUrls(persistedWizardUrls);
+  setWizardUrlChangeHandler((slug, validUrl) => {
+    if (validUrl) {
+      persistedWizardUrls[slug] = validUrl;
+    } else {
+      delete persistedWizardUrls[slug];
+    }
+    stateStore.scheduleSave({ wizardUrlsBySlug: { ...persistedWizardUrls } });
+  });
+  window.addEventListener('pagehide', () => {
+    void stateStore.flush();
+  });
+
   let entitlements: EntitlementSnapshot | null = null;
   if (ipc) {
     try {
@@ -118,16 +143,50 @@ async function boot(): Promise<void> {
 
   const desk = initDesk({
     ipc,
-    initialCharacter: characters[0],
-    initialUnlocked: isSlugUnlocked(characters[0].slug),
+    initialCharacter,
+    initialUnlocked: isSlugUnlocked(initialCharacter.slug),
+    initialState: {
+      provider: persisted.deskProvider,
+      customModelsByProvider: persisted.customModelsByProvider,
+      consentedProviders: persisted.consentedProviders,
+      draftsBySlug: persisted.deskDraftsBySlug,
+    },
+    onStateChange: (nextDesk) => {
+      stateStore.scheduleSave({
+        deskProvider: nextDesk.provider,
+        customModelsByProvider: nextDesk.customModelsByProvider,
+        consentedProviders: nextDesk.consentedProviders,
+        deskDraftsBySlug: nextDesk.draftsBySlug,
+      });
+    },
   });
 
-  const draftState = createHandoffDraftState();
+  const draftState = createHandoffDraftState({
+    draftsBySlug: persisted.handoffDraftsBySlug,
+    recalledDrafts: persisted.recalledDrafts,
+  });
   const recalledDrafts: RecalledHandoffDraft[] = draftState.recalledDrafts;
   const handoffDraftsBySlug = draftState.handoffDraftsBySlug;
   const handoffForm = document.getElementById('handoffForm') as HTMLFormElement;
   const handoffSelect = document.getElementById('handoffTargetSelect') as HTMLSelectElement;
   const handoffSummary = document.getElementById('handoffSummaryInput') as HTMLInputElement;
+
+  const persistHandoffs = (): void => {
+    const draftsObj: Record<string, { to: string; summary: string }> = {};
+    for (const [slug, entry] of handoffDraftsBySlug.entries()) {
+      draftsObj[slug] = { to: entry.to, summary: entry.summary };
+    }
+    stateStore.scheduleSave({
+      activeSlug,
+      handoffDraftsBySlug: draftsObj,
+      recalledDrafts: recalledDrafts.map((d) => ({ ...d })),
+    });
+  };
+
+  handoffSummary.addEventListener('input', () => {
+    saveCharacterHandoffDraft(draftState, activeSlug, handoffSelect.value, handoffSummary.value);
+    persistHandoffs();
+  });
 
   const switchActiveCharacter = (nextSlug: string): void => {
     if (nextSlug === activeSlug) {
@@ -147,6 +206,7 @@ async function boot(): Promise<void> {
       }
       handoffSummary.value = saved.summary;
     }
+    persistHandoffs();
   };
 
   const handleOpenHandoffInDesk = (item: { from: string; to: string; summary: string }): void => {
@@ -168,12 +228,15 @@ async function boot(): Promise<void> {
       handoffSelect.value = restored.to;
     }
     handoffSummary.value = restored.summary;
+    saveCharacterHandoffDraft(draftState, activeSlug, handoffSelect.value, handoffSummary.value);
+    persistHandoffs();
     renderCurrentHandoffs();
   };
 
   const handleDismissRecalled = (id: string): void => {
     const idx = recalledDrafts.findIndex((d) => d.id === id);
     if (idx !== -1) recalledDrafts.splice(idx, 1);
+    persistHandoffs();
     renderCurrentHandoffs();
   };
 
@@ -257,6 +320,7 @@ async function boot(): Promise<void> {
     if (!summary || !target) return;
     handoffSummary.value = '';
     handoffDraftsBySlug.delete(sourceSlug);
+    persistHandoffs();
     recallQueue.arm({
       id: recallId,
       label: `10s Recall: ${sourceSlug} -> ${target} handoff`,
@@ -269,10 +333,12 @@ async function boot(): Promise<void> {
         if (!handoffSummary.value.trim() && activeSlug === sourceSlug) {
           handoffSelect.value = target;
           handoffSummary.value = summary;
+          saveCharacterHandoffDraft(draftState, sourceSlug, target, summary);
         } else {
           recalledDrafts.unshift({ id: recallId, from: sourceSlug, to: target, summary });
           renderCurrentHandoffs();
         }
+        persistHandoffs();
       },
       onChange: syncRecallUi,
     });
@@ -299,6 +365,13 @@ async function boot(): Promise<void> {
   }
 
   selectActiveCharacter();
+  const initialHandoffDraft = handoffDraftsBySlug.get(activeSlug);
+  if (initialHandoffDraft) {
+    if (Array.from(handoffSelect.options).some((o) => o.value === initialHandoffDraft.to)) {
+      handoffSelect.value = initialHandoffDraft.to;
+    }
+    handoffSummary.value = initialHandoffDraft.summary;
+  }
 }
 
 void boot();

@@ -6,6 +6,22 @@ let boundSlug = '';
 let activeFeaturedHostId = 'hermes';
 let activeCharacterRef: UiCharacter | null = null;
 let listenersBound = false;
+let onUrlChangeHandler: ((slug: string, validUrl: string | null) => void) | null = null;
+
+export function seedWizardUrls(urls: Record<string, string>): void {
+  configuredUrlsBySlug.clear();
+  for (const [slug, url] of Object.entries(urls)) {
+    if (slug && url) {
+      configuredUrlsBySlug.set(slug, url);
+    }
+  }
+}
+
+export function setWizardUrlChangeHandler(
+  handler: ((slug: string, validUrl: string | null) => void) | null,
+): void {
+  onUrlChangeHandler = handler;
+}
 
 export function buildValidatedRecipes(
   character: UiCharacter,
@@ -243,6 +259,15 @@ export function renderWizardForCharacter(
         if (!boundSlug || !activeCharacterRef) return;
         configuredUrlsBySlug.set(boundSlug, urlInput.value);
         renderRecipes(activeCharacterRef, activeFeaturedHostId);
+        if (onUrlChangeHandler) {
+          let validUrl: string | null = null;
+          try {
+            validUrl = buildValidatedRecipes(activeCharacterRef, urlInput.value, activeFeaturedHostId).validUrl;
+          } catch {
+            validUrl = null;
+          }
+          onUrlChangeHandler(boundSlug, validUrl);
+        }
       });
     }
   }
