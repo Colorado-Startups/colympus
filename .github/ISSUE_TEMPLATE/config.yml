@@ -1,0 +1,9 @@
+# Blank issues are off so bugs go through structured tables and ideas start in Discussions.
+blank_issues_enabled: false
+contact_links:
+  - name: Feature or improvement idea
+    url: https://github.com/Colorado-Startups/colympus/discussions/categories/ideas
+    about: Start feature ideas in Discussions; accepted improvements become Board #48 cards.
+  - name: Security vulnerability
+    url: https://github.com/Colorado-Startups/colympus/security/advisories/new
+    about: Report vulnerabilities privately. Do not open a public issue.

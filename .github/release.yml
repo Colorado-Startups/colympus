@@ -1,0 +1,13 @@
+# Groups for GitHub generated release notes on Linux v* tags.
+changelog:
+  categories:
+    - title: Fixes
+      labels: [bug]
+    - title: Features
+      labels: ["idea: accepted"]
+    - title: Security
+      labels: [security]
+    - title: Dependencies
+      labels: [dependencies]
+    - title: Other changes
+      labels: ["*"]

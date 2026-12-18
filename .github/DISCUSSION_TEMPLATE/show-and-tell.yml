@@ -1,0 +1,9 @@
+title: "Show and tell: "
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What you built or wired
+      description: Share your teammate workflow, Hermes setup, or PR link.
+    validations:
+      required: true

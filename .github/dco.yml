@@ -1,0 +1,4 @@
+# DCO app (dcoapp): a commit authored by an org member and signed by GitHub skips
+# the Signed-off-by line; outside contributors still sign off.
+require:
+  members: false
