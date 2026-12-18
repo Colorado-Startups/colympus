@@ -115,7 +115,6 @@ async function boot(): Promise<void> {
   const rosterList = document.getElementById('rosterList') as HTMLElement;
   const heroEl = document.getElementById('activeHero') as HTMLElement;
   const unlockSummary = document.getElementById('unlockSummary') as HTMLElement;
-  const themeToggle = document.getElementById('themeToggle') as HTMLButtonElement;
 
   const desk = initDesk({
     ipc,
@@ -278,13 +277,6 @@ async function boot(): Promise<void> {
       onChange: syncRecallUi,
     });
     syncRecallUi();
-  });
-
-  themeToggle.addEventListener('click', () => {
-    const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-    const next = current === 'dark' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', next);
-    themeToggle.textContent = next === 'dark' ? 'Light Mode' : 'Dark Mode';
   });
 
   const storeSlot = document.getElementById('storeAdapterSlot') as HTMLElement;

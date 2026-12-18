@@ -642,3 +642,26 @@ test('micBtn hides and disables when SpeechRecognition is absent and surfaces on
     }
   }
 });
+
+test('Brand v5.5.0 lock and sunlit Mount Olympus light-only theme enforce Decisions 68 & 69', () => {
+  const brandLock = JSON.parse(readFileSync(join(ROOT, 'brand.lock.json'), 'utf8'));
+  assert.equal(brandLock.repo, 'Colorado-Startups/brand');
+  assert.equal(brandLock.tag, 'v5.5.0');
+  assert.equal(brandLock.commit, '79b904808aa1d5484f7896b5ffa8f30d3ff45c8c');
+
+  for (const rel of ['ui/index.html', 'ui/approve.html', 'ui/dist/index.html', 'ui/dist/approve.html']) {
+    const html = readFileSync(join(ROOT, rel), 'utf8');
+    assert.ok(html.includes('<meta name="color-scheme" content="only light">'), `${rel} missing only light meta`);
+    assert.equal(/data-theme|id="themeToggle"/.test(html), false, `${rel} must not contain dark mode toggle or data-theme`);
+  }
+
+  for (const rel of ['ui/styles.css', 'ui/dist/styles.css']) {
+    const css = readFileSync(join(ROOT, rel), 'utf8');
+    assert.ok(css.includes('color-scheme: only light;'));
+    assert.ok(css.includes('#FFFFFF'));
+    assert.ok(css.includes('#001970'));
+    assert.ok(css.includes('Aileron'));
+    assert.ok(css.includes('Atkinson Hyperlegible'));
+    assert.equal(/data-theme="dark"|prefers-color-scheme:\s*dark|#000000|#0f172a|#0b1220/i.test(css), false, `${rel} contains non-brand dark/slate color or dark-theme selector`);
+  }
+});
