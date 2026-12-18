@@ -439,3 +439,206 @@ test('desk syncProviderUi resets defaults across all providers and preserves per
     }
   }
 });
+
+test('per-provider cloud BYOK consent remains isolated across provider switches', async () => {
+  const { initDesk } = await import('../ui/src-ts/desk.ts');
+  const dom = createFakeDom([
+    'deskProviderSelect',
+    'deskModelInput',
+    'byokConsentBox',
+    'cloudConsentCheck',
+    'byokKeyInput',
+    'saveKeyBtn',
+    'deskTranscript',
+    'deskForm',
+    'deskPromptInput',
+    'micBtn',
+    'voiceBtn',
+  ]);
+  const calls: Array<{ provider: string; cloudConsentGranted: boolean }> = [];
+  const fakeIpc = {
+    characterDeskChat: async (req: { provider: string; cloudConsentGranted: boolean }) => {
+      calls.push({ provider: req.provider, cloudConsentGranted: req.cloudConsentGranted });
+      return { reply: 'ok' };
+    },
+    secretSet: async () => {},
+  };
+
+  const prevDoc = globalThis.document;
+  const prevWin = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'document', { value: dom.doc, configurable: true });
+  Object.defineProperty(globalThis, 'window', { value: {}, configurable: true });
+
+  try {
+    const providerSelect = dom.byId.get('deskProviderSelect')!;
+    const consentCheck = dom.byId.get('cloudConsentCheck')!;
+    const promptInput = dom.byId.get('deskPromptInput')!;
+    const form = dom.byId.get('deskForm')!;
+
+    providerSelect.value = 'anthropic';
+    initDesk({
+      ipc: fakeIpc as unknown as Parameters<typeof initDesk>[0]['ipc'],
+      initialCharacter: CHARACTERS[0],
+      initialUnlocked: true,
+    });
+    assert.equal(consentCheck.checked, false);
+
+    consentCheck.checked = true;
+    consentCheck.dispatch('change');
+    promptInput.value = 'Review contract';
+    form.dispatch('submit', { preventDefault: () => {} });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(calls[0], { provider: 'anthropic', cloudConsentGranted: true });
+
+    providerSelect.value = 'openai';
+    providerSelect.dispatch('change');
+    assert.equal(consentCheck.checked, false);
+    promptInput.value = 'Second prompt';
+    form.dispatch('submit', { preventDefault: () => {} });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(calls[1], { provider: 'openai', cloudConsentGranted: false });
+
+    providerSelect.value = 'anthropic';
+    providerSelect.dispatch('change');
+    assert.equal(consentCheck.checked, true);
+  } finally {
+    if (prevDoc === undefined) {
+      delete (globalThis as { document?: Document }).document;
+    } else {
+      Object.defineProperty(globalThis, 'document', { value: prevDoc, configurable: true });
+    }
+    if (prevWin) {
+      Object.defineProperty(globalThis, 'window', prevWin);
+    } else {
+      delete (globalThis as { window?: Window }).window;
+    }
+  }
+});
+
+test('recalled handoff restore swaps drafts without overwriting routing and preserves per-slug drafts', async () => {
+  const {
+    createHandoffDraftState,
+    restoreRecalledHandoffDraft,
+    saveCharacterHandoffDraft,
+  } = await import('../ui/src-ts/handoff-state.ts');
+
+  const state = createHandoffDraftState({
+    recalledDrafts: [
+      { id: 'draft-a', from: 'assistwen', to: 'linken', summary: 'Draft A for Linken' },
+    ],
+  });
+
+  saveCharacterHandoffDraft(state, 'legallas', 'webseidon', 'Check headers');
+  assert.deepEqual(state.handoffDraftsBySlug.get('legallas'), {
+    to: 'webseidon',
+    summary: 'Check headers',
+  });
+
+  const restored = restoreRecalledHandoffDraft(
+    state,
+    state.recalledDrafts[0],
+    'legallas',
+    'Draft B for Legallas',
+  );
+  assert.deepEqual(restored, {
+    activeSlug: 'assistwen',
+    to: 'linken',
+    summary: 'Draft A for Linken',
+  });
+  assert.equal(state.recalledDrafts.length, 1);
+  assert.equal(state.recalledDrafts[0].from, 'assistwen');
+  assert.equal(state.recalledDrafts[0].to, 'legallas');
+  assert.equal(state.recalledDrafts[0].summary, 'Draft B for Legallas');
+  assert.deepEqual(state.handoffDraftsBySlug.get('legallas'), {
+    to: 'webseidon',
+    summary: 'Check headers',
+  });
+});
+
+test('micBtn hides and disables when SpeechRecognition is absent and surfaces onerror/start failures', async () => {
+  const { getSpeechRecognitionCtor, initDesk } = await import('../ui/src-ts/desk.ts');
+  const ids = [
+    'deskProviderSelect',
+    'deskModelInput',
+    'byokConsentBox',
+    'cloudConsentCheck',
+    'byokKeyInput',
+    'saveKeyBtn',
+    'deskTranscript',
+    'deskForm',
+    'deskPromptInput',
+    'micBtn',
+    'voiceBtn',
+  ];
+
+  const prevDoc = globalThis.document;
+  const prevWin = Object.getOwnPropertyDescriptor(globalThis, 'window');
+
+  try {
+    const domAbsent = createFakeDom(ids);
+    Object.defineProperty(globalThis, 'document', { value: domAbsent.doc, configurable: true });
+    Object.defineProperty(globalThis, 'window', { value: {}, configurable: true });
+    assert.equal(getSpeechRecognitionCtor(window), null);
+
+    initDesk({ ipc: null, initialCharacter: CHARACTERS[0], initialUnlocked: true });
+    const hiddenMic = domAbsent.byId.get('micBtn')!;
+    assert.equal(hiddenMic.hidden, true);
+    assert.equal(hiddenMic.disabled, true);
+    assert.ok(hiddenMic.title.length > 0);
+
+    let lastInstance: {
+      onerror: ((ev: { error?: string; message?: string }) => void) | null;
+      start(): void;
+    } | null = null;
+    let shouldThrow = false;
+    class MockRecognition {
+      lang = '';
+      interimResults = false;
+      maxAlternatives = 1;
+      onresult = null;
+      onerror: ((ev: { error?: string; message?: string }) => void) | null = null;
+      constructor() {
+        lastInstance = this;
+      }
+      start(): void {
+        if (shouldThrow) throw new Error('mic blocked');
+      }
+    }
+
+    const domPresent = createFakeDom(ids);
+    Object.defineProperty(globalThis, 'document', { value: domPresent.doc, configurable: true });
+    Object.defineProperty(globalThis, 'window', {
+      value: { webkitSpeechRecognition: MockRecognition },
+      configurable: true,
+    });
+    assert.equal(getSpeechRecognitionCtor(window), MockRecognition);
+
+    initDesk({ ipc: null, initialCharacter: CHARACTERS[0], initialUnlocked: true });
+    const micBtn = domPresent.byId.get('micBtn')!;
+    const transcript = domPresent.byId.get('deskTranscript')!;
+    assert.equal(micBtn.hidden, false);
+    assert.equal(micBtn.disabled, false);
+
+    micBtn.dispatch('click');
+    assert.ok(lastInstance);
+    (lastInstance as { onerror: ((ev: { error?: string }) => void) | null }).onerror?.({
+      error: 'not-allowed',
+    });
+    assert.ok(transcript.children.some((b) => b.textContent.includes('not-allowed')));
+
+    shouldThrow = true;
+    assert.doesNotThrow(() => micBtn.dispatch('click'));
+    assert.ok(transcript.children.some((b) => b.textContent.includes('mic blocked')));
+  } finally {
+    if (prevDoc === undefined) {
+      delete (globalThis as { document?: Document }).document;
+    } else {
+      Object.defineProperty(globalThis, 'document', { value: prevDoc, configurable: true });
+    }
+    if (prevWin) {
+      Object.defineProperty(globalThis, 'window', prevWin);
+    } else {
+      delete (globalThis as { window?: Window }).window;
+    }
+  }
+});
