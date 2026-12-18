@@ -50,6 +50,8 @@ declare global {
       interimResults: boolean;
       maxAlternatives: number;
       onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+      onerror: ((ev: { error?: string; message?: string }) => void) | null;
+      onend?: (() => void) | null;
       start(): void;
     };
     SpeechRecognition?: Window['webkitSpeechRecognition'];

@@ -69,6 +69,13 @@ function isCloudProvider(mode: DeskMode): mode is Exclude<DeskProvider, 'ollama_
   return mode !== 'sample' && mode !== 'ollama_local';
 }
 
+export function getSpeechRecognitionCtor(
+  win?: Pick<Window, 'SpeechRecognition' | 'webkitSpeechRecognition'>,
+): Window['SpeechRecognition'] | null {
+  if (!win) return null;
+  return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
+}
+
 function appendBubble(transcript: HTMLElement, role: 'user' | 'assistant', text: string): void {
   const bubble = document.createElement('div');
   bubble.className = role === 'user' ? 'bubble bubble-user' : 'bubble';
@@ -203,8 +210,19 @@ export function initDesk(opts: {
     }
   });
 
+  const speechCtor = getSpeechRecognitionCtor(typeof window !== 'undefined' ? window : undefined);
+  if (!speechCtor) {
+    micBtn.hidden = true;
+    micBtn.disabled = true;
+    micBtn.title = 'Voice input is unavailable in this webview.';
+  } else {
+    micBtn.hidden = false;
+    micBtn.disabled = false;
+    micBtn.title = 'Dictate a prompt using browser speech recognition';
+  }
+
   micBtn.addEventListener('click', () => {
-    const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
+    const Recognition = getSpeechRecognitionCtor(typeof window !== 'undefined' ? window : undefined);
     if (!Recognition) {
       pushTranscript(activeCharacter, 'assistant', 'Speech input is unavailable in this webview.');
       return;
@@ -217,7 +235,19 @@ export function initDesk(opts: {
       const spoken = ev.results[0]?.[0]?.transcript ?? '';
       if (spoken) promptInput.value = spoken;
     };
-    rec.start();
+    rec.onerror = (ev) => {
+      const reason = ev?.error || ev?.message || 'speech error';
+      pushTranscript(activeCharacter, 'assistant', `Voice input failed (${reason}).`);
+    };
+    try {
+      rec.start();
+    } catch (err) {
+      pushTranscript(
+        activeCharacter,
+        'assistant',
+        `Voice input could not start: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   });
 
   form.addEventListener('submit', async (ev) => {

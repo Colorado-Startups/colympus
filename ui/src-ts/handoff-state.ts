@@ -1,0 +1,73 @@
+import type { RecalledHandoffDraft } from './handoffs.ts';
+
+export interface HandoffDraftEntry {
+  readonly to: string;
+  readonly summary: string;
+}
+
+export interface HandoffDraftState {
+  readonly handoffDraftsBySlug: Map<string, HandoffDraftEntry>;
+  readonly recalledDrafts: RecalledHandoffDraft[];
+}
+
+export function createHandoffDraftState(initial?: {
+  draftsBySlug?: Record<string, HandoffDraftEntry>;
+  recalledDrafts?: RecalledHandoffDraft[];
+}): HandoffDraftState {
+  const handoffDraftsBySlug = new Map<string, HandoffDraftEntry>();
+  if (initial?.draftsBySlug) {
+    for (const [slug, entry] of Object.entries(initial.draftsBySlug)) {
+      if (slug && entry?.to && entry?.summary) {
+        handoffDraftsBySlug.set(slug, { to: entry.to, summary: entry.summary });
+      }
+    }
+  }
+  const recalledDrafts = Array.isArray(initial?.recalledDrafts)
+    ? initial.recalledDrafts
+        .filter((d) => d && d.id && d.from && d.to && d.summary)
+        .map((d) => ({ id: d.id, from: d.from, to: d.to, summary: d.summary }))
+    : [];
+  return { handoffDraftsBySlug, recalledDrafts };
+}
+
+export function saveCharacterHandoffDraft(
+  state: HandoffDraftState,
+  fromSlug: string,
+  targetSlug: string,
+  summary: string,
+): void {
+  if (summary.trim() && targetSlug) {
+    state.handoffDraftsBySlug.set(fromSlug, { to: targetSlug, summary });
+  } else {
+    state.handoffDraftsBySlug.delete(fromSlug);
+  }
+}
+
+export function restoreRecalledHandoffDraft(
+  state: HandoffDraftState,
+  draft: RecalledHandoffDraft,
+  currentTarget: string,
+  currentSummary: string,
+): { activeSlug: string; to: string; summary: string } {
+  const idx = state.recalledDrafts.findIndex((d) => d.id === draft.id);
+  if (idx !== -1) {
+    state.recalledDrafts.splice(idx, 1);
+  }
+
+  const occupiedSummary = currentSummary.trim();
+  if (occupiedSummary && currentTarget && draft.from !== currentTarget) {
+    state.recalledDrafts.unshift({
+      id: `handoff-draft-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      from: draft.from,
+      to: currentTarget,
+      summary: occupiedSummary,
+    });
+  }
+
+  state.handoffDraftsBySlug.delete(draft.from);
+  return {
+    activeSlug: draft.from,
+    to: draft.to,
+    summary: draft.summary,
+  };
+}

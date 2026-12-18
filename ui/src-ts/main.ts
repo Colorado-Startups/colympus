@@ -6,6 +6,11 @@ import {
 } from '@colorado-startups/character-kit/app';
 import { initDesk } from './desk.ts';
 import {
+  createHandoffDraftState,
+  restoreRecalledHandoffDraft,
+  saveCharacterHandoffDraft,
+} from './handoff-state.ts';
+import {
   createColympusRoster,
   renderHandoffQueue,
   type RecalledHandoffDraft,
@@ -118,8 +123,9 @@ async function boot(): Promise<void> {
     initialUnlocked: isSlugUnlocked(characters[0].slug),
   });
 
-  const recalledDrafts: RecalledHandoffDraft[] = [];
-  const handoffDraftsBySlug = new Map<string, { to: string; summary: string }>();
+  const draftState = createHandoffDraftState();
+  const recalledDrafts: RecalledHandoffDraft[] = draftState.recalledDrafts;
+  const handoffDraftsBySlug = draftState.handoffDraftsBySlug;
   const handoffForm = document.getElementById('handoffForm') as HTMLFormElement;
   const handoffSelect = document.getElementById('handoffTargetSelect') as HTMLSelectElement;
   const handoffSummary = document.getElementById('handoffSummaryInput') as HTMLInputElement;
@@ -129,12 +135,7 @@ async function boot(): Promise<void> {
       selectActiveCharacter();
       return;
     }
-    const unsentSummary = handoffSummary.value;
-    if (unsentSummary.trim() && handoffSelect.value) {
-      handoffDraftsBySlug.set(activeSlug, { to: handoffSelect.value, summary: unsentSummary });
-    } else {
-      handoffDraftsBySlug.delete(activeSlug);
-    }
+    saveCharacterHandoffDraft(draftState, activeSlug, handoffSelect.value, handoffSummary.value);
 
     activeSlug = nextSlug;
     handoffSummary.value = '';
@@ -155,27 +156,19 @@ async function boot(): Promise<void> {
   };
 
   const handleRestoreRecalled = (draft: RecalledHandoffDraft): void => {
-    const idx = recalledDrafts.findIndex((d) => d.id === draft.id);
-    if (idx !== -1) recalledDrafts.splice(idx, 1);
-
     switchActiveCharacter(draft.from);
 
-    const occupiedSummary = handoffSummary.value.trim();
-    const occupiedTarget = handoffSelect.value;
-    if (occupiedSummary && occupiedTarget && activeSlug !== occupiedTarget) {
-      recalledDrafts.unshift({
-        id: `handoff-draft-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        from: draft.from,
-        to: occupiedTarget,
-        summary: occupiedSummary,
-      });
-    }
+    const restored = restoreRecalledHandoffDraft(
+      draftState,
+      draft,
+      handoffSelect.value,
+      handoffSummary.value,
+    );
 
-    if (Array.from(handoffSelect.options).some((o) => o.value === draft.to)) {
-      handoffSelect.value = draft.to;
+    if (Array.from(handoffSelect.options).some((o) => o.value === restored.to)) {
+      handoffSelect.value = restored.to;
     }
-    handoffSummary.value = draft.summary;
-    handoffDraftsBySlug.delete(draft.from);
+    handoffSummary.value = restored.summary;
     renderCurrentHandoffs();
   };
 
