@@ -167,25 +167,58 @@ export function sanitizePersistedState(
 export const MAX_STATE_BYTES = 120_000;
 const STATE_UTF8 = new TextEncoder();
 
+function utf8JsonBytes(value: unknown): number {
+  return STATE_UTF8.encode(JSON.stringify(value)).length;
+}
+
 function trimDraftsToBudget(state: PersistedColympusState): PersistedColympusState {
-  if (STATE_UTF8.encode(JSON.stringify(state)).length <= MAX_STATE_BYTES) {
+  if (utf8JsonBytes(state) <= MAX_STATE_BYTES) {
     return state;
   }
   const deskDrafts = { ...state.deskDraftsBySlug };
-  const byLengthDesc = Object.entries(deskDrafts).sort((a, b) => b[1].length - a[1].length);
-  for (const [slug] of byLengthDesc) {
-    delete deskDrafts[slug];
-    const candidate = { ...state, deskDraftsBySlug: deskDrafts };
-    if (STATE_UTF8.encode(JSON.stringify(candidate)).length <= MAX_STATE_BYTES) {
-      return candidate;
-    }
-  }
   const handoffDrafts = { ...state.handoffDraftsBySlug };
-  for (const slug of Object.keys(handoffDrafts)) {
-    delete handoffDrafts[slug];
-    const candidate = { ...state, deskDraftsBySlug: {}, handoffDraftsBySlug: handoffDrafts };
-    if (STATE_UTF8.encode(JSON.stringify(candidate)).length <= MAX_STATE_BYTES) {
-      return candidate;
+  const recalledDrafts = [...state.recalledDrafts];
+
+  type Candidate =
+    | { kind: 'desk'; key: string; bytes: number }
+    | { kind: 'handoff'; key: string; bytes: number }
+    | { kind: 'recalled'; id: string; bytes: number };
+
+  const candidates: Candidate[] = [
+    ...Object.entries(deskDrafts).map(([key, text]) => ({
+      kind: 'desk' as const,
+      key,
+      bytes: utf8JsonBytes({ [key]: text }),
+    })),
+    ...Object.entries(handoffDrafts).map(([key, entry]) => ({
+      kind: 'handoff' as const,
+      key,
+      bytes: utf8JsonBytes({ [key]: entry }),
+    })),
+    ...recalledDrafts.map((entry) => ({
+      kind: 'recalled' as const,
+      id: entry.id,
+      bytes: utf8JsonBytes(entry),
+    })),
+  ].sort((a, b) => b.bytes - a.bytes);
+
+  for (const item of candidates) {
+    if (item.kind === 'desk') {
+      delete deskDrafts[item.key];
+    } else if (item.kind === 'handoff') {
+      delete handoffDrafts[item.key];
+    } else {
+      const idx = recalledDrafts.findIndex((d) => d.id === item.id);
+      if (idx !== -1) recalledDrafts.splice(idx, 1);
+    }
+    const next: PersistedColympusState = {
+      ...state,
+      deskDraftsBySlug: deskDrafts,
+      handoffDraftsBySlug: handoffDrafts,
+      recalledDrafts,
+    };
+    if (utf8JsonBytes(next) <= MAX_STATE_BYTES) {
+      return next;
     }
   }
   return { ...state, deskDraftsBySlug: {}, handoffDraftsBySlug: {}, recalledDrafts: [] };

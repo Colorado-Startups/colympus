@@ -743,4 +743,20 @@ test('state persistence saves validated URLs, explicit consent, models, and draf
   const afterHuge = await secondSession.load();
   assert.equal(afterHuge.deskProvider, 'openai');
   assert.equal(afterHuge.deskDraftsBySlug.assistwen, undefined);
+
+  const cjkSmall = '中'.repeat(100);
+  const oversizedRecalled = 'z'.repeat(130_000);
+  firstSession.scheduleSave({
+    deskDraftsBySlug: { legallas: cjkSmall },
+    handoffDraftsBySlug: { linken: { to: 'webseidon', summary: 'Keep this handoff' } },
+    recalledDrafts: [
+      { id: 'huge-rec', from: 'assistwen', to: 'legallas', summary: oversizedRecalled },
+    ],
+  });
+  await firstSession.flush();
+  assert.ok(Buffer.byteLength(storedJson!, 'utf8') <= 120_000);
+  const afterRecalledTrim = await secondSession.load();
+  assert.equal(afterRecalledTrim.recalledDrafts.length, 0);
+  assert.equal(afterRecalledTrim.deskDraftsBySlug.legallas, cjkSmall);
+  assert.equal(afterRecalledTrim.handoffDraftsBySlug.linken?.summary, 'Keep this handoff');
 });
