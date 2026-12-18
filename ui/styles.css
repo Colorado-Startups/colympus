@@ -418,10 +418,52 @@ body {
   border: 1px solid var(--border);
 }
 
+.code-block {
+  margin: 8px 0;
+}
+
+.code-block-head,
+.host-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.copy-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.btn-copy {
+  padding: 4px 10px;
+  font-size: 11px;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+#wizardUrlStatus[data-state="error"] {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+#wizardUrlStatus[data-state="valid"] {
+  color: var(--ok);
+  font-weight: 600;
+}
+
 .code-snippet {
   display: block;
   padding: 8px 10px;
-  margin: 8px 0;
+  margin: 4px 0 0;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 8px;

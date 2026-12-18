@@ -40,6 +40,24 @@ export function clipHistoryContent(text: string, maxBytes = MAX_HISTORY_MSG_BYTE
   return `${out}${suffix}`;
 }
 
+export const DEFAULT_MODEL_BY_PROVIDER: Readonly<Record<DeskProvider, string>> = {
+  ollama_local: 'llama3.2',
+  anthropic: 'claude-sonnet-4-5',
+  openai: 'gpt-5-mini',
+  gemini: 'gemini-2.5-flash',
+  openrouter: 'anthropic/claude-sonnet-4.5',
+};
+
+export function resolveModelForProvider(
+  mode: DeskMode,
+  customModels: ReadonlyMap<DeskProvider, string>,
+): string {
+  if (mode === 'sample') {
+    return DEFAULT_MODEL_BY_PROVIDER.ollama_local;
+  }
+  return customModels.get(mode) ?? DEFAULT_MODEL_BY_PROVIDER[mode];
+}
+
 const KEY_BY_PROVIDER: Partial<Record<DeskProvider, string>> = {
   anthropic: 'anthropic_api_key',
   openai: 'openai_api_key',
@@ -80,6 +98,7 @@ export function initDesk(opts: {
   const draftsBySlug = new Map<string, string>();
   const liveHistoryByScope = new Map<string, DeskMessage[]>();
   const consentedProviders = new Set<DeskProvider>();
+  const customModelsByProvider = new Map<DeskProvider, string>();
 
   const providerSelect = document.getElementById('deskProviderSelect') as HTMLSelectElement;
   const modelInput = document.getElementById('deskModelInput') as HTMLInputElement;
@@ -127,16 +146,19 @@ export function initDesk(opts: {
     const isCloud = isCloudProvider(mode);
     consentBox.hidden = !isCloud;
     consentCheck.checked = isCloud && consentedProviders.has(mode);
-    if (mode === 'ollama_local' && (!modelInput.value.trim() || modelInput.value === 'claude-sonnet-4-5')) {
-      modelInput.value = 'llama3.2';
-    } else if (mode === 'anthropic') {
-      modelInput.value = 'claude-sonnet-4-5';
-    } else if (mode === 'openai') {
-      modelInput.value = 'gpt-5-mini';
-    } else if (mode === 'gemini') {
-      modelInput.value = 'gemini-2.5-flash';
-    }
+    modelInput.value = resolveModelForProvider(mode, customModelsByProvider);
   };
+
+  modelInput.addEventListener('input', () => {
+    const mode = providerSelect.value as DeskMode;
+    if (mode === 'sample') return;
+    const trimmed = modelInput.value.trim();
+    if (trimmed && trimmed !== DEFAULT_MODEL_BY_PROVIDER[mode]) {
+      customModelsByProvider.set(mode, trimmed);
+    } else {
+      customModelsByProvider.delete(mode);
+    }
+  });
 
   consentCheck.addEventListener('change', () => {
     const mode = providerSelect.value as DeskMode;
@@ -241,7 +263,7 @@ export function initDesk(opts: {
     try {
       const res = await opts.ipc.characterDeskChat({
         provider: mode,
-        model: modelInput.value.trim() || 'llama3.2',
+        model: modelInput.value.trim() || resolveModelForProvider(mode, customModelsByProvider),
         systemPrompt: targetCharacter.systemPrompt,
         characterSlug: targetCharacter.slug,
         cloudConsentGranted,

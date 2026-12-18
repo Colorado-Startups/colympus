@@ -181,3 +181,246 @@ test('clipHistoryContent caps multibyte UTF-8 replies safely under the 32 KiB li
   assert.ok(utf8ByteLength(clipped) <= 16000);
   assert.ok(utf8ByteLength(clipped) < 32768);
 });
+
+class FakeElement {
+  tagName: string;
+  id = '';
+  className = '';
+  type = '';
+  textContent = '';
+  value = '';
+  placeholder = '';
+  title = '';
+  disabled = false;
+  hidden = false;
+  checked = false;
+  scrollTop = 0;
+  scrollHeight = 0;
+  dataset: Record<string, string> = {};
+  attributes: Record<string, string> = {};
+  children: FakeElement[] = [];
+  listeners = new Map<string, Array<(ev?: unknown) => unknown>>();
+
+  constructor(tagName: string) {
+    this.tagName = tagName.toUpperCase();
+  }
+
+  appendChild(child: FakeElement): FakeElement {
+    this.children.push(child);
+    return child;
+  }
+
+  replaceChildren(...nodes: FakeElement[]): void {
+    this.children = [...nodes];
+  }
+
+  setAttribute(name: string, val: string): void {
+    this.attributes[name] = val;
+  }
+
+  getAttribute(name: string): string | null {
+    return this.attributes[name] ?? null;
+  }
+
+  addEventListener(event: string, fn: (ev?: unknown) => unknown): void {
+    const list = this.listeners.get(event) ?? [];
+    list.push(fn);
+    this.listeners.set(event, list);
+  }
+
+  dispatch(event: string, ev?: unknown): void {
+    for (const fn of this.listeners.get(event) ?? []) {
+      fn(ev);
+    }
+  }
+
+  focus(): void {}
+
+  findAll(predicate: (el: FakeElement) => boolean): FakeElement[] {
+    const out: FakeElement[] = [];
+    if (predicate(this)) out.push(this);
+    for (const child of this.children) {
+      out.push(...child.findAll(predicate));
+    }
+    return out;
+  }
+}
+
+function createFakeDom(ids: string[]) {
+  const byId = new Map<string, FakeElement>();
+  for (const id of ids) {
+    const el = new FakeElement('div');
+    el.id = id;
+    byId.set(id, el);
+  }
+  const summaryEl = new FakeElement('summary');
+  const doc = {
+    getElementById: (id: string) => byId.get(id) ?? null,
+    createElement: (tag: string) => new FakeElement(tag),
+    querySelector: (sel: string) => (sel === '#otherHostsDrawer summary' ? summaryEl : null),
+  };
+  return { byId, doc, summaryEl };
+}
+
+test('wizard validates MCP endpoints, disables copy until valid, and copies exact Hermes CLI/YAML', async () => {
+  const { buildValidatedRecipes, renderWizardForCharacter } = await import('../ui/src-ts/wizard.ts');
+  const character = CHARACTERS[0];
+
+  assert.throws(() => buildValidatedRecipes(character, '', 'hermes'));
+  assert.throws(() => buildValidatedRecipes(character, 'http://legallas.workers.dev/mcp', 'hermes'));
+  assert.throws(() => buildValidatedRecipes(character, 'https://user:pass@legallas.workers.dev/mcp', 'hermes'));
+  assert.throws(() => buildValidatedRecipes(character, 'https://example.com/mcp', 'hermes'));
+  assert.throws(() => buildValidatedRecipes(character, 'https://demo.example.org/mcp', 'hermes'));
+
+  const ok = buildValidatedRecipes(character, 'https://assistwen.coloradostartups.workers.dev/mcp', 'hermes');
+  assert.equal(ok.validUrl, 'https://assistwen.coloradostartups.workers.dev/mcp');
+  assert.equal(ok.featuredRecipe.id, 'hermes');
+
+  const dom = createFakeDom([
+    'wizardMcpUrlInput',
+    'wizardUrlStatus',
+    'featuredHostCard',
+    'otherHostsList',
+  ]);
+  const copied: string[] = [];
+  const prevDoc = globalThis.document;
+  const prevNav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'document', { value: dom.doc, configurable: true });
+  Object.defineProperty(globalThis, 'navigator', {
+    value: {
+      clipboard: {
+        writeText: async (text: string) => {
+          copied.push(text);
+        },
+      },
+    },
+    configurable: true,
+  });
+
+  try {
+    renderWizardForCharacter(character, 'hermes');
+    const urlInput = dom.byId.get('wizardMcpUrlInput')!;
+    const statusEl = dom.byId.get('wizardUrlStatus')!;
+    const featured = dom.byId.get('featuredHostCard')!;
+
+    assert.equal(statusEl.dataset.state, 'empty');
+    assert.equal(urlInput.getAttribute('aria-invalid'), 'false');
+    const emptyButtons = featured.findAll((el) => el.tagName === 'BUTTON');
+    assert.ok(emptyButtons.length >= 2);
+    assert.ok(emptyButtons.every((b) => b.disabled));
+
+    urlInput.value = 'http://insecure.local/mcp';
+    urlInput.dispatch('input');
+    assert.equal(statusEl.dataset.state, 'error');
+    assert.equal(urlInput.getAttribute('aria-invalid'), 'true');
+    const invalidButtons = featured.findAll((el) => el.tagName === 'BUTTON');
+    assert.ok(invalidButtons.every((b) => b.disabled));
+
+    urlInput.value = 'https://assistwen.coloradostartups.workers.dev/mcp';
+    urlInput.dispatch('input');
+    assert.equal(statusEl.dataset.state, 'valid');
+    assert.equal(urlInput.getAttribute('aria-invalid'), 'false');
+
+    const validButtons = featured.findAll((el) => el.tagName === 'BUTTON');
+    assert.ok(validButtons.length >= 2);
+    assert.ok(validButtons.every((b) => !b.disabled));
+
+    const cliBtn = validButtons.find((b) => b.textContent === 'Copy CLI');
+    const yamlBtn = validButtons.find((b) => b.textContent === 'Copy YAML');
+    assert.ok(cliBtn && yamlBtn);
+
+    cliBtn.dispatch('click');
+    yamlBtn.dispatch('click');
+    await new Promise((r) => setTimeout(r, 10));
+
+    assert.equal(copied[0], ok.featuredRecipe.remoteCli);
+    assert.equal(copied[1], ok.featuredRecipe.remoteConfig);
+    assert.equal(cliBtn.textContent, 'Copied');
+    assert.equal(yamlBtn.textContent, 'Copied');
+  } finally {
+    if (prevDoc === undefined) {
+      delete (globalThis as { document?: Document }).document;
+    } else {
+      Object.defineProperty(globalThis, 'document', { value: prevDoc, configurable: true });
+    }
+    if (prevNav) {
+      Object.defineProperty(globalThis, 'navigator', prevNav);
+    }
+  }
+});
+
+test('desk syncProviderUi resets defaults across all providers and preserves per-provider custom models', async () => {
+  const { DEFAULT_MODEL_BY_PROVIDER, initDesk, resolveModelForProvider } = await import('../ui/src-ts/desk.ts');
+  assert.equal(DEFAULT_MODEL_BY_PROVIDER.ollama_local, 'llama3.2');
+  assert.equal(DEFAULT_MODEL_BY_PROVIDER.anthropic, 'claude-sonnet-4-5');
+  assert.equal(DEFAULT_MODEL_BY_PROVIDER.openai, 'gpt-5-mini');
+  assert.equal(DEFAULT_MODEL_BY_PROVIDER.gemini, 'gemini-2.5-flash');
+  assert.ok(DEFAULT_MODEL_BY_PROVIDER.openrouter.includes('/'));
+
+  const custom = new Map([['ollama_local' as const, 'qwen3:8b']]);
+  assert.equal(resolveModelForProvider('ollama_local', custom), 'qwen3:8b');
+  assert.equal(resolveModelForProvider('openai', custom), 'gpt-5-mini');
+
+  const dom = createFakeDom([
+    'deskProviderSelect',
+    'deskModelInput',
+    'byokConsentBox',
+    'cloudConsentCheck',
+    'byokKeyInput',
+    'saveKeyBtn',
+    'deskTranscript',
+    'deskForm',
+    'deskPromptInput',
+    'micBtn',
+    'voiceBtn',
+  ]);
+  const prevDoc = globalThis.document;
+  const prevWin = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'document', { value: dom.doc, configurable: true });
+  Object.defineProperty(globalThis, 'window', { value: {}, configurable: true });
+
+  try {
+    const providerSelect = dom.byId.get('deskProviderSelect')!;
+    const modelInput = dom.byId.get('deskModelInput')!;
+    providerSelect.value = 'ollama_local';
+
+    initDesk({ ipc: null, initialCharacter: CHARACTERS[0], initialUnlocked: true });
+    assert.equal(modelInput.value, 'llama3.2');
+
+    providerSelect.value = 'openai';
+    providerSelect.dispatch('change');
+    assert.equal(modelInput.value, 'gpt-5-mini');
+
+    providerSelect.value = 'ollama_local';
+    providerSelect.dispatch('change');
+    assert.equal(modelInput.value, 'llama3.2');
+
+    providerSelect.value = 'openrouter';
+    providerSelect.dispatch('change');
+    assert.equal(modelInput.value, DEFAULT_MODEL_BY_PROVIDER.openrouter);
+
+    providerSelect.value = 'ollama_local';
+    providerSelect.dispatch('change');
+    modelInput.value = 'qwen3:8b';
+    modelInput.dispatch('input');
+
+    providerSelect.value = 'gemini';
+    providerSelect.dispatch('change');
+    assert.equal(modelInput.value, 'gemini-2.5-flash');
+
+    providerSelect.value = 'ollama_local';
+    providerSelect.dispatch('change');
+    assert.equal(modelInput.value, 'qwen3:8b');
+  } finally {
+    if (prevDoc === undefined) {
+      delete (globalThis as { document?: Document }).document;
+    } else {
+      Object.defineProperty(globalThis, 'document', { value: prevDoc, configurable: true });
+    }
+    if (prevWin) {
+      Object.defineProperty(globalThis, 'window', prevWin);
+    } else {
+      delete (globalThis as { window?: Window }).window;
+    }
+  }
+});

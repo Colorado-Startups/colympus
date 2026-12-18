@@ -7,7 +7,7 @@ let activeFeaturedHostId = 'hermes';
 let activeCharacterRef: UiCharacter | null = null;
 let listenersBound = false;
 
-function buildValidatedRecipes(
+export function buildValidatedRecipes(
   character: UiCharacter,
   rawUrl: string,
   featuredHostId: string,
@@ -43,10 +43,39 @@ function buildValidatedRecipes(
   return { validUrl, featuredRecipe, otherRecipes };
 }
 
+function createCopyButton(text: string, label: string, disabled: boolean): HTMLButtonElement {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn btn-secondary btn-copy';
+  btn.textContent = label;
+  btn.disabled = disabled;
+  btn.title = disabled ? 'Enter a valid https://.../mcp URL first' : label;
+  if (!disabled) {
+    btn.addEventListener('click', () => {
+      void (async () => {
+        try {
+          if (!navigator.clipboard?.writeText) {
+            throw new Error('Clipboard unavailable');
+          }
+          await navigator.clipboard.writeText(text);
+          btn.textContent = 'Copied';
+        } catch {
+          btn.textContent = 'Copy failed';
+        }
+        setTimeout(() => {
+          btn.textContent = label;
+        }, 1500);
+      })();
+    });
+  }
+  return btn;
+}
+
 function renderRecipes(character: UiCharacter, featuredHostId: string): void {
   const featuredContainer = document.getElementById('featuredHostCard');
   const drawerContainer = document.getElementById('otherHostsList');
   const statusEl = document.getElementById('wizardUrlStatus');
+  const urlInput = document.getElementById('wizardMcpUrlInput') as HTMLInputElement | null;
   if (!featuredContainer || !drawerContainer) return;
 
   const rawUrl = (configuredUrlsBySlug.get(character.slug) ?? '').trim();
@@ -58,11 +87,15 @@ function renderRecipes(character: UiCharacter, featuredHostId: string): void {
     summaryEl.textContent = `Already use another AI app? (${otherCount} supported hosts)`;
   }
 
-  const renderPlaceholder = (statusMessage: string): void => {
+  const renderPlaceholder = (statusMessage: string, isError: boolean): void => {
     featuredContainer.replaceChildren();
     drawerContainer.replaceChildren();
     if (statusEl) {
       statusEl.textContent = statusMessage;
+      statusEl.dataset.state = isError ? 'error' : 'empty';
+    }
+    if (urlInput) {
+      urlInput.setAttribute('aria-invalid', isError ? 'true' : 'false');
     }
 
     const emptyTitle = document.createElement('strong');
@@ -74,6 +107,12 @@ function renderRecipes(character: UiCharacter, featuredHostId: string): void {
     emptyCopy.textContent = `License: ${featuredClient.licenseNote ?? 'MIT'} · Config: ${featuredClient.configPath}. Enter a valid https:// MCP URL above before copying or running host setup commands.`;
     featuredContainer.appendChild(emptyCopy);
 
+    const copyActions = document.createElement('div');
+    copyActions.className = 'copy-actions';
+    copyActions.appendChild(createCopyButton('', 'Copy Hermes CLI', true));
+    copyActions.appendChild(createCopyButton('', 'Copy Hermes YAML', true));
+    featuredContainer.appendChild(copyActions);
+
     const hintRow = document.createElement('div');
     hintRow.className = 'host-row';
     hintRow.textContent = `Enter a valid teammate https://.../mcp URL above to unlock commands for the ${otherCount} additional hosts.`;
@@ -83,6 +122,7 @@ function renderRecipes(character: UiCharacter, featuredHostId: string): void {
   if (!rawUrl) {
     renderPlaceholder(
       `No live endpoint configured for ${character.name} yet. Paste your deployed https://.../mcp URL above to generate runnable commands.`,
+      false,
     );
     return;
   }
@@ -92,12 +132,16 @@ function renderRecipes(character: UiCharacter, featuredHostId: string): void {
     validated = buildValidatedRecipes(character, rawUrl, featuredHostId);
   } catch (err) {
     const detail = err instanceof Error ? err.message : 'Enter a valid public https://.../mcp URL.';
-    renderPlaceholder(`Endpoint check failed: ${detail}`);
+    renderPlaceholder(`Endpoint check failed: ${detail}`, true);
     return;
   }
 
   if (statusEl) {
     statusEl.textContent = `Verified endpoint: ${validated.validUrl}`;
+    statusEl.dataset.state = 'valid';
+  }
+  if (urlInput) {
+    urlInput.setAttribute('aria-invalid', 'false');
   }
 
   featuredContainer.replaceChildren();
@@ -114,24 +158,56 @@ function renderRecipes(character: UiCharacter, featuredHostId: string): void {
   featuredContainer.appendChild(note);
 
   if (featuredRecipe.remoteCli) {
+    const block = document.createElement('div');
+    block.className = 'code-block';
+
+    const head = document.createElement('div');
+    head.className = 'code-block-head';
+    const headLabel = document.createElement('span');
+    headLabel.textContent = 'Hermes CLI Command';
+    head.appendChild(headLabel);
+    head.appendChild(createCopyButton(featuredRecipe.remoteCli, 'Copy CLI', false));
+    block.appendChild(head);
+
     const code = document.createElement('code');
     code.className = 'code-snippet';
     code.textContent = featuredRecipe.remoteCli;
-    featuredContainer.appendChild(code);
+    block.appendChild(code);
+
+    featuredContainer.appendChild(block);
   }
+
+  const yamlBlock = document.createElement('div');
+  yamlBlock.className = 'code-block';
+
+  const yamlHead = document.createElement('div');
+  yamlHead.className = 'code-block-head';
+  const yamlLabel = document.createElement('span');
+  yamlLabel.textContent = 'Hermes YAML Config';
+  yamlHead.appendChild(yamlLabel);
+  yamlHead.appendChild(createCopyButton(featuredRecipe.remoteConfig, 'Copy YAML', false));
+  yamlBlock.appendChild(yamlHead);
 
   const snippet = document.createElement('pre');
   snippet.className = 'code-snippet';
   snippet.textContent = featuredRecipe.remoteConfig;
-  featuredContainer.appendChild(snippet);
+  yamlBlock.appendChild(snippet);
+
+  featuredContainer.appendChild(yamlBlock);
 
   for (const rendered of otherRecipes) {
     const row = document.createElement('div');
     row.className = 'host-row';
 
+    const rowHead = document.createElement('div');
+    rowHead.className = 'host-row-head';
     const head = document.createElement('strong');
     head.textContent = `${rendered.name}${rendered.oss ? ' [OSS]' : ''}`;
-    row.appendChild(head);
+    rowHead.appendChild(head);
+    const copyPayload = rendered.remoteCli || rendered.remoteConfig;
+    const copyLabel = rendered.remoteCli ? 'Copy CLI' : 'Copy Config';
+    rowHead.appendChild(createCopyButton(copyPayload, copyLabel, false));
+    row.appendChild(rowHead);
 
     const meta = document.createElement('div');
     meta.textContent = rendered.remoteCli
