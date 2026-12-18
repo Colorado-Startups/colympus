@@ -12,6 +12,7 @@
   --ok: #15803d;
   --ok-soft: #dcfce7;
   --warn: #b45309;
+  --error: #b91c1c;
   --radius: 14px;
 }
 
@@ -29,6 +30,7 @@ html[data-theme="dark"] {
   --ok: #4ade80;
   --ok-soft: #052e16;
   --warn: #fbbf24;
+  --error: #f87171;
 }
 
 * {
@@ -451,7 +453,7 @@ button:disabled {
 }
 
 #wizardUrlStatus[data-state="error"] {
-  color: #b91c1c;
+  color: var(--error);
   font-weight: 600;
 }
 

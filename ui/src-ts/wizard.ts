@@ -51,6 +51,7 @@ function createCopyButton(text: string, label: string, disabled: boolean): HTMLB
   btn.disabled = disabled;
   btn.title = disabled ? 'Enter a valid https://.../mcp URL first' : label;
   if (!disabled) {
+    let resetTimer: ReturnType<typeof setTimeout> | undefined;
     btn.addEventListener('click', () => {
       void (async () => {
         try {
@@ -62,8 +63,12 @@ function createCopyButton(text: string, label: string, disabled: boolean): HTMLB
         } catch {
           btn.textContent = 'Copy failed';
         }
-        setTimeout(() => {
+        if (resetTimer !== undefined) {
+          clearTimeout(resetTimer);
+        }
+        resetTimer = setTimeout(() => {
           btn.textContent = label;
+          resetTimer = undefined;
         }, 1500);
       })();
     });
