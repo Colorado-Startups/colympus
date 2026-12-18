@@ -14,10 +14,10 @@ flowchart TB
 | Rule | Standard | Current Gap Tracked |
 | --- | --- | --- |
 | **Light only, zero dark mode** | `color-scheme: only light`; white `#FFFFFF` is the ground and light is the source (Decision 69) | Issue [`#9`](https://github.com/Colorado-Startups/colympus/issues/9) removes `#themeToggle` and `html[data-theme="dark"]` |
-| **Navy `#001970` ink floor** | State Blue `#001970` is the darkest pixel anywhere (text, shadows, borders, raster art); zero `#000000` or `#0f172a` slate (Decisions 68, 77, 98) | Issue [`#9`](https://github.com/Colorado-Startups/colympus/issues/9) & Card `PVTI_lADOE8y6T84BwP-RzhS1rSM` |
+| **Navy `#001970` ink floor** | State Blue `#001970` is the darkest pixel anywhere in designed text, shadows, borders, and art (`<= 0.1%` raster tolerance, no 8-connected patch `> 16 px`; real-person photos & partner logos exempt); zero `#000000` or `#0f172a` slate (Decisions 68, 79, 82, 98) | Issue [`#9`](https://github.com/Colorado-Startups/colympus/issues/9) & Card `PVTI_lADOE8y6T84BwP-RzhS1rSM` |
 | **Colorado Prism hues** | Seven Colorado hues (`red-rocks`, `alpenglow`, `aspen-gold`, `meadow`, `hanging-lake`, `bluebird`, `columbine`), each in `mist`, `glow`, `mark`, and `ink` steps | `brand/tokens/brand_tokens.yaml` |
 | **Typography stack** | Display: `Aileron` (`CC0 1.0`); Web body: `Atkinson Hyperlegible` (`OFL 1.1`, fallback `Trebuchet MS`); Code/tables: `Atkinson Hyperlegible Mono` (`OFL 1.1`) | `brand/tokens/type.yaml` |
-| **Avoid clichés** | Never use generic triangle mountain logos, pine trees beside mountains, forest green/brown, or the State C seal (`world.yaml` `colorado_cues.overused`) | Card `PVTI_lADOE8y6T84BwP-RzhS1rSM` |
+| **Avoid clichés** | Never use generic triangle mountain logos, pine trees beside mountains, forest green/brown, or the Colorado flag's "C" / State's own "C" logo (`world.yaml` `colorado_cues.overused`) | Card `PVTI_lADOE8y6T84BwP-RzhS1rSM` |
 
 ## 2. Official Colorado Prism & Mount Olympus Palette
 
