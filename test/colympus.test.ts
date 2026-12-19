@@ -518,6 +518,96 @@ test('per-provider cloud BYOK consent remains isolated across provider switches'
   }
 });
 
+test('byokConsentBox dynamically names selected cloud provider, API host, payload, revoke note, and privacy link', async () => {
+  const { CLOUD_PRIVACY_POLICY_URL, CLOUD_PROVIDER_DISCLOSURES, initDesk } = await import('../ui/src-ts/desk.ts');
+  const indexHtml = readFileSync(join(ROOT, 'ui', 'index.html'), 'utf8');
+  assert.ok(indexHtml.includes('id="byokConsentCopy"'));
+  assert.ok(indexHtml.includes('id="byokConsentCheckLabel"'));
+  assert.ok(indexHtml.includes(CLOUD_PRIVACY_POLICY_URL));
+
+  const dom = createFakeDom([
+    'deskProviderSelect',
+    'deskModelInput',
+    'byokConsentBox',
+    'byokConsentCopy',
+    'cloudConsentCheck',
+    'byokConsentCheckLabel',
+    'byokKeyInput',
+    'saveKeyBtn',
+    'deskTranscript',
+    'deskForm',
+    'deskPromptInput',
+    'micBtn',
+    'voiceBtn',
+  ]);
+  const prevDoc = globalThis.document;
+  const prevWin = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'document', { value: dom.doc, configurable: true });
+  Object.defineProperty(globalThis, 'window', { value: {}, configurable: true });
+
+  try {
+    const providerSelect = dom.byId.get('deskProviderSelect')!;
+    const consentBox = dom.byId.get('byokConsentBox')!;
+    const consentCopy = dom.byId.get('byokConsentCopy')!;
+    const consentCheckLabel = dom.byId.get('byokConsentCheckLabel')!;
+
+    providerSelect.value = 'sample';
+    initDesk({ ipc: null, initialCharacter: CHARACTERS[0], initialUnlocked: true });
+    assert.equal(consentBox.hidden, true);
+
+    providerSelect.value = 'ollama_local';
+    providerSelect.dispatch('change');
+    assert.equal(consentBox.hidden, true);
+
+    const expected: Array<readonly [keyof typeof CLOUD_PROVIDER_DISCLOSURES, string, string]> = [
+      ['anthropic', 'Anthropic', 'api.anthropic.com'],
+      ['openai', 'OpenAI', 'api.openai.com'],
+      ['gemini', 'Google Gemini', 'generativelanguage.googleapis.com'],
+      ['openrouter', 'OpenRouter', 'openrouter.ai'],
+    ];
+
+    for (const [provider, vendorName, host] of expected) {
+      providerSelect.value = provider;
+      providerSelect.dispatch('change');
+      assert.equal(consentBox.hidden, false, `${provider} should display consent box`);
+
+      const copyText = consentCopy.children.map((child) => child.textContent).join('');
+      assert.ok(copyText.includes(vendorName), `${provider} copy missing vendor name`);
+      assert.ok(copyText.includes(host), `${provider} copy missing API host`);
+      assert.ok(copyText.includes('prompts'), `${provider} copy missing prompts`);
+      assert.ok(copyText.includes('active conversation history'), `${provider} copy missing history`);
+      assert.ok(copyText.includes('teammate system instructions'), `${provider} copy missing system instructions`);
+      assert.ok(copyText.includes('revoke consent at any time'), `${provider} copy missing revoke instruction`);
+
+      const linkEl = consentCopy.findAll((el) => el.tagName === 'A')[0];
+      assert.ok(linkEl, `${provider} copy missing Privacy Policy link`);
+      assert.equal(linkEl.getAttribute('href'), CLOUD_PRIVACY_POLICY_URL);
+      assert.equal(linkEl.getAttribute('target'), '_blank');
+      assert.equal(linkEl.getAttribute('rel'), 'noopener noreferrer');
+
+      assert.ok(consentCheckLabel.textContent.includes(vendorName));
+      assert.ok(consentCheckLabel.textContent.includes(host));
+      assert.ok(consentCheckLabel.textContent.includes('active conversation history'));
+      assert.ok(consentCheckLabel.textContent.includes('teammate system instructions'));
+    }
+
+    providerSelect.value = 'ollama_local';
+    providerSelect.dispatch('change');
+    assert.equal(consentBox.hidden, true);
+  } finally {
+    if (prevDoc === undefined) {
+      delete (globalThis as { document?: Document }).document;
+    } else {
+      Object.defineProperty(globalThis, 'document', { value: prevDoc, configurable: true });
+    }
+    if (prevWin) {
+      Object.defineProperty(globalThis, 'window', prevWin);
+    } else {
+      delete (globalThis as { window?: Window }).window;
+    }
+  }
+});
+
 test('recalled handoff restore swaps drafts without overwriting routing and preserves per-slug drafts', async () => {
   const {
     createHandoffDraftState,

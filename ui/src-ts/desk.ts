@@ -74,6 +74,17 @@ const KEY_BY_PROVIDER: Partial<Record<DeskProvider, string>> = {
   openrouter: 'openrouter_api_key',
 };
 
+export const CLOUD_PRIVACY_POLICY_URL = 'https://coloradostartups.org/privacy';
+
+export const CLOUD_PROVIDER_DISCLOSURES: Readonly<
+  Record<Exclude<DeskProvider, 'ollama_local'>, { name: string; host: string }>
+> = {
+  anthropic: { name: 'Anthropic', host: 'api.anthropic.com' },
+  openai: { name: 'OpenAI', host: 'api.openai.com' },
+  gemini: { name: 'Google Gemini', host: 'generativelanguage.googleapis.com' },
+  openrouter: { name: 'OpenRouter', host: 'openrouter.ai' },
+};
+
 function isCloudProvider(mode: DeskMode): mode is Exclude<DeskProvider, 'ollama_local'> {
   return mode !== 'sample' && mode !== 'ollama_local';
 }
@@ -148,7 +159,9 @@ export function initDesk(opts: {
   const providerSelect = document.getElementById('deskProviderSelect') as HTMLSelectElement;
   const modelInput = document.getElementById('deskModelInput') as HTMLInputElement;
   const consentBox = document.getElementById('byokConsentBox') as HTMLElement;
+  const consentCopy = document.getElementById('byokConsentCopy') as HTMLElement | null;
   const consentCheck = document.getElementById('cloudConsentCheck') as HTMLInputElement;
+  const consentCheckLabel = document.getElementById('byokConsentCheckLabel') as HTMLElement | null;
   const keyInput = document.getElementById('byokKeyInput') as HTMLInputElement;
   const saveKeyBtn = document.getElementById('saveKeyBtn') as HTMLButtonElement;
   const transcript = document.getElementById('deskTranscript') as HTMLElement;
@@ -209,6 +222,33 @@ export function initDesk(opts: {
     const isCloud = isCloudProvider(mode);
     consentBox.hidden = !isCloud;
     consentCheck.checked = isCloud && consentedProviders.has(mode);
+    if (isCloud) {
+      const info = CLOUD_PROVIDER_DISCLOSURES[mode];
+      if (consentCopy) {
+        const heading = document.createElement('strong');
+        heading.textContent = `Cloud Privacy Consent (${info.name}): `;
+
+        const lead = document.createElement('span');
+        lead.textContent = `Your prompts, active conversation history, and teammate system instructions are sent directly to ${info.name} (`;
+
+        const hostEl = document.createElement('code');
+        hostEl.textContent = info.host;
+
+        const tail = document.createElement('span');
+        tail.textContent = ') for inference only. Local Ollama runs stay 100% on 127.0.0.1. Uncheck this box to revoke consent at any time. ';
+
+        const policyLink = document.createElement('a');
+        policyLink.textContent = 'Privacy Policy';
+        policyLink.setAttribute('href', CLOUD_PRIVACY_POLICY_URL);
+        policyLink.setAttribute('target', '_blank');
+        policyLink.setAttribute('rel', 'noopener noreferrer');
+
+        consentCopy.replaceChildren(heading, lead, hostEl, tail, policyLink);
+      }
+      if (consentCheckLabel) {
+        consentCheckLabel.textContent = `I consent to sending prompts, active conversation history, and teammate system instructions to ${info.name} (${info.host})`;
+      }
+    }
     modelInput.value = resolveModelForProvider(mode, customModelsByProvider);
   };
 
