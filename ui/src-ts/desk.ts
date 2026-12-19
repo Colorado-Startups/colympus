@@ -4,10 +4,19 @@ import type { UiCharacter } from './types.ts';
 type DeskMessage = DeskChatRequest['messages'][number];
 export type DeskMode = 'sample' | DeskProvider;
 
+export interface LiveDeskTurnResult {
+  readonly characterSlug: string;
+  readonly provider: DeskProvider;
+  readonly model: string;
+  readonly reply: string;
+  readonly usageTokens?: number | null;
+}
+
 export interface DeskController {
   setCharacter(character: UiCharacter): void;
   setUnlocked(unlocked: boolean): void;
   loadPrompt(text: string): void;
+  getMode(): DeskMode;
 }
 
 interface TranscriptEntry {
@@ -105,6 +114,7 @@ export function initDesk(opts: {
   initialUnlocked: boolean;
   initialState?: Partial<DeskPersistedState>;
   onStateChange?: (state: DeskPersistedState) => void;
+  onLiveTurnComplete?: (turn: LiveDeskTurnResult) => void;
 }): DeskController {
   let activeCharacter = opts.initialCharacter;
   let isUnlocked = opts.initialUnlocked;
@@ -356,9 +366,10 @@ export function initDesk(opts: {
     ];
 
     try {
+      const resolvedModel = modelInput.value.trim() || resolveModelForProvider(mode, customModelsByProvider);
       const res = await opts.ipc.characterDeskChat({
         provider: mode,
-        model: modelInput.value.trim() || resolveModelForProvider(mode, customModelsByProvider),
+        model: resolvedModel,
         systemPrompt: targetCharacter.systemPrompt,
         characterSlug: targetCharacter.slug,
         cloudConsentGranted,
@@ -372,6 +383,15 @@ export function initDesk(opts: {
       ];
       liveHistoryByScope.set(scopeKey, updatedTurns.slice(-MAX_LIVE_MESSAGES));
       pushTranscript(targetCharacter, 'assistant', `${targetCharacter.name}: ${res.reply}`);
+      if (typeof res.reply === 'string' && res.reply.trim().length > 0) {
+        opts.onLiveTurnComplete?.({
+          characterSlug: targetCharacter.slug,
+          provider: mode,
+          model: resolvedModel,
+          reply: res.reply,
+          usageTokens: res.usageTokens ?? null,
+        });
+      }
     } catch (err) {
       pushTranscript(
         targetCharacter,
@@ -400,6 +420,9 @@ export function initDesk(opts: {
       draftsBySlug.set(activeCharacter.slug, next);
       emitState();
       promptInput.focus();
+    },
+    getMode(): DeskMode {
+      return (providerSelect.value as DeskMode) || 'sample';
     },
   };
 }

@@ -6,6 +6,13 @@ import {
 import type { DeskMode } from './desk.ts';
 import type { HandoffDraftEntry } from './handoff-state.ts';
 import type { RecalledHandoffDraft } from './handoffs.ts';
+import {
+  isVerifiedQuestEvidence,
+  MAX_PERSISTED_QUEST_ENTRIES,
+  MAX_QUEST_EVIDENCE_LEN,
+  type PersistedQuestCompletion,
+  type PersistedQuestProgress,
+} from './quests.ts';
 
 export const ALLOWED_CLOUD_PROVIDERS: ReadonlySet<DeskProvider> = new Set([
   'anthropic',
@@ -33,6 +40,7 @@ export interface PersistedColympusState {
   deskDraftsBySlug: Record<string, string>;
   handoffDraftsBySlug: Record<string, HandoffDraftEntry>;
   recalledDrafts: RecalledHandoffDraft[];
+  questProgress: PersistedQuestProgress;
 }
 
 export const DEFAULT_PERSISTED_STATE: PersistedColympusState = {
@@ -45,6 +53,7 @@ export const DEFAULT_PERSISTED_STATE: PersistedColympusState = {
   deskDraftsBySlug: {},
   handoffDraftsBySlug: {},
   recalledDrafts: [],
+  questProgress: { completed: {} },
 };
 
 export function validatePersistedMcpUrl(rawUrl: string): string | null {
@@ -151,6 +160,33 @@ export function sanitizePersistedState(
       ? (raw.deskProvider as DeskMode)
       : 'sample';
 
+  const completedQuests: Record<string, PersistedQuestCompletion> = {};
+  const rawCompleted = raw?.questProgress?.completed;
+  if (rawCompleted && typeof rawCompleted === 'object' && !Array.isArray(rawCompleted)) {
+    const forbiddenKeys = new Set(['__proto__', 'constructor', 'prototype']);
+    const questIdPattern = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+    let count = 0;
+    for (const [questId, entry] of Object.entries(rawCompleted)) {
+      if (count >= MAX_PERSISTED_QUEST_ENTRIES) break;
+      if (forbiddenKeys.has(questId) || !questIdPattern.test(questId)) continue;
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      const rawEvidence = (entry as { evidence?: unknown }).evidence;
+      if (typeof rawEvidence !== 'string') continue;
+      const trimmedEvidence = rawEvidence.trim().slice(0, MAX_QUEST_EVIDENCE_LEN);
+      if (!isVerifiedQuestEvidence(trimmedEvidence)) continue;
+      const rawCompletedAt = (entry as { completedAt?: unknown }).completedAt;
+      const completedAt =
+        typeof rawCompletedAt === 'string' && rawCompletedAt.trim()
+          ? rawCompletedAt.trim().slice(0, 64)
+          : new Date(0).toISOString();
+      completedQuests[questId] = {
+        completedAt,
+        evidence: trimmedEvidence,
+      };
+      count += 1;
+    }
+  }
+
   return {
     schemaVersion: 1,
     activeSlug: typeof raw?.activeSlug === 'string' ? raw.activeSlug : '',
@@ -161,6 +197,7 @@ export function sanitizePersistedState(
     deskDraftsBySlug,
     handoffDraftsBySlug,
     recalledDrafts,
+    questProgress: { completed: completedQuests },
   };
 }
 
