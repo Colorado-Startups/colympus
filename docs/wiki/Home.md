@@ -39,4 +39,4 @@ flowchart TB
 | [[Architecture]] | Module layout, `@colorado-startups/character-kit` IPC seams, strict CSP, and adapter contract |
 | [[Autonomous-Developer-Runbook]] | Agent execution playbook: test commands, code invariants, Board `#48` vs Issues, DCO, and wiki mirror rules |
 | [[Security-and-Privacy]] | Write-only BYOK Keychain, per-provider cloud consent, Ollama loopback guard, Wax Seal approval window, and OSS purity checks |
-| [[Roadmap]] | Live mirror of ordered Board `#48` feature mini-plans (`PVTI_...`) and bounded repo Issues (`#2..#18`) |
+| [[Roadmap]] | Live mirror of ordered Board `#48` feature mini-plans (`PVTI_...`) and bounded repo Issues (`#2..#24`) |
