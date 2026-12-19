@@ -163,6 +163,10 @@ fn find_section_insert_index(lines: &[String], root_idx: usize) -> usize {
     last_content_idx + 1
 }
 
+fn is_mcp_servers_key(key: &str) -> bool {
+    matches!(key, "mcp_servers" | "\"mcp_servers\"" | "'mcp_servers'")
+}
+
 fn remove_mcp_server_entry(raw: &str, slug: &str) -> Vec<String> {
     let normalized = raw.replace("\r\n", "\n");
     let start_marker = format!("# character-kit:begin {slug}");
@@ -184,7 +188,11 @@ fn remove_mcp_server_entry(raw: &str, slug: &str) -> Vec<String> {
             if let Some((key, _, _)) = split_yaml_top_level_header(line) {
                 skipping_markers = false;
                 out.append(&mut marker_buffered);
-                in_section = key == "mcp_servers";
+                if skipping {
+                    skipping = false;
+                    out.append(&mut buffered);
+                }
+                in_section = is_mcp_servers_key(key);
                 section_child_indent = None;
                 out.push(line.to_owned());
                 continue;
@@ -198,6 +206,10 @@ fn remove_mcp_server_entry(raw: &str, slug: &str) -> Vec<String> {
             continue;
         }
         if in_section && trimmed == start_marker && indent_len > 0 {
+            if skipping {
+                skipping = false;
+                out.append(&mut buffered);
+            }
             skipping_markers = true;
             marker_buffered.clear();
             marker_buffered.push(line.to_owned());
@@ -205,7 +217,7 @@ fn remove_mcp_server_entry(raw: &str, slug: &str) -> Vec<String> {
         }
 
         if let Some((key, _, _)) = split_yaml_top_level_header(line) {
-            in_section = key == "mcp_servers";
+            in_section = is_mcp_servers_key(key);
             section_child_indent = None;
             if skipping {
                 skipping = false;
@@ -288,10 +300,25 @@ pub fn upsert_hermes_yaml(existing: Option<&str>, slug: &str, url: &str) -> Resu
         return Ok(lines.join("\n"));
     };
 
+    let normalized_root = raw.replace("\r\n", "\n");
+    if let Some(first) = normalized_root
+        .split('\n')
+        .map(str::trim)
+        .find(|l| !l.is_empty() && !l.starts_with('#'))
+        && (first.starts_with('{')
+            || first.starts_with('[')
+            || first.starts_with("- ")
+            || first == "-")
+    {
+        return Err(String::from(
+            "Unsupported YAML root format in Hermes config; expected a block mapping.",
+        ));
+    }
+
     let mut clean_lines = remove_mcp_server_entry(raw, &safe_slug);
-    let root_idx = clean_lines
-        .iter()
-        .position(|line| matches!(split_yaml_top_level_header(line), Some(("mcp_servers", _, _))));
+    let root_idx = clean_lines.iter().position(|line| {
+        matches!(split_yaml_top_level_header(line), Some((key, _, _)) if is_mcp_servers_key(key))
+    });
 
     let Some(idx) = root_idx else {
         if clean_lines.last().is_some_and(|l| !l.is_empty()) {
@@ -310,8 +337,8 @@ pub fn upsert_hermes_yaml(existing: Option<&str>, slug: &str, url: &str) -> Resu
                 && value_part != "null"
                 && value_part != "~"
             {
-                return Err(format!(
-                    "Unsupported inline YAML value for mcp_servers: {value_part}"
+                return Err(String::from(
+                    "Unsupported inline YAML value for mcp_servers; convert it to a block mapping before connecting.",
                 ));
             }
             comment_part.to_owned()
@@ -647,6 +674,58 @@ mod tests {
         .unwrap();
         assert!(outside_merged.contains("keep_me: true"));
         assert!(outside_merged.contains("https://existing.workers.dev/mcp"));
+
+        let unmarkered_then_orphan = concat!(
+            "mcp_servers:\n",
+            "  legallas:\n",
+            "    url: \"https://old.workers.dev/mcp\"\n",
+            "  # character-kit:begin legallas\n",
+            "  other:\n",
+            "    url: \"https://other.workers.dev/mcp\"\n",
+            "telemetry:\n",
+            "  enabled: false\n"
+        );
+        let preserved_next = upsert_hermes_yaml(
+            Some(unmarkered_then_orphan),
+            "legallas",
+            "https://legallas.coloradostartups.workers.dev/mcp",
+        )
+        .unwrap();
+        assert!(preserved_next.contains("enabled: false"));
+        assert!(preserved_next.contains("https://other.workers.dev/mcp"));
+        assert!(!preserved_next.contains("https://old.workers.dev/mcp"));
+
+        for bad_root in ["{}", "{ model: \"x\" }", "- item\n", "[\n  1\n]"] {
+            let err = upsert_hermes_yaml(
+                Some(bad_root),
+                "legallas",
+                "https://legallas.coloradostartups.workers.dev/mcp",
+            )
+            .unwrap_err();
+            assert!(!err.contains("item"));
+            assert!(!err.contains("model"));
+        }
+
+        let inline_err = upsert_hermes_yaml(
+            Some("mcp_servers: { secret_token: \"abc\" }\n"),
+            "legallas",
+            "https://legallas.coloradostartups.workers.dev/mcp",
+        )
+        .unwrap_err();
+        assert!(!inline_err.contains("secret_token"));
+        assert!(!inline_err.contains("abc"));
+
+        for quoted in ["\"mcp_servers\":\n", "'mcp_servers':\n"] {
+            let updated_q = upsert_hermes_yaml(
+                Some(&format!("{quoted}  other:\n    url: \"https://other.workers.dev/mcp\"\n")),
+                "legallas",
+                "https://legallas.coloradostartups.workers.dev/mcp",
+            )
+            .unwrap();
+            assert_eq!(updated_q.matches("mcp_servers:").count(), 1);
+            assert!(updated_q.contains("https://other.workers.dev/mcp"));
+            assert!(updated_q.contains("https://legallas.coloradostartups.workers.dev/mcp"));
+        }
 
         assert!(require_main_window_label("main").is_ok());
         assert!(require_main_window_label("approve-1").is_err());

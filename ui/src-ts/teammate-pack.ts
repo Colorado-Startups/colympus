@@ -191,8 +191,16 @@ function validatePackMcpUrl(rawUrl: string): string {
   const clean = rawUrl.trim();
   for (let i = 0; i < clean.length; i += 1) {
     const code = clean.charCodeAt(i);
-    if (code <= 32 || code === 127 || code === 34 || code === 39) {
-      throw new TypeError('Enter a valid https:// endpoint without whitespace or quotes.');
+    if (
+      code <= 32 ||
+      code === 127 ||
+      code === 34 ||
+      code === 39 ||
+      code === 92 ||
+      code === 96 ||
+      code === 36
+    ) {
+      throw new TypeError('Enter a valid https:// endpoint without whitespace or unsafe characters.');
     }
   }
   const parsed = new URL(clean);
