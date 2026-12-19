@@ -875,3 +875,117 @@ test('trimDraftsToBudget ranks candidates by exact freed UTF-8 bytes without bra
   assert.equal(trimmed.deskDraftsBySlug[deskKey], deskValue);
   assert.deepEqual(trimmed.recalledDrafts, [recalledSmall]);
 });
+
+test('buildBrowserTeammatePack emits valid deterministic ZIP with A2A card and blocks unsafe URLs', async () => {
+  const { buildBrowserTeammatePack } = await import('../ui/src-ts/teammate-pack.ts');
+  const character = CHARACTERS.find((c) => c.slug === 'webseidon')!;
+
+  assert.throws(() => buildBrowserTeammatePack(character, 'http://webseidon.workers.dev/mcp'));
+  assert.throws(() => buildBrowserTeammatePack(character, 'https://example.com/mcp'));
+  assert.throws(() => buildBrowserTeammatePack(character, 'https://api.deepseek.com/mcp'));
+
+  const pack = buildBrowserTeammatePack(character, 'https://webseidon.coloradostartups.workers.dev/mcp');
+  assert.equal(pack.fileName, 'webseidon-teammate-pack.zip');
+  assert.equal(pack.agentJson.schemaVersion, 'a2a/1.0');
+  assert.deepEqual(
+    pack.entries.map((e) => e.path),
+    ['README.md', 'SKILL.md', 'agent-card.json', 'mcp-recipes.json'],
+  );
+
+  // Verify local file header (PK\x03\x04) and EOCD signature (PK\x05\x06).
+  const buf = Buffer.from(pack.zip);
+  assert.equal(buf.readUInt32LE(0), 0x04034b50);
+  assert.equal(buf.readUInt32LE(buf.length - 22), 0x06054b50);
+  assert.equal(buf.readUInt16LE(buf.length - 12), 4);
+  const text = buf.toString('utf8');
+  for (const name of ['README.md', 'SKILL.md', 'agent-card.json', 'mcp-recipes.json']) {
+    assert.ok(text.includes(name), `ZIP missing entry ${name}`);
+  }
+});
+
+test('wizard native controls gate Hermes auto-wire to Linux OSS and export Teammate Pack ZIP via saveDownload', async () => {
+  const { renderWizardForCharacter, seedWizardUrls, setWizardNativeActions } = await import('../ui/src-ts/wizard.ts');
+  const character = CHARACTERS[0];
+  const validUrl = 'https://assistwen.coloradostartups.workers.dev/mcp';
+  seedWizardUrls({});
+
+  const dom = createFakeDom([
+    'wizardMcpUrlInput',
+    'wizardUrlStatus',
+    'featuredHostCard',
+    'otherHostsList',
+  ]);
+  const prevDoc = globalThis.document;
+  Object.defineProperty(globalThis, 'document', { value: dom.doc, configurable: true });
+
+  const wireCalls: Array<{ slug: string; mcpUrl: string }> = [];
+  const savedFiles: Array<{ name: string; bytes: Uint8Array }> = [];
+
+  try {
+    // Linux OSS mode: both wireHermes and saveDownload present.
+    setWizardNativeActions({
+      wireHermes: async (slug, mcpUrl) => {
+        wireCalls.push({ slug, mcpUrl });
+        return { changed: true, filePath: '/home/user/.hermes/config.yaml', backupPath: '/home/user/.hermes/config.yaml.bak.1' };
+      },
+      saveDownload: async (name, bytes) => {
+        savedFiles.push({ name, bytes });
+        return `/home/user/Downloads/${name}`;
+      },
+    });
+
+    const urlInput = dom.byId.get('wizardMcpUrlInput')!;
+    const featured = dom.byId.get('featuredHostCard')!;
+    urlInput.value = '';
+    renderWizardForCharacter(character, 'hermes');
+
+    let wireBtn = featured.findAll((el) => el.tagName === 'BUTTON' && el.textContent === 'Connect Hermes')[0];
+    let exportBtn = featured.findAll((el) => el.tagName === 'BUTTON' && el.textContent === 'Export Teammate Pack (.zip)')[0];
+    assert.ok(wireBtn && exportBtn);
+    assert.equal(wireBtn.disabled, true);
+    assert.equal(exportBtn.disabled, true);
+
+    urlInput.value = validUrl;
+    urlInput.dispatch('input');
+
+    wireBtn = featured.findAll((el) => el.tagName === 'BUTTON' && el.textContent === 'Connect Hermes')[0];
+    exportBtn = featured.findAll((el) => el.tagName === 'BUTTON' && el.textContent === 'Export Teammate Pack (.zip)')[0];
+    assert.equal(wireBtn.disabled, false);
+    assert.equal(exportBtn.disabled, false);
+
+    wireBtn.dispatch('click');
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(wireCalls, [{ slug: character.slug, mcpUrl: validUrl }]);
+    let actionStatus = featured.findAll((el) => el.id === 'wizardActionStatus')[0];
+    assert.ok(actionStatus?.textContent.includes('Updated Hermes config'));
+    assert.ok(actionStatus?.textContent.includes('backup:'));
+
+    exportBtn.dispatch('click');
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(savedFiles.length, 1);
+    assert.equal(savedFiles[0].name, `${character.slug}-teammate-pack.zip`);
+    assert.equal(Buffer.from(savedFiles[0].bytes).readUInt32LE(0), 0x04034b50);
+    actionStatus = featured.findAll((el) => el.id === 'wizardActionStatus')[0];
+    assert.ok(actionStatus?.textContent.includes('Saved Teammate Pack'));
+
+    // Store mode: saveDownload only (Hermes direct config write omitted).
+    setWizardNativeActions({
+      wireHermes: null,
+      saveDownload: async (name, bytes) => {
+        savedFiles.push({ name, bytes });
+        return `/sandbox/Downloads/${name}`;
+      },
+    });
+    renderWizardForCharacter(character, 'hermes');
+    assert.equal(featured.findAll((el) => el.textContent === 'Connect Hermes').length, 0);
+    assert.equal(featured.findAll((el) => el.textContent === 'Export Teammate Pack (.zip)').length, 1);
+  } finally {
+    seedWizardUrls({});
+    setWizardNativeActions({});
+    if (prevDoc === undefined) {
+      delete (globalThis as { document?: Document }).document;
+    } else {
+      Object.defineProperty(globalThis, 'document', { value: prevDoc, configurable: true });
+    }
+  }
+});

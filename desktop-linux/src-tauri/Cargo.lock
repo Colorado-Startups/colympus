@@ -499,6 +499,7 @@ name = "colympus"
 version = "1.0.0"
 dependencies = [
  "character-kit-core",
+ "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-character-kit",

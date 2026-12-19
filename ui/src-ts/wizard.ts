@@ -1,12 +1,29 @@
 import { AI_CLIENTS, renderClientRecipe, type RenderedClientRecipe } from '@colorado-startups/character-kit/registry';
+import { buildBrowserTeammatePack } from './teammate-pack.ts';
 import type { UiCharacter } from './types.ts';
+
+export interface HermesWireResult {
+  changed: boolean;
+  filePath: string;
+  backupPath?: string | null;
+}
+
+export interface WizardNativeActions {
+  saveDownload?: ((name: string, bytes: Uint8Array) => Promise<string>) | null;
+  wireHermes?: ((slug: string, mcpUrl: string) => Promise<HermesWireResult>) | null;
+}
 
 const configuredUrlsBySlug = new Map<string, string>();
 let boundSlug = '';
 let activeFeaturedHostId = 'hermes';
 let activeCharacterRef: UiCharacter | null = null;
-let listenersBound = false;
+let boundInputEl: HTMLInputElement | null = null;
 let onUrlChangeHandler: ((slug: string, validUrl: string | null) => void) | null = null;
+let nativeActions: WizardNativeActions = {};
+
+export function setWizardNativeActions(actions: WizardNativeActions): void {
+  nativeActions = { ...actions };
+}
 
 export function seedWizardUrls(urls: Record<string, string>): void {
   configuredUrlsBySlug.clear();
@@ -134,6 +151,30 @@ function renderRecipes(character: UiCharacter, featuredHostId: string): void {
     copyActions.appendChild(createCopyButton('', 'Copy Hermes YAML', true));
     featuredContainer.appendChild(copyActions);
 
+    if (nativeActions.wireHermes || nativeActions.saveDownload) {
+      const nativeRow = document.createElement('div');
+      nativeRow.className = 'wizard-actions';
+      if (nativeActions.wireHermes) {
+        const wireBtn = document.createElement('button');
+        wireBtn.type = 'button';
+        wireBtn.className = 'btn btn-primary';
+        wireBtn.textContent = 'Connect Hermes';
+        wireBtn.disabled = true;
+        wireBtn.title = 'Enter a valid https://.../mcp URL first';
+        nativeRow.appendChild(wireBtn);
+      }
+      if (nativeActions.saveDownload) {
+        const exportBtn = document.createElement('button');
+        exportBtn.type = 'button';
+        exportBtn.className = 'btn btn-secondary';
+        exportBtn.textContent = 'Export Teammate Pack (.zip)';
+        exportBtn.disabled = true;
+        exportBtn.title = 'Enter a valid https://.../mcp URL first';
+        nativeRow.appendChild(exportBtn);
+      }
+      featuredContainer.appendChild(nativeRow);
+    }
+
     const hintRow = document.createElement('div');
     hintRow.className = 'host-row';
     hintRow.textContent = `Enter a valid teammate https://.../mcp URL above to unlock commands for the ${otherCount} additional hosts.`;
@@ -216,6 +257,78 @@ function renderRecipes(character: UiCharacter, featuredHostId: string): void {
 
   featuredContainer.appendChild(yamlBlock);
 
+  if (nativeActions.wireHermes || nativeActions.saveDownload) {
+    const actionRow = document.createElement('div');
+    actionRow.className = 'wizard-actions';
+
+    const actionStatus = document.createElement('p');
+    actionStatus.id = 'wizardActionStatus';
+    actionStatus.className = 'consent-copy';
+    actionStatus.setAttribute('role', 'status');
+    actionStatus.setAttribute('aria-live', 'polite');
+
+    if (nativeActions.wireHermes) {
+      const wireFn = nativeActions.wireHermes;
+      const wireBtn = document.createElement('button');
+      wireBtn.type = 'button';
+      wireBtn.className = 'btn btn-primary';
+      wireBtn.textContent = 'Connect Hermes';
+      wireBtn.addEventListener('click', () => {
+        void (async () => {
+          wireBtn.disabled = true;
+          actionStatus.dataset.state = 'pending';
+          actionStatus.textContent = 'Waiting for Wax Seal approval to update ~/.hermes/config.yaml...';
+          try {
+            const res = await wireFn(character.slug, validated.validUrl);
+            actionStatus.dataset.state = 'valid';
+            if (res.changed) {
+              const backupNote = res.backupPath ? ` (backup: ${res.backupPath})` : '';
+              actionStatus.textContent = `Updated Hermes config: ${res.filePath}${backupNote}`;
+            } else {
+              actionStatus.textContent = `Hermes config already up to date: ${res.filePath}`;
+            }
+          } catch (err) {
+            actionStatus.dataset.state = 'error';
+            actionStatus.textContent = err instanceof Error ? err.message : String(err);
+          } finally {
+            wireBtn.disabled = false;
+          }
+        })();
+      });
+      actionRow.appendChild(wireBtn);
+    }
+
+    if (nativeActions.saveDownload) {
+      const saveFn = nativeActions.saveDownload;
+      const exportBtn = document.createElement('button');
+      exportBtn.type = 'button';
+      exportBtn.className = 'btn btn-secondary';
+      exportBtn.textContent = 'Export Teammate Pack (.zip)';
+      exportBtn.addEventListener('click', () => {
+        void (async () => {
+          exportBtn.disabled = true;
+          actionStatus.dataset.state = 'pending';
+          actionStatus.textContent = `Building ${character.slug}-teammate-pack.zip...`;
+          try {
+            const pack = buildBrowserTeammatePack(character, validated.validUrl);
+            const savedPath = await saveFn(pack.fileName, pack.zip);
+            actionStatus.dataset.state = 'valid';
+            actionStatus.textContent = `Saved Teammate Pack: ${savedPath}`;
+          } catch (err) {
+            actionStatus.dataset.state = 'error';
+            actionStatus.textContent = err instanceof Error ? err.message : String(err);
+          } finally {
+            exportBtn.disabled = false;
+          }
+        })();
+      });
+      actionRow.appendChild(exportBtn);
+    }
+
+    featuredContainer.appendChild(actionRow);
+    featuredContainer.appendChild(actionStatus);
+  }
+
   for (const rendered of otherRecipes) {
     const row = document.createElement('div');
     row.className = 'host-row';
@@ -253,8 +366,8 @@ export function renderWizardForCharacter(
   if (urlInput) {
     urlInput.placeholder = `https://${character.slug}.your-domain.workers.dev/mcp`;
     urlInput.value = configuredUrlsBySlug.get(character.slug) ?? '';
-    if (!listenersBound) {
-      listenersBound = true;
+    if (boundInputEl !== urlInput) {
+      boundInputEl = urlInput;
       urlInput.addEventListener('input', () => {
         if (!boundSlug || !activeCharacterRef) return;
         configuredUrlsBySlug.set(boundSlug, urlInput.value);

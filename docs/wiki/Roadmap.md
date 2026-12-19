@@ -8,8 +8,8 @@ Live roadmap mirror matching exact priority and card order on [Project Board #48
 | ---: | --- | --- | --- | --- |
 | `1` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhS1rSM` | `[Done]` Pin Colorado Startups Brand Kit `v5.5.0` (Prism Light-Only) & Sunlit Mount Olympus UI Theme (`PR #13`) |
 | `2` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhSku24` | `[Done]` Persist Configured MCP URLs, Provider Consent & Desk Drafts via `state_load`/`state_save` (`PR #14`) |
-| `3` | `P1` | `Todo` | `PVTI_lADOE8y6T84BwP-RzhSku1U` | `[P1 · Next]` Cut `v1.0.0` Free Linux Release (`.AppImage` + `.deb` via `linux-build.yml`) |
-| `4` | `P2` | `Todo` | `PVTI_lADOE8y6T84BwP-RzhSku4o` | In-App Hermes Auto-Wire & Teammate Pack ZIP Export Controls |
+| `3` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhSku1U` | `[Done]` Cut `v1.0.0` Free Linux Release (`.AppImage` + `.deb` via `linux-build.yml`) |
+| `4` | `P2` | `Done` | `PVTI_lADOE8y6T84BwP-RzhSku4o` | `[Done]` In-App Hermes Auto-Wire & Teammate Pack ZIP Export Controls |
 | `5` | `P3` | `Todo` | `PVTI_lADOE8y6T84BwP-RzhSku7Q` | Live Quest & XP Progression Driven by Real Desk and Handoff Completions |
 | `6` | `P0` | `Done` | `PVTI_lADOE8y6T84BwP-RzhS1rRw` | Standardize Colympus Governance, Board `#48`, Issues & Autonomous Developer Wiki |
 | `7` | `P0` | `Done` | `PVTI_lADOE8y6T84BwP-RzhSku0I` | `[Done · 1/1]` Unified 10-Teammate Coworking UI, Hermes #1 Setup & Free Linux Shell (`PR #1`) |
@@ -30,6 +30,6 @@ Live roadmap mirror matching exact priority and card order on [Project Board #48
 
 ## Recommended Autonomous Execution Order
 
-1. Completed `P1` Brand + UI issues ([`#9`](https://github.com/Colorado-Startups/colympus/issues/9), [`#3`](https://github.com/Colorado-Startups/colympus/issues/3), [`#6`](https://github.com/Colorado-Startups/colympus/issues/6)), `P2` tests/speech gating ([`#4`](https://github.com/Colorado-Startups/colympus/issues/4), [`#7`](https://github.com/Colorado-Startups/colympus/issues/7)), Brand `v5.5.0` theme (`PVTI_lADOE8y6T84BwP-RzhS1rSM`), and state persistence (`PVTI_lADOE8y6T84BwP-RzhSku24`).
-2. Cut `v1.0.0` `$0` Free Linux release (`PVTI_lADOE8y6T84BwP-RzhSku1U`) cleanly on merged `main`.
-3. Follow with `P2` in-app Hermes auto-wire (`PVTI_lADOE8y6T84BwP-RzhSku4o`) and `P3` live quest/XP progression (`PVTI_lADOE8y6T84BwP-RzhSku7Q`).
+1. Completed `P1` Brand + UI issues ([`#9`](https://github.com/Colorado-Startups/colympus/issues/9), [`#3`](https://github.com/Colorado-Startups/colympus/issues/3), [`#6`](https://github.com/Colorado-Startups/colympus/issues/6)), `P2` tests/speech gating ([`#4`](https://github.com/Colorado-Startups/colympus/issues/4), [`#7`](https://github.com/Colorado-Startups/colympus/issues/7)), `handoffSelect` + exact-byte eviction ([`#15`](https://github.com/Colorado-Startups/colympus/issues/15)), Brand `v5.5.0` theme (`PVTI_lADOE8y6T84BwP-RzhS1rSM`), and state persistence (`PVTI_lADOE8y6T84BwP-RzhSku24`).
+2. Cut `v1.0.0` `$0` Free Linux release (`PVTI_lADOE8y6T84BwP-RzhSku1U`) on merged `main` (`dd29268`).
+3. Shipped `P2` in-app Hermes auto-wire and Teammate Pack ZIP export controls (`PVTI_lADOE8y6T84BwP-RzhSku4o`); next up is `P3` live quest/XP progression (`PVTI_lADOE8y6T84BwP-RzhSku7Q`).
