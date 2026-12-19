@@ -1123,6 +1123,36 @@ test('createColympusQuestController advances quests on live desk turns and compl
   );
   assert.equal(changes.length, 0);
 
+  // Rejected when setDemoMode(true) is active (even with live inputs).
+  controller.setDemoMode(true);
+  assert.equal(
+    controller.recordLiveDeskTurn({
+      characterSlug: 'assistwen',
+      provider: 'ollama_local',
+      model: 'llama3.2',
+      isUnlocked: true,
+      hasLiveIpc: true,
+      reply: 'Blocked by demo mode.',
+    }).awarded,
+    false,
+  );
+  assert.equal(
+    controller.recordCompletedHandoff({
+      id: 'h-demo-mode',
+      from: 'assistwen',
+      to: 'calendriel',
+      status: 'completed',
+      originMode: 'live',
+      currentMode: 'ollama_local',
+      fromUnlocked: true,
+      toUnlocked: true,
+      hasLiveIpc: true,
+    }).awarded,
+    false,
+  );
+  controller.setDemoMode(false);
+  assert.equal(changes.length, 0);
+
   // First live desk turn on assistwen awards assistwen-q1 (+120 XP -> 970 XP, Level 2).
   const firstDesk = controller.recordLiveDeskTurn({
     characterSlug: 'assistwen',
@@ -1374,6 +1404,14 @@ test('questProgress persists via state_save, drops forged sample or prototype ke
     'gameia-q1': {
       completedAt: '2026-12-19T12:06:00Z',
       evidence: 'sample:fake-click',
+    },
+    'guildalf-q1': {
+      completedAt: '2026-12-19T12:06:10Z',
+      evidence: 'live-desk:guildalf:sample:llama3.2',
+    },
+    'leaderbeard-q2': {
+      completedAt: '2026-12-19T12:06:20Z',
+      evidence: 'live-handoff:leaderbeard->leaderbeard:h-self',
     },
     'bad id with spaces': {
       completedAt: '2026-12-19T12:07:00Z',

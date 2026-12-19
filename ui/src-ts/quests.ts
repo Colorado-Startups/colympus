@@ -74,14 +74,20 @@ export interface ColympusQuestController {
   toPersisted(): PersistedQuestProgress;
 }
 
+const LIVE_DESK_EVIDENCE_RE =
+  /^live-desk:[a-z0-9][a-z0-9_-]{0,63}:(ollama_local|anthropic|openai|gemini|openrouter):\S.*$/;
+const LIVE_HANDOFF_EVIDENCE_RE =
+  /^live-handoff:([a-z0-9][a-z0-9_-]{0,63})->([a-z0-9][a-z0-9_-]{0,63}):\S.*$/;
+
 export function isVerifiedQuestEvidence(evidence: string): boolean {
   if (typeof evidence !== 'string') return false;
   const trimmed = evidence.trim();
-  if (trimmed.startsWith('live-desk:')) {
-    return trimmed.length > 'live-desk:'.length;
+  if (LIVE_DESK_EVIDENCE_RE.test(trimmed)) {
+    return true;
   }
-  if (trimmed.startsWith('live-handoff:')) {
-    return trimmed.length > 'live-handoff:'.length;
+  const handoffMatch = LIVE_HANDOFF_EVIDENCE_RE.exec(trimmed);
+  if (handoffMatch) {
+    return handoffMatch[1] !== handoffMatch[2];
   }
   return false;
 }
@@ -185,6 +191,7 @@ export function createColympusQuestController(opts: {
     evidence: string,
     completedAt?: string,
   ): QuestAdvanceResult => {
+    if (engine.snapshot().demoMode) return noop();
     const quest = definitions.find(
       (q) => q.characterSlug === characterSlug && q.trigger === trigger && !engine.isCompleted(q.id),
     );
