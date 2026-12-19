@@ -6,9 +6,9 @@ Live roadmap mirror matching exact priority and card order on [Project Board #48
 
 | Order | Priority | Status | Card ID | Mini-Plan |
 | ---: | --- | --- | --- | --- |
-| `1` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhS1rSM` | `[Done]` Pin Colorado Startups Brand Kit `v5.5.0` (Prism Light-Only) & Sunlit Mount Olympus UI Theme |
-| `2` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhSku24` | `[Done]` Persist Configured MCP URLs, Provider Consent & Desk Drafts via `state_load`/`state_save` |
-| `3` | `P1` | `Todo` | `PVTI_lADOE8y6T84BwP-RzhSku1U` | Cut `v1.0.0` Free Linux Release (`.AppImage` + `.deb` via `linux-build.yml`) |
+| `1` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhS1rSM` | `[Done]` Pin Colorado Startups Brand Kit `v5.5.0` (Prism Light-Only) & Sunlit Mount Olympus UI Theme (`PR #13`) |
+| `2` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhSku24` | `[Done]` Persist Configured MCP URLs, Provider Consent & Desk Drafts via `state_load`/`state_save` (`PR #14`) |
+| `3` | `P1` | `Todo` | `PVTI_lADOE8y6T84BwP-RzhSku1U` | `[P1 · Next]` Cut `v1.0.0` Free Linux Release (`.AppImage` + `.deb` via `linux-build.yml`) |
 | `4` | `P2` | `Todo` | `PVTI_lADOE8y6T84BwP-RzhSku4o` | In-App Hermes Auto-Wire & Teammate Pack ZIP Export Controls |
 | `5` | `P3` | `Todo` | `PVTI_lADOE8y6T84BwP-RzhSku7Q` | Live Quest & XP Progression Driven by Real Desk and Handoff Completions |
 | `6` | `P0` | `Done` | `PVTI_lADOE8y6T84BwP-RzhS1rRw` | Standardize Colympus Governance, Board `#48`, Issues & Autonomous Developer Wiki |
@@ -23,6 +23,7 @@ Live roadmap mirror matching exact priority and card order on [Project Board #48
 | `P1` | [`#6`](https://github.com/Colorado-Startups/colympus/issues/6) | Closed | `bug`, `ui` | Fix `modelInput` default reset when switching to Ollama or OpenRouter in Direct Desk |
 | `P2` | [`#4`](https://github.com/Colorado-Startups/colympus/issues/4) | Closed | `bug`, `ui` | Add automated DOM unit tests for per-provider consent isolation and recalled handoff swaps |
 | `P2` | [`#7`](https://github.com/Colorado-Startups/colympus/issues/7) | Closed | `bug`, `ui` | Hide or disable Voice Input button when Web Speech API is absent and add `rec.onerror` handling |
+| `P2` | [`#15`](https://github.com/Colorado-Startups/colympus/issues/15) | Open | `bug`, `ui` | Persist `handoffSelect` recipient changes and refine state eviction / Linux single-instance guard |
 | `P3` | [`#5`](https://github.com/Colorado-Startups/colympus/issues/5) | Open | `bug`, `linux`, `security` | Refresh `Cargo.lock` once upstream Tauri resolves transitive `zbus`/`zvariant` unmaintained notices |
 | `P1` | [`#2`](https://github.com/Colorado-Startups/colympus/issues/2) | Closed | `bug`, `cli`, `ui` | Fix CLI symlink double-run, UTF-8 multibyte desk cap, wizard validation, and handoff draft isolation |
 

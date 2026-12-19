@@ -5,7 +5,7 @@
 ```mermaid
 flowchart LR
   subgraph UI["WebView UI (ui/src-ts -> ui/dist)"]
-    M["main.ts<br/>Boot, Roster, RecallQueue, Theme, Store Adapter Slot"]
+    M["main.ts<br/>Boot, Roster, RecallQueue, State Persistence, Store Adapter Slot"]
     D["desk.ts<br/>Direct Character Desk, UTF-8 Caps, BYOK Consent"]
     W["wizard.ts<br/>Hermes #1 + 18 Host Drawer, URL Validator"]
     H["handoffs.ts<br/>Cross-Character Routing & Recalled Drafts"]
@@ -31,16 +31,19 @@ flowchart LR
 | --- | --- | --- |
 | `roster/characters.json` | Canonical manifest for all 10 teammates, `featuredOssClientId` (`"hermes"`), `endowedXp` (`850`), sample quests, replies, and handoff targets | Copied to `ui/dist/roster/characters.json` |
 | `roster/index.ts` | Frozen ESM exports (`ROSTER_MANIFEST`, `CHARACTERS`, `getCharacterBySlug`, `getSampleReply`) | Bundled to `dist-pkg/roster.mjs` |
-| `ui/src-ts/main.ts` | Boot sequence, roster rail, `createRecallQueue({ countdownSeconds: 10 })`, `handoffDraftsBySlug`, `recalledDrafts`, Light/Dark toggle, and optional `window.__COLYMPUS_STORE_ADAPTER__` mount | Bundled to `ui/dist/main.js` |
-| `ui/src-ts/desk.ts` | Direct Character Desk (`sample`, `ollama_local`, `anthropic`, `openai`, `gemini`, `openrouter`), `consentedProviders` isolation, UTF-8 byte clipping (`16000` / `32768`), Keychain write-only save | Bundled into `ui/dist/main.js` |
-| `ui/src-ts/wizard.ts` | Strict `https://` endpoint validator (`buildValidatedRecipes`), featured Hermes Desktop (`MIT`) card, and 18-host expandable drawer from `AI_CLIENTS` (`19` total) | Bundled into `ui/dist/main.js` |
+| `ui/src-ts/main.ts` | Boot sequence, roster rail, `createRecallQueue({ countdownSeconds: 10 })`, `handoffDraftsBySlug`, `recalledDrafts`, `createStatePersistence` hydration, and optional `window.__COLYMPUS_STORE_ADAPTER__` mount (Brand `v5.5.0` Light-Only) | Bundled to `ui/dist/main.js` |
+| `ui/src-ts/state.ts` | `state_load`/`state_save` persistence with strict 9-field allowlist, zero secrets, URL validation, and `120_000`-byte UTF-8 eviction budget across draft pools | Bundled into `ui/dist/main.js` |
+| `ui/src-ts/handoff-state.ts` | Pure helpers (`createHandoffDraftState`, `saveCharacterHandoffDraft`, `restoreRecalledHandoffDraft`) isolating per-slug handoff and recalled drafts | Bundled into `ui/dist/main.js` |
+| `ui/src-ts/desk.ts` | Direct Character Desk (`sample`, `ollama_local`, `anthropic`, `openai`, `gemini`, `openrouter`), `DEFAULT_MODEL_BY_PROVIDER` defaults, `consentedProviders` isolation, `SpeechRecognition` feature-detection (`#micBtn` hidden/disabled when absent, `rec.onerror` handling), UTF-8 byte clipping (`16000` / `32768`), Keychain write-only save | Bundled into `ui/dist/main.js` |
+| `ui/src-ts/wizard.ts` | Strict `https://` endpoint validator (`buildValidatedRecipes`), one-click Copy buttons (disabled until URL validates), featured Hermes Desktop (`MIT`) card, and 18-host expandable drawer from `AI_CLIENTS` (`19` total) | Bundled into `ui/dist/main.js` |
+| `brand.lock.json` | Deterministic pin to `Colorado-Startups/brand` `v5.5.0` (`79b904808aa1d5484f7896b5ffa8f30d3ff45c8c`) with SHA-256 token digests | Verified in `test/colympus.test.ts` |
 | `ui/src-ts/handoffs.ts` | Target sort (`active.handoffTargets` first), recalled draft restore/dismiss actions, and `Open in Desk` | Bundled into `ui/dist/main.js` |
 | `ui/src-ts/approve.ts` | Isolated Wax Seal human approval window verifying `SHA-256` payload digest via `verifyApprovalEnvelope` before enabling `Approve & Seal` | Bundled to `ui/dist/approve.js` |
 | `cli/colympus-connect.ts`, `cli/bin.ts` | Tier 5 local MCP config auto-wirer (`writeClientConfig`, `removeClientConfig` at mode `0600`) and A2A v1.0 Teammate Pack ZIP exporter (`exportTeammatePack`) | Bundled to `dist-pkg/colympus-connect.mjs` and `dist-pkg/index.mjs` |
 | `scripts/build-ui.mjs` | `esbuild` bundler for `ui/dist/` and `dist-pkg/` (`prepare`, `prepack`, and `npm test` all run it) | Marks `dist-pkg/colympus-connect.mjs` executable (`0755`) |
 | `desktop-linux/src-tauri/` | Free `$0` Linux Tauri 2 shell (`org.coloradostartups.colympus.oss`, `EntitlementsMode::AlwaysUnlocked`) | Built via `.github/workflows/linux-build.yml` |
 | `tools/check-dashes.ts` | Repository gate failing on Unicode em dashes (`U+2014`) or spaced en dashes (` U+2013 `) across source, config, and docs | Executed in `npm test` |
-| `test/colympus.test.ts` | `node:test` suite verifying roster integrity, Hermes #1 + exclusions, CSP & public OSS boundary, CLI auto-wirer, symlink execution, and `dist-pkg/roster.mjs` | Executed in `npm test` |
+| `test/colympus.test.ts` | `node:test` suite (`13/13` tests) verifying roster integrity, Hermes #1 + copy/validation, Desk defaults, consent isolation, recalled handoff swaps, speech gating, Brand `v5.5.0` lock, state persistence, CSP & public OSS boundary, CLI auto-wirer, symlink execution, and `dist-pkg/roster.mjs` | Executed in `npm test` |
 
 ## Downstream Extension Seam (`__COLYMPUS_STORE_ADAPTER__`)
 
