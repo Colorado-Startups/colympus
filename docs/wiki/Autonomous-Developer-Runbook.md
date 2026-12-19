@@ -32,8 +32,8 @@ Never place repository Issues on Board `#48` as cards unless explicitly converte
 | Hermetic CLI symlink binary | `cli/bin.ts`, `cli/colympus-connect.ts`, `scripts/build-ui.ts` | Keep `runCli()` invoked solely from `cli/bin.ts` (`dist-pkg/colympus-connect.mjs`) and rebuild `dist-pkg/` via `npm run build:ui` |
 | UTF-8 byte caps on Desk | `ui/src-ts/desk.ts` | Use `utf8ByteLength()` and `clipHistoryContent()` (`<= 16000` bytes history item, `<= 32768` bytes prompt checked before clearing `#deskPromptInput`) |
 | Per-provider consent isolation | `ui/src-ts/desk.ts` | Track consented cloud providers per `DeskProvider` in `consentedProviders` (`Set<DeskProvider>`); switching providers must never leak consent across providers |
-| Per-character handoff draft isolation | `ui/src-ts/main.ts`, `ui/src-ts/handoffs.ts` | Preserve unsent drafts in `handoffDraftsBySlug`; move superseded drafts into `recalledDrafts` without clobbering active edits |
-| Strict Wizard HTTPS validation | `ui/src-ts/wizard.ts` | Validate `https://` URL (no embedded credentials, no `example.com`/`.example`) via `buildValidatedRecipes` before rendering live recipes or verified status |
+| Per-character handoff draft isolation | `ui/src-ts/main.ts`, `ui/src-ts/handoff-state.ts`, `ui/src-ts/handoffs.ts` | Preserve unsent drafts in `handoffDraftsBySlug` (`bindHandoffDraftInputs` persists recipient-only `handoffSelect` changes immediately); move superseded drafts into `recalledDrafts` without clobbering active edits |
+| Strict Wizard HTTPS validation | `ui/src-ts/wizard.ts`, `ui/src-ts/teammate-pack.ts`, `desktop-linux/src-tauri/src/hermes.rs` | Validate `https://` URL (no embedded credentials, no control/unsafe chars, trailing-dot normalized placeholder check, and PRC host blocking) before enabling copy, pack export, or Hermes auto-wire |
 | No em dashes or spaced en dashes | `tools/check-dashes.ts` | Zero `\u2014` or ` \u2013 ` in `.md`, `.ts`, `.js`, `.yml`, `.json`, `.html`, `.css`, `.rs`, `.toml` |
 
 ## 4. Branch, PR, Review & Wiki Workflow

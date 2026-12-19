@@ -8,9 +8,9 @@ Live roadmap mirror matching exact priority and card order on [Project Board #48
 | ---: | --- | --- | --- | --- |
 | `1` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhS1rSM` | `[Done]` Pin Colorado Startups Brand Kit `v5.5.0` (Prism Light-Only) & Sunlit Mount Olympus UI Theme (`PR #13`) |
 | `2` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhSku24` | `[Done]` Persist Configured MCP URLs, Provider Consent & Desk Drafts via `state_load`/`state_save` (`PR #14`) |
-| `3` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhSku1U` | `[Done]` Cut `v1.0.0` Free Linux Release (`.AppImage` + `.deb` via `linux-build.yml`) |
-| `4` | `P2` | `Done` | `PVTI_lADOE8y6T84BwP-RzhSku4o` | `[Done]` In-App Hermes Auto-Wire & Teammate Pack ZIP Export Controls |
-| `5` | `P3` | `Todo` | `PVTI_lADOE8y6T84BwP-RzhSku7Q` | Live Quest & XP Progression Driven by Real Desk and Handoff Completions |
+| `3` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhSku1U` | `[Done]` Cut [`v1.0.0`](https://github.com/Colorado-Startups/colympus/releases/tag/v1.0.0) Free Linux Release (`.AppImage` + `.deb` via `linux-build.yml`) |
+| `4` | `P2` | `Done` | `PVTI_lADOE8y6T84BwP-RzhSku4o` | `[Done]` In-App Hermes Auto-Wire & Teammate Pack ZIP Export Controls (`PR #20`) |
+| `5` | `P3` | `Todo` | `PVTI_lADOE8y6T84BwP-RzhSku7Q` | `[P3 · Next]` Live Quest & XP Progression Driven by Real Desk and Handoff Completions |
 | `6` | `P0` | `Done` | `PVTI_lADOE8y6T84BwP-RzhS1rRw` | Standardize Colympus Governance, Board `#48`, Issues & Autonomous Developer Wiki |
 | `7` | `P0` | `Done` | `PVTI_lADOE8y6T84BwP-RzhSku0I` | `[Done · 1/1]` Unified 10-Teammate Coworking UI, Hermes #1 Setup & Free Linux Shell (`PR #1`) |
 
