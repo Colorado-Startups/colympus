@@ -17,6 +17,7 @@ flowchart LR
 | Direct Character Desk | Instant Sample Mode, local Ollama (`127.0.0.1:11434`, any open-weight model), and Keychain-backed BYOK with explicit consent |
 | Featured AI Host | **Hermes Desktop (MIT)** first, with 18 additional non-PRC hosts inside a clean expandable drawer, in-app `Connect Hermes` auto-wire (Linux OSS only, Wax Seal approval), and portable A2A Teammate Pack ZIP export (`save_download`) |
 | Cross-Character Handoffs | Pass work between teammates (`Open in Desk`), isolated SHA-256 Wax Seal approvals, and 10-second Recall |
+| Live Quests & XP | `createQuestEngine` progression and `#xpBadge` driven strictly by verified live desk turns and completed live handoffs (never Sample Mode), persisted via `state_save` |
 | Tier 5 CLI Auto-Wirer | `colympus-connect --character legallas --mcp-url https://... --client hermes` |
 | Linux Distribution | `$0` free open-source [v1.0.0 release](https://github.com/Colorado-Startups/colympus/releases/tag/v1.0.0) (`.AppImage`, `.deb`, and `SHA256SUMS-x64.txt`, `AlwaysUnlocked`) |
 
