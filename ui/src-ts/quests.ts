@@ -1,0 +1,268 @@
+import { createQuestEngine, levelFromXp } from '@colorado-startups/character-kit/app';
+import type { DeskMode } from './desk.ts';
+import type { QuestTrigger, UiRosterManifest } from './types.ts';
+
+export const DEFAULT_XP_PER_LEVEL = 500;
+export const MAX_QUEST_EVIDENCE_LEN = 160;
+export const MAX_PERSISTED_QUEST_ENTRIES = 100;
+
+export interface PersistedQuestCompletion {
+  readonly completedAt: string;
+  readonly evidence: string;
+}
+
+export interface PersistedQuestProgress {
+  completed: Record<string, PersistedQuestCompletion>;
+}
+
+export interface IndexedQuest {
+  readonly id: string;
+  readonly characterSlug: string;
+  readonly title: string;
+  readonly xp: number;
+  readonly trigger: QuestTrigger;
+}
+
+export interface QuestProgressSnapshot {
+  readonly endowedXp: number;
+  readonly earnedXp: number;
+  readonly totalXp: number;
+  readonly level: number;
+  readonly xpPerLevel: number;
+  readonly completedCount: number;
+  readonly totalQuests: number;
+  readonly completed: Record<string, { questId: string; completedAt: string; evidence: string }>;
+}
+
+export interface QuestAdvanceResult {
+  readonly awarded: boolean;
+  readonly questId: string | null;
+  readonly questTitle: string | null;
+  readonly xpDelta: number;
+  readonly snapshot: QuestProgressSnapshot;
+}
+
+export interface LiveDeskQuestInput {
+  readonly characterSlug: string;
+  readonly provider: DeskMode;
+  readonly model: string;
+  readonly isUnlocked: boolean;
+  readonly hasLiveIpc: boolean;
+  readonly reply: string;
+  readonly completedAt?: string;
+}
+
+export interface CompletedHandoffQuestInput {
+  readonly id: string;
+  readonly from: string;
+  readonly to: string;
+  readonly status: 'pending' | 'completed';
+  readonly originMode: 'sample' | 'live';
+  readonly currentMode: DeskMode;
+  readonly fromUnlocked: boolean;
+  readonly toUnlocked: boolean;
+  readonly hasLiveIpc: boolean;
+  readonly completedAt?: string;
+}
+
+export interface ColympusQuestController {
+  readonly definitions: readonly IndexedQuest[];
+  setDemoMode(isDemo: boolean): void;
+  recordLiveDeskTurn(input: LiveDeskQuestInput): QuestAdvanceResult;
+  recordCompletedHandoff(input: CompletedHandoffQuestInput): QuestAdvanceResult;
+  snapshot(): QuestProgressSnapshot;
+  toPersisted(): PersistedQuestProgress;
+}
+
+export function isVerifiedQuestEvidence(evidence: string): boolean {
+  if (typeof evidence !== 'string') return false;
+  const trimmed = evidence.trim();
+  if (trimmed.startsWith('live-desk:')) {
+    return trimmed.length > 'live-desk:'.length;
+  }
+  if (trimmed.startsWith('live-handoff:')) {
+    return trimmed.length > 'live-handoff:'.length;
+  }
+  return false;
+}
+
+export function extractQuestDefinitions(manifest: UiRosterManifest): IndexedQuest[] {
+  const out: IndexedQuest[] = [];
+  for (const character of manifest.characters) {
+    character.sampleQuests.forEach((quest, idx) => {
+      const trigger: QuestTrigger =
+        quest.trigger === 'desk_turn' || quest.trigger === 'handoff_complete'
+          ? quest.trigger
+          : idx === 0
+            ? 'desk_turn'
+            : 'handoff_complete';
+      out.push({
+        id: quest.id,
+        characterSlug: character.slug,
+        title: quest.title,
+        xp: quest.xp,
+        trigger,
+      });
+    });
+  }
+  return out;
+}
+
+export function createColympusQuestController(opts: {
+  manifest: UiRosterManifest;
+  initialCompleted?: Record<string, { completedAt?: string; evidence?: string }>;
+  xpPerLevel?: number;
+  onProgressChange?: (persisted: PersistedQuestProgress, snapshot: QuestProgressSnapshot) => void;
+}): ColympusQuestController {
+  const definitions = extractQuestDefinitions(opts.manifest);
+  const rawXpPerLevel = opts.xpPerLevel ?? opts.manifest.xpPerLevel ?? DEFAULT_XP_PER_LEVEL;
+  const xpPerLevel =
+    Number.isFinite(rawXpPerLevel) && rawXpPerLevel > 0 ? rawXpPerLevel : DEFAULT_XP_PER_LEVEL;
+  const endowedXp =
+    Number.isFinite(opts.manifest.endowedXp) && opts.manifest.endowedXp >= 0
+      ? opts.manifest.endowedXp
+      : 0;
+
+  const sanitizedInitial: Record<string, { completedAt?: string; evidence?: string }> = {};
+  if (opts.initialCompleted && typeof opts.initialCompleted === 'object' && !Array.isArray(opts.initialCompleted)) {
+    for (const [questId, entry] of Object.entries(opts.initialCompleted)) {
+      if (entry && typeof entry === 'object' && typeof entry.evidence === 'string' && isVerifiedQuestEvidence(entry.evidence)) {
+        sanitizedInitial[questId] = {
+          completedAt: typeof entry.completedAt === 'string' ? entry.completedAt : undefined,
+          evidence: entry.evidence.trim().slice(0, MAX_QUEST_EVIDENCE_LEN),
+        };
+      }
+    }
+  }
+
+  const engine = createQuestEngine(
+    definitions.map((q) => ({ id: q.id, xp: q.xp })),
+    {
+      xpPerLevel,
+      demoMode: false,
+      completed: sanitizedInitial,
+    },
+  );
+
+  const snapshot = (): QuestProgressSnapshot => {
+    const snap = engine.snapshot();
+    const earnedXp = snap.xp;
+    const totalXp = endowedXp + earnedXp;
+    return {
+      endowedXp,
+      earnedXp,
+      totalXp,
+      level: levelFromXp(totalXp, xpPerLevel),
+      xpPerLevel,
+      completedCount: snap.completedCount,
+      totalQuests: snap.totalQuests,
+      completed: snap.completed,
+    };
+  };
+
+  const toPersisted = (): PersistedQuestProgress => {
+    const completed: Record<string, PersistedQuestCompletion> = {};
+    for (const [questId, entry] of Object.entries(engine.snapshot().completed)) {
+      completed[questId] = {
+        completedAt: entry.completedAt,
+        evidence: entry.evidence,
+      };
+    }
+    return { completed };
+  };
+
+  const noop = (): QuestAdvanceResult => ({
+    awarded: false,
+    questId: null,
+    questTitle: null,
+    xpDelta: 0,
+    snapshot: snapshot(),
+  });
+
+  const completeNext = (
+    characterSlug: string,
+    trigger: QuestTrigger,
+    evidence: string,
+    completedAt?: string,
+  ): QuestAdvanceResult => {
+    const quest = definitions.find(
+      (q) => q.characterSlug === characterSlug && q.trigger === trigger && !engine.isCompleted(q.id),
+    );
+    if (!quest) return noop();
+    const cleanEvidence = evidence.trim().slice(0, MAX_QUEST_EVIDENCE_LEN);
+    if (!isVerifiedQuestEvidence(cleanEvidence)) return noop();
+
+    const result = engine.completeQuest(quest.id, cleanEvidence, completedAt);
+    const nextSnap = snapshot();
+    if (!result.newlyCompleted) {
+      return {
+        awarded: false,
+        questId: quest.id,
+        questTitle: quest.title,
+        xpDelta: 0,
+        snapshot: nextSnap,
+      };
+    }
+    opts.onProgressChange?.(toPersisted(), nextSnap);
+    return {
+      awarded: true,
+      questId: quest.id,
+      questTitle: quest.title,
+      xpDelta: quest.xp,
+      snapshot: nextSnap,
+    };
+  };
+
+  return {
+    definitions,
+    setDemoMode(isDemo: boolean): void {
+      engine.setDemoMode(isDemo);
+    },
+    recordLiveDeskTurn(input: LiveDeskQuestInput): QuestAdvanceResult {
+      if (
+        !input.hasLiveIpc ||
+        !input.isUnlocked ||
+        input.provider === 'sample' ||
+        typeof input.reply !== 'string' ||
+        input.reply.trim().length === 0
+      ) {
+        return noop();
+      }
+      const model = input.model.trim() || 'default';
+      const evidence = `live-desk:${input.characterSlug}:${input.provider}:${model}`;
+      return completeNext(input.characterSlug, 'desk_turn', evidence, input.completedAt);
+    },
+    recordCompletedHandoff(input: CompletedHandoffQuestInput): QuestAdvanceResult {
+      if (
+        !input.hasLiveIpc ||
+        input.status !== 'completed' ||
+        input.originMode !== 'live' ||
+        input.currentMode === 'sample' ||
+        !input.fromUnlocked ||
+        !input.toUnlocked ||
+        !input.from ||
+        !input.to ||
+        input.from === input.to
+      ) {
+        return noop();
+      }
+      const evidence = `live-handoff:${input.from}->${input.to}:${input.id}`;
+      return completeNext(input.to, 'handoff_complete', evidence, input.completedAt);
+    },
+    snapshot,
+    toPersisted,
+  };
+}
+
+export function formatXpBadgeText(snapshot: QuestProgressSnapshot): string {
+  return `${snapshot.totalXp} XP · Level ${snapshot.level} · ${snapshot.completedCount}/${snapshot.totalQuests} Quests`;
+}
+
+export function renderXpBadge(el: HTMLElement | null, snapshot: QuestProgressSnapshot): void {
+  if (!el) return;
+  el.textContent = formatXpBadgeText(snapshot);
+  el.title = `Endowed ${snapshot.endowedXp} XP + Live earned ${snapshot.earnedXp} XP (${snapshot.xpPerLevel} XP per level)`;
+  el.dataset.xp = String(snapshot.totalXp);
+  el.dataset.level = String(snapshot.level);
+  el.dataset.completedQuests = String(snapshot.completedCount);
+}

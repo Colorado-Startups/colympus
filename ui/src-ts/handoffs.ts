@@ -1,7 +1,24 @@
-import { createRosterState } from '@colorado-startups/character-kit/app';
+import { createRosterState, type RosterHandoff } from '@colorado-startups/character-kit/app';
 import type { UiCharacter } from './types.ts';
 
 export type RosterManager = ReturnType<typeof createRosterState>;
+export type HandoffOriginMode = 'sample' | 'live';
+
+export interface HandoffPayload {
+  readonly originMode: HandoffOriginMode;
+  readonly provider?: string;
+}
+
+export function getHandoffOriginMode(item: { payload?: unknown }): HandoffOriginMode {
+  if (
+    item.payload &&
+    typeof item.payload === 'object' &&
+    (item.payload as { originMode?: unknown }).originMode === 'live'
+  ) {
+    return 'live';
+  }
+  return 'sample';
+}
 
 export function createColympusRoster(
   characters: readonly UiCharacter[],
@@ -33,6 +50,7 @@ export function renderHandoffQueue(
   recalledDrafts: readonly RecalledHandoffDraft[] = [],
   onRestoreRecalled?: (draft: RecalledHandoffDraft) => void,
   onDismissRecalled?: (id: string) => void,
+  onCompleteHandoff?: (completed: RosterHandoff) => void,
 ): void {
   const select = document.getElementById('handoffTargetSelect') as HTMLSelectElement | null;
   const list = document.getElementById('handoffQueue');
@@ -134,7 +152,9 @@ export function renderHandoffQueue(
     doneBtn.textContent = item.status === 'completed' ? 'Done' : 'Complete';
     doneBtn.disabled = item.status === 'completed';
     doneBtn.addEventListener('click', () => {
-      roster.completeHandoff(item.id);
+      if (item.status === 'completed') return;
+      const completed = roster.completeHandoff(item.id);
+      onCompleteHandoff?.(completed);
       renderHandoffQueue(
         roster,
         characters,
@@ -143,6 +163,7 @@ export function renderHandoffQueue(
         recalledDrafts,
         onRestoreRecalled,
         onDismissRecalled,
+        onCompleteHandoff,
       );
     });
     actions.appendChild(doneBtn);

@@ -1,9 +1,12 @@
 import type { CharacterKitIpc, EntitlementSnapshot } from '@colorado-startups/character-kit/app';
 
+export type QuestTrigger = 'desk_turn' | 'handoff_complete';
+
 export interface SampleQuest {
   readonly id: string;
   readonly title: string;
   readonly xp: number;
+  readonly trigger?: QuestTrigger;
 }
 
 export interface UiCharacter {
@@ -23,6 +26,7 @@ export interface UiRosterManifest {
   readonly schemaVersion: string;
   readonly featuredOssClientId: string;
   readonly endowedXp: number;
+  readonly xpPerLevel?: number;
   readonly characters: readonly UiCharacter[];
 }
 

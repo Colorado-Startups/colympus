@@ -9,7 +9,7 @@ import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { AI_CLIENTS } from '@colorado-startups/character-kit/registry';
 import { exportTeammatePack, wireClientConfig } from '../cli/colympus-connect.ts';
-import { CHARACTERS, ENDOWED_XP, FEATURED_OSS_CLIENT_ID, getSampleReply } from '../roster/index.ts';
+import { CHARACTERS, ENDOWED_XP, FEATURED_OSS_CLIENT_ID, getSampleReply, ROSTER_MANIFEST, XP_PER_LEVEL } from '../roster/index.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -17,6 +17,7 @@ test('roster defines all 10 mythical teammates, Hermes #1, and 512px portraits',
   assert.equal(CHARACTERS.length, 10);
   assert.equal(FEATURED_OSS_CLIENT_ID, 'hermes');
   assert.equal(ENDOWED_XP, 850);
+  assert.equal(XP_PER_LEVEL, 500);
 
   const expectedSlugs = [
     'assistwen',
@@ -39,6 +40,8 @@ test('roster defines all 10 mythical teammates, Hermes #1, and 512px portraits',
     const avatarPath = join(ROOT, 'ui', character.avatar.replace('./', ''));
     assert.equal(existsSync(avatarPath), true, `Missing portrait for ${character.slug}`);
     assert.ok(character.sampleQuests.length >= 2);
+    assert.equal(character.sampleQuests[0]?.trigger, 'desk_turn');
+    assert.equal(character.sampleQuests[1]?.trigger, 'handoff_complete');
     assert.ok(character.handoffTargets.length >= 2);
     assert.ok(getSampleReply(character.slug, '').includes('Sample Mode'));
   }
@@ -989,4 +992,429 @@ test('wizard native controls gate Hermes auto-wire to Linux OSS and export Teamm
       Object.defineProperty(globalThis, 'document', { value: prevDoc, configurable: true });
     }
   }
+});
+
+test('createColympusQuestController advances quests on live desk turns and completed live handoffs, updates #xpBadge, and rejects Sample Mode', async () => {
+  const {
+    createColympusQuestController,
+    renderXpBadge,
+  } = await import('../ui/src-ts/quests.ts');
+  const badge = new FakeElement('span');
+  const changes: Array<{ completedCount: number; xp: number }> = [];
+  const controller = createColympusQuestController({
+    manifest: ROSTER_MANIFEST,
+    onProgressChange: (_persisted, snap) => {
+      renderXpBadge(badge as unknown as HTMLElement, snap);
+      changes.push({ completedCount: snap.completedCount, xp: snap.totalXp });
+    },
+  });
+
+  const initial = controller.snapshot();
+  assert.equal(initial.totalXp, 850);
+  assert.equal(initial.earnedXp, 0);
+  assert.equal(initial.level, 2);
+  assert.equal(initial.completedCount, 0);
+  assert.equal(initial.totalQuests, 20);
+  renderXpBadge(badge as unknown as HTMLElement, initial);
+  assert.equal(badge.textContent, '850 XP · Level 2 · 0/20 Quests');
+
+  // Rejected live desk turn cases: sample mode, missing IPC, locked desk, blank reply.
+  assert.equal(
+    controller.recordLiveDeskTurn({
+      characterSlug: 'assistwen',
+      provider: 'sample',
+      model: 'llama3.2',
+      isUnlocked: true,
+      hasLiveIpc: true,
+      reply: 'Sample reply',
+    }).awarded,
+    false,
+  );
+  assert.equal(
+    controller.recordLiveDeskTurn({
+      characterSlug: 'assistwen',
+      provider: 'ollama_local',
+      model: 'llama3.2',
+      isUnlocked: true,
+      hasLiveIpc: false,
+      reply: 'No IPC',
+    }).awarded,
+    false,
+  );
+  assert.equal(
+    controller.recordLiveDeskTurn({
+      characterSlug: 'assistwen',
+      provider: 'ollama_local',
+      model: 'llama3.2',
+      isUnlocked: false,
+      hasLiveIpc: true,
+      reply: 'Locked',
+    }).awarded,
+    false,
+  );
+  assert.equal(
+    controller.recordLiveDeskTurn({
+      characterSlug: 'assistwen',
+      provider: 'ollama_local',
+      model: 'llama3.2',
+      isUnlocked: true,
+      hasLiveIpc: true,
+      reply: '   ',
+    }).awarded,
+    false,
+  );
+
+  // Rejected handoff cases: sample origin, sample currentMode, locked endpoint, pending status.
+  assert.equal(
+    controller.recordCompletedHandoff({
+      id: 'h-sample',
+      from: 'assistwen',
+      to: 'calendriel',
+      status: 'completed',
+      originMode: 'sample',
+      currentMode: 'ollama_local',
+      fromUnlocked: true,
+      toUnlocked: true,
+      hasLiveIpc: true,
+    }).awarded,
+    false,
+  );
+  assert.equal(
+    controller.recordCompletedHandoff({
+      id: 'h-live-in-sample',
+      from: 'assistwen',
+      to: 'calendriel',
+      status: 'completed',
+      originMode: 'live',
+      currentMode: 'sample',
+      fromUnlocked: true,
+      toUnlocked: true,
+      hasLiveIpc: true,
+    }).awarded,
+    false,
+  );
+  assert.equal(
+    controller.recordCompletedHandoff({
+      id: 'h-locked',
+      from: 'assistwen',
+      to: 'calendriel',
+      status: 'completed',
+      originMode: 'live',
+      currentMode: 'ollama_local',
+      fromUnlocked: true,
+      toUnlocked: false,
+      hasLiveIpc: true,
+    }).awarded,
+    false,
+  );
+  assert.equal(
+    controller.recordCompletedHandoff({
+      id: 'h-pending',
+      from: 'assistwen',
+      to: 'calendriel',
+      status: 'pending',
+      originMode: 'live',
+      currentMode: 'ollama_local',
+      fromUnlocked: true,
+      toUnlocked: true,
+      hasLiveIpc: true,
+    }).awarded,
+    false,
+  );
+  assert.equal(changes.length, 0);
+
+  // First live desk turn on assistwen awards assistwen-q1 (+120 XP -> 970 XP, Level 2).
+  const firstDesk = controller.recordLiveDeskTurn({
+    characterSlug: 'assistwen',
+    provider: 'ollama_local',
+    model: 'llama3.2',
+    isUnlocked: true,
+    hasLiveIpc: true,
+    reply: 'Triaged 3 threads cleanly.',
+  });
+  assert.equal(firstDesk.awarded, true);
+  assert.equal(firstDesk.questId, 'assistwen-q1');
+  assert.equal(firstDesk.xpDelta, 120);
+  assert.equal(firstDesk.snapshot.totalXp, 970);
+  assert.equal(firstDesk.snapshot.level, 2);
+  assert.equal(badge.textContent, '970 XP · Level 2 · 1/20 Quests');
+
+  // Repeat live desk turn on assistwen is idempotent.
+  const repeatDesk = controller.recordLiveDeskTurn({
+    characterSlug: 'assistwen',
+    provider: 'ollama_local',
+    model: 'llama3.2',
+    isUnlocked: true,
+    hasLiveIpc: true,
+    reply: 'Another live reply.',
+  });
+  assert.equal(repeatDesk.awarded, false);
+  assert.equal(repeatDesk.snapshot.totalXp, 970);
+  assert.equal(changes.length, 1);
+
+  // Completed live handoff to calendriel awards calendriel-q2 (+95 XP -> 1065 XP, Level 3).
+  const handoffRes = controller.recordCompletedHandoff({
+    id: 'handoff-1',
+    from: 'assistwen',
+    to: 'calendriel',
+    status: 'completed',
+    originMode: 'live',
+    currentMode: 'ollama_local',
+    fromUnlocked: true,
+    toUnlocked: true,
+    hasLiveIpc: true,
+  });
+  assert.equal(handoffRes.awarded, true);
+  assert.equal(handoffRes.questId, 'calendriel-q2');
+  assert.equal(handoffRes.xpDelta, 95);
+  assert.equal(handoffRes.snapshot.totalXp, 1065);
+  assert.equal(handoffRes.snapshot.level, 3);
+  assert.equal(handoffRes.snapshot.completedCount, 2);
+  assert.equal(badge.textContent, '1065 XP · Level 3 · 2/20 Quests');
+  assert.equal(badge.dataset.xp, '1065');
+  assert.equal(badge.dataset.level, '3');
+  assert.equal(badge.dataset.completedQuests, '2');
+  assert.equal(changes.length, 2);
+});
+
+test('initDesk and renderHandoffQueue drive live quest progression and never award XP in Sample Mode', async () => {
+  const { initDesk } = await import('../ui/src-ts/desk.ts');
+  const { createColympusRoster, getHandoffOriginMode, renderHandoffQueue } = await import('../ui/src-ts/handoffs.ts');
+  const { createColympusQuestController, renderXpBadge } = await import('../ui/src-ts/quests.ts');
+
+  const dom = createFakeDom([
+    'deskProviderSelect',
+    'deskModelInput',
+    'byokConsentBox',
+    'cloudConsentCheck',
+    'byokKeyInput',
+    'saveKeyBtn',
+    'deskTranscript',
+    'deskForm',
+    'deskPromptInput',
+    'micBtn',
+    'voiceBtn',
+    'handoffTargetSelect',
+    'handoffQueue',
+    'xpBadge',
+  ]);
+  const prevDoc = globalThis.document;
+  const prevWin = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'document', { value: dom.doc, configurable: true });
+  Object.defineProperty(globalThis, 'window', { value: {}, configurable: true });
+
+  try {
+    const xpBadge = dom.byId.get('xpBadge')!;
+    const questController = createColympusQuestController({
+      manifest: ROSTER_MANIFEST,
+      onProgressChange: (_persisted, snap) => {
+        renderXpBadge(xpBadge as unknown as HTMLElement, snap);
+      },
+    });
+    renderXpBadge(xpBadge as unknown as HTMLElement, questController.snapshot());
+
+    let shouldFail = false;
+    const fakeIpc = {
+      characterDeskChat: async () => {
+        if (shouldFail) throw new Error('Ollama offline');
+        return { provider: 'ollama_local', model: 'llama3.2', reply: 'Live response ready.' };
+      },
+      secretSet: async () => {},
+    };
+
+    const providerSelect = dom.byId.get('deskProviderSelect')!;
+    const promptInput = dom.byId.get('deskPromptInput')!;
+    const form = dom.byId.get('deskForm')!;
+    providerSelect.value = 'sample';
+
+    let isUnlocked = true;
+    const desk = initDesk({
+      ipc: fakeIpc as unknown as Parameters<typeof initDesk>[0]['ipc'],
+      initialCharacter: CHARACTERS[0],
+      initialUnlocked: isUnlocked,
+      onLiveTurnComplete: (turn) => {
+        questController.recordLiveDeskTurn({
+          characterSlug: turn.characterSlug,
+          provider: turn.provider,
+          model: turn.model,
+          isUnlocked,
+          hasLiveIpc: true,
+          reply: turn.reply,
+        });
+      },
+    });
+
+    // Sample mode submit never awards XP.
+    promptInput.value = 'Hello sample';
+    form.dispatch('submit', { preventDefault: () => {} });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(questController.snapshot().earnedXp, 0);
+
+    // Locked desk in live mode never awards XP.
+    providerSelect.value = 'ollama_local';
+    providerSelect.dispatch('change');
+    isUnlocked = false;
+    desk.setUnlocked(false);
+    promptInput.value = 'Hello locked';
+    form.dispatch('submit', { preventDefault: () => {} });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(questController.snapshot().earnedXp, 0);
+
+    // Failed IPC live turn never awards XP.
+    isUnlocked = true;
+    desk.setUnlocked(true);
+    shouldFail = true;
+    promptInput.value = 'Trigger failure';
+    form.dispatch('submit', { preventDefault: () => {} });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(questController.snapshot().earnedXp, 0);
+
+    // Verified unlocked live turn awards assistwen-q1 (+120 XP).
+    shouldFail = false;
+    promptInput.value = 'Triage inbox';
+    form.dispatch('submit', { preventDefault: () => {} });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(questController.snapshot().totalXp, 970);
+    assert.equal(xpBadge.textContent, '970 XP · Level 2 · 1/20 Quests');
+
+    // Handoff queue: sample-origin handoff awards 0 XP; live-origin awards webseidon-q2 (+125 XP).
+    const roster = createColympusRoster(CHARACTERS, true);
+    roster.enqueueHandoff({
+      from: 'assistwen',
+      to: 'webseidon',
+      summary: 'Sample handoff note',
+      payload: { originMode: 'sample', provider: 'sample' },
+    });
+    roster.enqueueHandoff({
+      from: 'assistwen',
+      to: 'webseidon',
+      summary: 'Live handoff note',
+      payload: { originMode: 'live', provider: 'ollama_local' },
+    });
+
+    let completeCalls = 0;
+    const onCompleteHandoff = (completed: { id: string; from: string; to: string; status: 'pending' | 'completed'; payload: unknown }) => {
+      completeCalls += 1;
+      questController.recordCompletedHandoff({
+        id: completed.id,
+        from: completed.from,
+        to: completed.to,
+        status: completed.status,
+        originMode: getHandoffOriginMode(completed),
+        currentMode: desk.getMode(),
+        fromUnlocked: true,
+        toUnlocked: true,
+        hasLiveIpc: true,
+      });
+    };
+    renderHandoffQueue(roster, CHARACTERS, 'assistwen', undefined, [], undefined, undefined, onCompleteHandoff);
+
+    const queueEl = dom.byId.get('handoffQueue')!;
+    const firstCompleteBtn = queueEl.children[0].findAll((el) => el.tagName === 'BUTTON' && el.textContent === 'Complete')[0];
+    assert.ok(firstCompleteBtn);
+    firstCompleteBtn.dispatch('click');
+    assert.equal(completeCalls, 1);
+    assert.equal(questController.snapshot().totalXp, 970);
+
+    // Re-rendered queue still forwards onCompleteHandoff for the live handoff.
+    const liveCompleteBtn = queueEl.children[1].findAll((el) => el.tagName === 'BUTTON' && el.textContent === 'Complete')[0];
+    assert.ok(liveCompleteBtn);
+    liveCompleteBtn.dispatch('click');
+    assert.equal(completeCalls, 2);
+    assert.equal(questController.snapshot().totalXp, 1095);
+    assert.equal(questController.snapshot().level, 3);
+    assert.equal(xpBadge.textContent, '1095 XP · Level 3 · 2/20 Quests');
+
+    // Second click on completed button is a no-op.
+    const doneBtn = queueEl.children[1].findAll((el) => el.tagName === 'BUTTON' && el.textContent === 'Done')[0];
+    assert.ok(doneBtn && doneBtn.disabled);
+    doneBtn.dispatch('click');
+    assert.equal(completeCalls, 2);
+  } finally {
+    if (prevDoc === undefined) {
+      delete (globalThis as { document?: Document }).document;
+    } else {
+      Object.defineProperty(globalThis, 'document', { value: prevDoc, configurable: true });
+    }
+    if (prevWin) {
+      Object.defineProperty(globalThis, 'window', prevWin);
+    } else {
+      delete (globalThis as { window?: Window }).window;
+    }
+  }
+});
+
+test('questProgress persists via state_save, drops forged sample or prototype keys, and survives draft trimming', async () => {
+  const { createColympusQuestController } = await import('../ui/src-ts/quests.ts');
+  const { createColympusStateStore, DEFAULT_PERSISTED_STATE, trimDraftsToBudget } = await import('../ui/src-ts/state.ts');
+
+  let storedJson: string | null = null;
+  const mockIpc = {
+    stateLoad: async () => storedJson,
+    stateSave: async (raw: string) => {
+      storedJson = raw;
+    },
+  };
+
+  const firstStore = createColympusStateStore(
+    mockIpc as unknown as Parameters<typeof createColympusStateStore>[0],
+    5,
+  );
+  await firstStore.load();
+
+  const forgedCompleted: Record<string, { completedAt: string; evidence: string }> = {
+    'assistwen-q1': {
+      completedAt: '2026-12-19T12:00:00Z',
+      evidence: 'live-desk:assistwen:ollama_local:llama3.2',
+    },
+    'calendriel-q2': {
+      completedAt: '2026-12-19T12:05:00Z',
+      evidence: 'live-handoff:assistwen->calendriel:handoff-1',
+    },
+    'gameia-q1': {
+      completedAt: '2026-12-19T12:06:00Z',
+      evidence: 'sample:fake-click',
+    },
+    'bad id with spaces': {
+      completedAt: '2026-12-19T12:07:00Z',
+      evidence: 'live-desk:linken:ollama_local:llama3.2',
+    },
+  };
+  Object.defineProperty(forgedCompleted, '__proto__', {
+    value: { completedAt: '2026-12-19T12:08:00Z', evidence: 'live-desk:proto:ollama_local:llama3.2' },
+    enumerable: true,
+    configurable: true,
+  });
+
+  firstStore.scheduleSave({
+    questProgress: { completed: forgedCompleted },
+  });
+  await firstStore.flush();
+  assert.ok(storedJson);
+
+  const secondStore = createColympusStateStore(
+    mockIpc as unknown as Parameters<typeof createColympusStateStore>[0],
+    5,
+  );
+  const loaded = await secondStore.load();
+  assert.deepEqual(Object.keys(loaded.questProgress.completed).sort(), ['assistwen-q1', 'calendriel-q2']);
+
+  const hydrated = createColympusQuestController({
+    manifest: ROSTER_MANIFEST,
+    initialCompleted: loaded.questProgress.completed,
+  });
+  const snap = hydrated.snapshot();
+  assert.equal(snap.totalXp, 1065);
+  assert.equal(snap.level, 3);
+  assert.equal(snap.completedCount, 2);
+
+  // Oversized desk draft eviction preserves durable questProgress intact.
+  const trimmed = trimDraftsToBudget({
+    ...DEFAULT_PERSISTED_STATE,
+    deskDraftsBySlug: { assistwen: 'a'.repeat(130_000) },
+    questProgress: loaded.questProgress,
+  });
+  assert.ok(Buffer.byteLength(JSON.stringify(trimmed), 'utf8') <= 120_000);
+  assert.equal(trimmed.deskDraftsBySlug.assistwen, undefined);
+  assert.deepEqual(Object.keys(trimmed.questProgress.completed).sort(), ['assistwen-q1', 'calendriel-q2']);
 });

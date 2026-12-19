@@ -3,6 +3,7 @@ import {
   createRecallQueue,
   type CharacterKitIpc,
   type EntitlementSnapshot,
+  type RosterHandoff,
 } from '@colorado-startups/character-kit/app';
 import { initDesk } from './desk.ts';
 import {
@@ -13,9 +14,11 @@ import {
 } from './handoff-state.ts';
 import {
   createColympusRoster,
+  getHandoffOriginMode,
   renderHandoffQueue,
   type RecalledHandoffDraft,
 } from './handoffs.ts';
+import { createColympusQuestController, renderXpBadge } from './quests.ts';
 import { createColympusStateStore } from './state.ts';
 import type { UiCharacter, UiRosterManifest } from './types.ts';
 import {
@@ -152,6 +155,18 @@ async function boot(): Promise<void> {
   const rosterList = document.getElementById('rosterList') as HTMLElement;
   const heroEl = document.getElementById('activeHero') as HTMLElement;
   const unlockSummary = document.getElementById('unlockSummary') as HTMLElement;
+  const xpBadge = document.getElementById('xpBadge') as HTMLElement | null;
+
+  const questController = createColympusQuestController({
+    manifest,
+    initialCompleted: persisted.questProgress.completed,
+    onProgressChange: (questProgress, snapshot) => {
+      renderXpBadge(xpBadge, snapshot);
+      stateStore.scheduleSave({ questProgress });
+    },
+  });
+  questController.setDemoMode(persisted.deskProvider === 'sample');
+  renderXpBadge(xpBadge, questController.snapshot());
 
   const desk = initDesk({
     ipc,
@@ -164,11 +179,22 @@ async function boot(): Promise<void> {
       draftsBySlug: persisted.deskDraftsBySlug,
     },
     onStateChange: (nextDesk) => {
+      questController.setDemoMode(nextDesk.provider === 'sample');
       stateStore.scheduleSave({
         deskProvider: nextDesk.provider,
         customModelsByProvider: nextDesk.customModelsByProvider,
         consentedProviders: nextDesk.consentedProviders,
         deskDraftsBySlug: nextDesk.draftsBySlug,
+      });
+    },
+    onLiveTurnComplete: (turn) => {
+      questController.recordLiveDeskTurn({
+        characterSlug: turn.characterSlug,
+        provider: turn.provider,
+        model: turn.model,
+        isUnlocked: isSlugUnlocked(turn.characterSlug),
+        hasLiveIpc: Boolean(ipc),
+        reply: turn.reply,
       });
     },
   });
@@ -255,6 +281,20 @@ async function boot(): Promise<void> {
     renderCurrentHandoffs();
   };
 
+  const handleCompleteHandoff = (completed: RosterHandoff): void => {
+    questController.recordCompletedHandoff({
+      id: completed.id,
+      from: completed.from,
+      to: completed.to,
+      status: completed.status,
+      originMode: getHandoffOriginMode(completed),
+      currentMode: desk.getMode(),
+      fromUnlocked: isSlugUnlocked(completed.from),
+      toUnlocked: isSlugUnlocked(completed.to),
+      hasLiveIpc: Boolean(ipc),
+    });
+  };
+
   const renderCurrentHandoffs = (): void => {
     renderHandoffQueue(
       roster,
@@ -264,6 +304,7 @@ async function boot(): Promise<void> {
       recalledDrafts,
       handleRestoreRecalled,
       handleDismissRecalled,
+      handleCompleteHandoff,
     );
   };
 
@@ -336,12 +377,34 @@ async function boot(): Promise<void> {
     handoffSummary.value = '';
     handoffDraftsBySlug.delete(sourceSlug);
     persistHandoffs();
+    const submitMode = desk.getMode();
+    const originMode: 'sample' | 'live' =
+      Boolean(ipc) && submitMode !== 'sample' && isSlugUnlocked(sourceSlug) && isSlugUnlocked(target)
+        ? 'live'
+        : 'sample';
     recallQueue.arm({
       id: recallId,
       label: `10s Recall: ${sourceSlug} -> ${target} handoff`,
-      originMode: 'sample',
+      originMode,
       onCommit: () => {
-        roster.enqueueHandoff({ from: sourceSlug, to: target, summary });
+        const commitMode = desk.getMode();
+        const committedOriginMode: 'sample' | 'live' =
+          originMode === 'live' &&
+          Boolean(ipc) &&
+          commitMode !== 'sample' &&
+          isSlugUnlocked(sourceSlug) &&
+          isSlugUnlocked(target)
+            ? 'live'
+            : 'sample';
+        roster.enqueueHandoff({
+          from: sourceSlug,
+          to: target,
+          summary,
+          payload: {
+            originMode: committedOriginMode,
+            provider: committedOriginMode === 'live' ? commitMode : 'sample',
+          },
+        });
         renderCurrentHandoffs();
       },
       onUndo: () => {

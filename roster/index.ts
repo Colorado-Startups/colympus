@@ -3,10 +3,13 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+export type QuestTrigger = 'desk_turn' | 'handoff_complete';
+
 export interface SampleQuest {
   readonly id: string;
   readonly title: string;
   readonly xp: number;
+  readonly trigger: QuestTrigger;
 }
 
 export interface CharacterDefinition {
@@ -26,6 +29,7 @@ export interface RosterManifest {
   readonly schemaVersion: string;
   readonly featuredOssClientId: string;
   readonly endowedXp: number;
+  readonly xpPerLevel: number;
   readonly characters: readonly CharacterDefinition[];
 }
 
@@ -40,6 +44,7 @@ export const ROSTER_MANIFEST: RosterManifest = Object.freeze(RAW_MANIFEST);
 export const CHARACTERS: readonly CharacterDefinition[] = Object.freeze(RAW_MANIFEST.characters);
 export const FEATURED_OSS_CLIENT_ID = RAW_MANIFEST.featuredOssClientId;
 export const ENDOWED_XP = RAW_MANIFEST.endowedXp;
+export const XP_PER_LEVEL = RAW_MANIFEST.xpPerLevel;
 
 export function getCharacterBySlug(slug: string): CharacterDefinition | null {
   const clean = String(slug || '').trim().toLowerCase();
