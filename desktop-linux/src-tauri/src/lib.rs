@@ -1,5 +1,7 @@
 //! Open-source Linux desktop shell for Colympus (AlwaysUnlocked at $0).
 
+pub mod hermes;
+
 use character_kit_core::entitlements::EntitlementsMode;
 use tauri::{
     Manager, WindowEvent,
@@ -35,6 +37,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(plugin)
+        .invoke_handler(tauri::generate_handler![hermes::wire_hermes_config])
         .setup(|app| {
             let open = MenuItem::with_id(app, "open", "Open Colympus", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit Colympus", true, None::<&str>)?;

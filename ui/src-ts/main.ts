@@ -21,7 +21,9 @@ import type { UiCharacter, UiRosterManifest } from './types.ts';
 import {
   renderWizardForCharacter,
   seedWizardUrls,
+  setWizardNativeActions,
   setWizardUrlChangeHandler,
+  type HermesWireResult,
 } from './wizard.ts';
 
 async function loadManifest(): Promise<UiRosterManifest> {
@@ -73,6 +75,15 @@ async function boot(): Promise<void> {
   if (typeof globalThis.__TAURI__?.core?.invoke === 'function') {
     ipc = createCharacterKitIpc();
   }
+  const rawInvoke = globalThis.__TAURI__?.core?.invoke;
+  setWizardNativeActions({
+    saveDownload: ipc ? (name, bytes) => ipc.saveDownload(name, bytes) : null,
+    wireHermes:
+      typeof rawInvoke === 'function' && !window.__COLYMPUS_STORE_ADAPTER__
+        ? (slug, mcpUrl) =>
+            rawInvoke('wire_hermes_config', { slug, mcpUrl }) as Promise<HermesWireResult>
+        : null,
+  });
 
   const stateStore = createColympusStateStore(ipc);
   const persisted = await stateStore.load();

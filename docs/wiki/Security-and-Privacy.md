@@ -23,7 +23,8 @@ flowchart TB
 | State Persistence Boundary | `ui/src-ts/state.ts` persists only validated HTTPS URLs, explicit consent flags, models, and drafts via a strict 9-field allowlist under `120,000` UTF-8 bytes; zero API keys or secrets | `ui/src-ts/state.ts`, `test/colympus.test.ts` |
 | Speech Input Gating | `ui/src-ts/desk.ts` feature-detects `SpeechRecognition` / `webkitSpeechRecognition`, hides and disables `#micBtn` when absent, and surfaces `rec.onerror` / `start()` errors | `ui/src-ts/desk.ts`, `test/colympus.test.ts` |
 | Non-PRC Host Registry | `AI_CLIENTS` ships `19` dated non-PRC connectors led by Hermes Desktop (`MIT`), excluding OpenBot and Cherry Studio (`test/colympus.test.ts`) | `@colorado-startups/character-kit/registry`, `ui/src-ts/wizard.ts` |
-| Safe Local Config Writes | `colympus-connect` delegates atomic mode `0600` config updates and symlink checks to `@colorado-startups/character-kit/connect` | `cli/colympus-connect.ts` |
+| Safe Local Config Writes | `colympus-connect` delegates atomic mode `0600` config updates and symlink checks to `@colorado-startups/character-kit/connect`; in-app Linux OSS `wire_hermes_config` restricts IPC to `main`, validates slugs/URLs, refuses symlinks, requires Wax Seal approval, and writes mode `0600` with timestamped `.bak` backups | `cli/colympus-connect.ts`, `desktop-linux/src-tauri/src/hermes.rs` |
+| Portable Pack Export | `ui/src-ts/teammate-pack.ts` validates HTTPS endpoints without credentials, placeholder domains (trailing-dot normalized), or PRC domains, and exports deterministic ZIPs exclusively through `save_download` (user-selected save dialog) | `ui/src-ts/teammate-pack.ts`, `ui/src-ts/wizard.ts` |
 | Repository Protections | DCO sign-off (`git commit -s`), secret scanning, push protection, CodeQL default scanning, immutable releases, and protected `v*` release tags | Repository settings & `.github/` |
 
 ## Vulnerability Reporting

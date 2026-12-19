@@ -529,12 +529,28 @@ button:disabled {
   font-weight: 700;
 }
 
-.copy-actions {
+.copy-actions,
+.wizard-actions {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
   margin-top: 8px;
+}
+
+#wizardActionStatus {
+  margin-top: 8px;
+  margin-bottom: 0;
+}
+
+#wizardActionStatus[data-state="error"] {
+  color: var(--c-danger);
+  font-weight: 700;
+}
+
+#wizardActionStatus[data-state="valid"] {
+  color: var(--c-pine);
+  font-weight: 700;
 }
 
 .btn-copy {
