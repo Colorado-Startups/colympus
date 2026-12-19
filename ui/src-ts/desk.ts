@@ -77,16 +77,16 @@ const KEY_BY_PROVIDER: Partial<Record<DeskProvider, string>> = {
 export const CLOUD_PRIVACY_POLICY_URL = 'https://coloradostartups.org/privacy';
 
 export const CLOUD_PROVIDER_DISCLOSURES: Readonly<
-  Record<Exclude<DeskProvider, 'ollama_local'>, { name: string; host: string }>
+  Record<Exclude<DeskProvider, 'ollama_local'>, { name: string; host: string; forwardsToModelProvider?: boolean }>
 > = {
   anthropic: { name: 'Anthropic', host: 'api.anthropic.com' },
   openai: { name: 'OpenAI', host: 'api.openai.com' },
   gemini: { name: 'Google Gemini', host: 'generativelanguage.googleapis.com' },
-  openrouter: { name: 'OpenRouter', host: 'openrouter.ai' },
+  openrouter: { name: 'OpenRouter', host: 'openrouter.ai', forwardsToModelProvider: true },
 };
 
 function isCloudProvider(mode: DeskMode): mode is Exclude<DeskProvider, 'ollama_local'> {
-  return mode !== 'sample' && mode !== 'ollama_local';
+  return Object.hasOwn(CLOUD_PROVIDER_DISCLOSURES, mode);
 }
 
 export function getSpeechRecognitionCtor(
@@ -235,7 +235,10 @@ export function initDesk(opts: {
         hostEl.textContent = info.host;
 
         const tail = document.createElement('span');
-        tail.textContent = ') for inference only. Local Ollama runs stay 100% on 127.0.0.1. Uncheck this box to revoke consent at any time. ';
+        const routingNote = info.forwardsToModelProvider
+          ? ' OpenRouter forwards this data to the upstream provider serving your selected model.'
+          : '';
+        tail.textContent = `) for inference only.${routingNote} Local Ollama runs stay 100% on 127.0.0.1. Uncheck this box to revoke consent at any time. `;
 
         const policyLink = document.createElement('a');
         policyLink.textContent = 'Privacy Policy';
@@ -246,7 +249,10 @@ export function initDesk(opts: {
         consentCopy.replaceChildren(heading, lead, hostEl, tail, policyLink);
       }
       if (consentCheckLabel) {
-        consentCheckLabel.textContent = `I consent to sending prompts, active conversation history, and teammate system instructions to ${info.name} (${info.host})`;
+        const routingClause = info.forwardsToModelProvider
+          ? ' and the upstream provider serving my selected model'
+          : '';
+        consentCheckLabel.textContent = `I consent to sending prompts, active conversation history, and teammate system instructions to ${info.name} (${info.host})${routingClause}`;
       }
     }
     modelInput.value = resolveModelForProvider(mode, customModelsByProvider);

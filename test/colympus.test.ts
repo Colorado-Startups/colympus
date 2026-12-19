@@ -589,6 +589,14 @@ test('byokConsentBox dynamically names selected cloud provider, API host, payloa
       assert.ok(consentCheckLabel.textContent.includes(host));
       assert.ok(consentCheckLabel.textContent.includes('active conversation history'));
       assert.ok(consentCheckLabel.textContent.includes('teammate system instructions'));
+
+      if (provider === 'openrouter') {
+        assert.ok(copyText.includes('forwards this data to the upstream provider serving your selected model'));
+        assert.ok(consentCheckLabel.textContent.includes('upstream provider serving my selected model'));
+      } else {
+        assert.equal(copyText.includes('upstream provider serving'), false);
+        assert.equal(consentCheckLabel.textContent.includes('upstream provider serving'), false);
+      }
     }
 
     providerSelect.value = 'ollama_local';
