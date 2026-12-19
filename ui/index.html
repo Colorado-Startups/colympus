@@ -61,13 +61,14 @@
         </div>
 
         <div id="byokConsentBox" class="consent-box" hidden>
-          <p class="consent-copy">
-            <strong>Cloud Privacy Consent:</strong> Prompts sent to your selected cloud BYOK API leave this device for inference only. Local Ollama runs stay 100% on 127.0.0.1.
+          <p class="consent-copy" id="byokConsentCopy">
+            <strong>Cloud Privacy Consent:</strong> Your prompts, active conversation history, and teammate system instructions are sent directly to your selected cloud BYOK provider for inference only. Local Ollama runs stay 100% on 127.0.0.1. Uncheck this box to revoke consent at any time.
+            <a href="https://coloradostartups.org/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
           </p>
           <div class="consent-row">
             <label class="checkbox-label">
               <input type="checkbox" id="cloudConsentCheck">
-              <span>I consent to sending prompts to this cloud BYOK provider</span>
+              <span id="byokConsentCheckLabel">I consent to sending prompts, active conversation history, and teammate system instructions to this cloud BYOK provider</span>
             </label>
             <div class="key-save-group">
               <input id="byokKeyInput" class="input input-sm" type="password" placeholder="Save API key to OS Keychain" autocomplete="off">
