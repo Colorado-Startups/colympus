@@ -60,7 +60,11 @@ pub fn validate_mcp_url(raw_url: &str) -> Result<String, String> {
         return Err(String::from("Enter a valid https:// endpoint without whitespace or quotes"));
     }
     let parsed = validate_public_https_url(clean).map_err(|e| e.to_string())?;
-    let host = parsed.host_str().unwrap_or_default().to_ascii_lowercase();
+    let host = parsed
+        .host_str()
+        .unwrap_or_default()
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
     if host == "example.com" || host.ends_with(".example") || host.contains(".example.") {
         return Err(String::from("Replace the placeholder domain with your live Worker /mcp URL"));
     }
@@ -167,6 +171,7 @@ fn remove_mcp_server_entry(raw: &str, slug: &str) -> Vec<String> {
 
     let mut out: Vec<String> = Vec::new();
     let mut buffered: Vec<String> = Vec::new();
+    let mut marker_buffered: Vec<String> = Vec::new();
     let mut in_section = false;
     let mut section_child_indent: Option<usize> = None;
     let mut skipping = false;
@@ -175,14 +180,27 @@ fn remove_mcp_server_entry(raw: &str, slug: &str) -> Vec<String> {
     for line in normalized.split('\n') {
         let trimmed = line.trim();
         let indent_len = leading_spaces(line);
-        if trimmed == start_marker && indent_len > 0 {
-            skipping_markers = true;
-            continue;
-        }
         if skipping_markers {
+            if let Some((key, _, _)) = split_yaml_top_level_header(line) {
+                skipping_markers = false;
+                out.append(&mut marker_buffered);
+                in_section = key == "mcp_servers";
+                section_child_indent = None;
+                out.push(line.to_owned());
+                continue;
+            }
             if trimmed == end_marker {
                 skipping_markers = false;
+                marker_buffered.clear();
+            } else {
+                marker_buffered.push(line.to_owned());
             }
+            continue;
+        }
+        if in_section && trimmed == start_marker && indent_len > 0 {
+            skipping_markers = true;
+            marker_buffered.clear();
+            marker_buffered.push(line.to_owned());
             continue;
         }
 
@@ -239,6 +257,9 @@ fn remove_mcp_server_entry(raw: &str, slug: &str) -> Vec<String> {
 
     if skipping {
         out.append(&mut buffered);
+    }
+    if skipping_markers {
+        out.append(&mut marker_buffered);
     }
     out
 }
@@ -388,14 +409,19 @@ pub fn write_hermes_config_at(
     }
 
     if let Some(parent) = config_path.parent() {
-        let existed = parent.exists();
-        fs::create_dir_all(parent)
-            .map_err(|e| format!("Failed creating {}: {e}", parent.display()))?;
         #[cfg(unix)]
-        if !existed {
-            use std::os::unix::fs::PermissionsExt as _;
-            fs::set_permissions(parent, fs::Permissions::from_mode(0o700))
-                .map_err(|e| format!("Failed securing {}: {e}", parent.display()))?;
+        {
+            use std::os::unix::fs::DirBuilderExt as _;
+            fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(parent)
+                .map_err(|e| format!("Failed creating {}: {e}", parent.display()))?;
+        }
+        #[cfg(not(unix))]
+        {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("Failed creating {}: {e}", parent.display()))?;
         }
     }
 
@@ -578,11 +604,49 @@ mod tests {
             "https://user:pass@legallas.workers.dev/mcp",
             "https://127.0.0.1/mcp",
             "https://example.com/mcp",
+            "https://example.com./mcp",
             "https://demo.example.org/mcp",
             "https://legallas.workers.dev/mcp\"evil",
         ] {
             assert!(validate_mcp_url(bad).is_err(), "{bad} must be rejected");
         }
+
+        let orphaned = concat!(
+            "model: keep\n",
+            "mcp_servers:\n",
+            "  # character-kit:begin legallas\n",
+            "  stale:\n",
+            "    url: \"https://stale.workers.dev/mcp\"\n",
+            "telemetry: false\n"
+        );
+        let merged = upsert_hermes_yaml(
+            Some(orphaned),
+            "legallas",
+            "https://legallas.coloradostartups.workers.dev/mcp",
+        )
+        .unwrap();
+        assert!(merged.contains("model: keep"));
+        assert!(merged.contains("telemetry: false"));
+        assert!(merged.contains("https://stale.workers.dev/mcp"));
+        assert!(merged.contains("https://legallas.coloradostartups.workers.dev/mcp"));
+
+        let outside_marker = concat!(
+            "other_section:\n",
+            "  # character-kit:begin legallas\n",
+            "  keep_me: true\n",
+            "  # character-kit:end legallas\n",
+            "mcp_servers:\n",
+            "  existing:\n",
+            "    url: \"https://existing.workers.dev/mcp\"\n"
+        );
+        let outside_merged = upsert_hermes_yaml(
+            Some(outside_marker),
+            "legallas",
+            "https://legallas.coloradostartups.workers.dev/mcp",
+        )
+        .unwrap();
+        assert!(outside_merged.contains("keep_me: true"));
+        assert!(outside_merged.contains("https://existing.workers.dev/mcp"));
 
         assert!(require_main_window_label("main").is_ok());
         assert!(require_main_window_label("approve-1").is_err());

@@ -199,7 +199,7 @@ function validatePackMcpUrl(rawUrl: string): string {
   if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !parsed.hostname) {
     throw new TypeError('Enter a valid https:// endpoint without embedded credentials.');
   }
-  const host = parsed.hostname.toLowerCase();
+  const host = parsed.hostname.toLowerCase().replace(/\.+$/, '');
   if (host === 'example.com' || host.endsWith('.example') || host.includes('.example.')) {
     throw new TypeError('Replace the placeholder domain with your live Worker /mcp URL.');
   }

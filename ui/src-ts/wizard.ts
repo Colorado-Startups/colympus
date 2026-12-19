@@ -1,4 +1,9 @@
-import { AI_CLIENTS, renderClientRecipe, type RenderedClientRecipe } from '@colorado-startups/character-kit/registry';
+import {
+  AI_CLIENTS,
+  isBlockedPrcHost,
+  renderClientRecipe,
+  type RenderedClientRecipe,
+} from '@colorado-startups/character-kit/registry';
 import { buildBrowserTeammatePack } from './teammate-pack.ts';
 import type { UiCharacter } from './types.ts';
 
@@ -54,9 +59,12 @@ export function buildValidatedRecipes(
   if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !parsed.hostname) {
     throw new TypeError('Enter a valid https:// endpoint without embedded credentials.');
   }
-  const host = parsed.hostname.toLowerCase();
+  const host = parsed.hostname.toLowerCase().replace(/\.+$/, '');
   if (host === 'example.com' || host.endsWith('.example') || host.includes('.example.')) {
     throw new TypeError('Replace the placeholder domain with your live Worker /mcp URL.');
+  }
+  if (isBlockedPrcHost(host)) {
+    throw new TypeError(`Blocked host domain: ${parsed.hostname}`);
   }
 
   const validUrl = parsed.toString();

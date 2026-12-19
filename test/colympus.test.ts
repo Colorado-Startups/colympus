@@ -882,6 +882,7 @@ test('buildBrowserTeammatePack emits valid deterministic ZIP with A2A card and b
 
   assert.throws(() => buildBrowserTeammatePack(character, 'http://webseidon.workers.dev/mcp'));
   assert.throws(() => buildBrowserTeammatePack(character, 'https://example.com/mcp'));
+  assert.throws(() => buildBrowserTeammatePack(character, 'https://example.com./mcp'));
   assert.throws(() => buildBrowserTeammatePack(character, 'https://api.deepseek.com/mcp'));
 
   const pack = buildBrowserTeammatePack(character, 'https://webseidon.coloradostartups.workers.dev/mcp');
