@@ -4,10 +4,10 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import esbuild from 'esbuild';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const UI_DIR = join(ROOT, 'ui');
-const DIST_DIR = join(UI_DIR, 'dist');
-const PKG_DIST_DIR = join(ROOT, 'dist-pkg');
+const ROOT: string = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const UI_DIR: string = join(ROOT, 'ui');
+const DIST_DIR: string = join(UI_DIR, 'dist');
+const PKG_DIST_DIR: string = join(ROOT, 'dist-pkg');
 
 rmSync(DIST_DIR, { recursive: true, force: true });
 rmSync(PKG_DIST_DIR, { recursive: true, force: true });

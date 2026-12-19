@@ -16,6 +16,7 @@
     "roster/**/*.ts",
     "ui/src-ts/**/*.ts",
     "cli/**/*.ts",
+    "scripts/**/*.ts",
     "tools/**/*.ts",
     "test/**/*.ts"
   ]

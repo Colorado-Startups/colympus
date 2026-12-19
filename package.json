@@ -24,7 +24,7 @@
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build:ui": "node scripts/build-ui.mjs",
+    "build:ui": "node scripts/build-ui.ts",
     "prepare": "npm run build:ui",
     "prepack": "npm run build:ui",
     "test": "npm run build:ui && npm run typecheck && node tools/check-dashes.ts && node --test test/*.test.ts"

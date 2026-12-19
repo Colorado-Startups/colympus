@@ -29,7 +29,7 @@ Never place repository Issues on Board `#48` as cards unless explicitly converte
 | Invariant | Location | Rule |
 | --- | --- | --- |
 | Public OSS purity | `test/colympus.test.ts` | Zero commercial pricing strings, proprietary store entitlement backends, downstream private repository names, and zero `icon.icns`, `icon.ico`, `Entitlements.plist`, or `windows/` under `desktop-linux/` |
-| Hermetic CLI symlink binary | `cli/bin.ts`, `cli/colympus-connect.ts`, `scripts/build-ui.mjs` | Keep `runCli()` invoked solely from `cli/bin.ts` (`dist-pkg/colympus-connect.mjs`) and rebuild `dist-pkg/` via `npm run build:ui` |
+| Hermetic CLI symlink binary | `cli/bin.ts`, `cli/colympus-connect.ts`, `scripts/build-ui.ts` | Keep `runCli()` invoked solely from `cli/bin.ts` (`dist-pkg/colympus-connect.mjs`) and rebuild `dist-pkg/` via `npm run build:ui` |
 | UTF-8 byte caps on Desk | `ui/src-ts/desk.ts` | Use `utf8ByteLength()` and `clipHistoryContent()` (`<= 16000` bytes history item, `<= 32768` bytes prompt checked before clearing `#deskPromptInput`) |
 | Per-provider consent isolation | `ui/src-ts/desk.ts` | Track consented cloud providers per `DeskProvider` in `consentedProviders` (`Set<DeskProvider>`); switching providers must never leak consent across providers |
 | Per-character handoff draft isolation | `ui/src-ts/main.ts`, `ui/src-ts/handoffs.ts` | Preserve unsent drafts in `handoffDraftsBySlug`; move superseded drafts into `recalledDrafts` without clobbering active edits |

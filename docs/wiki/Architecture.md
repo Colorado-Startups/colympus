@@ -40,7 +40,7 @@ flowchart LR
 | `ui/src-ts/handoffs.ts` | Target sort (`active.handoffTargets` first), recalled draft restore/dismiss actions, and `Open in Desk` | Bundled into `ui/dist/main.js` |
 | `ui/src-ts/approve.ts` | Isolated Wax Seal human approval window verifying `SHA-256` payload digest via `verifyApprovalEnvelope` before enabling `Approve & Seal` | Bundled to `ui/dist/approve.js` |
 | `cli/colympus-connect.ts`, `cli/bin.ts` | Tier 5 local MCP config auto-wirer (`writeClientConfig`, `removeClientConfig` at mode `0600`) and A2A v1.0 Teammate Pack ZIP exporter (`exportTeammatePack`) | Bundled to `dist-pkg/colympus-connect.mjs` and `dist-pkg/index.mjs` |
-| `scripts/build-ui.mjs` | `esbuild` bundler for `ui/dist/` and `dist-pkg/` (`prepare`, `prepack`, and `npm test` all run it) | Marks `dist-pkg/colympus-connect.mjs` executable (`0755`) |
+| `scripts/build-ui.ts` | `esbuild` bundler for `ui/dist/` and `dist-pkg/` (`prepare`, `prepack`, and `npm test` all run it) | Marks `dist-pkg/colympus-connect.mjs` executable (`0755`) |
 | `desktop-linux/src-tauri/` | Free `$0` Linux Tauri 2 shell (`org.coloradostartups.colympus.oss`, `EntitlementsMode::AlwaysUnlocked`) | Built via `.github/workflows/linux-build.yml` |
 | `tools/check-dashes.ts` | Repository gate failing on Unicode em dashes (`U+2014`) or spaced en dashes (` U+2013 `) across source, config, and docs | Executed in `npm test` |
 | `test/colympus.test.ts` | `node:test` suite (`13/13` tests) verifying roster integrity, Hermes #1 + copy/validation, Desk defaults, consent isolation, recalled handoff swaps, speech gating, Brand `v5.5.0` lock, state persistence, CSP & public OSS boundary, CLI auto-wirer, symlink execution, and `dist-pkg/roster.mjs` | Executed in `npm test` |
