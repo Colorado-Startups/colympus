@@ -171,8 +171,11 @@ function utf8JsonBytes(value: unknown): number {
   return STATE_UTF8.encode(JSON.stringify(value)).length;
 }
 
-function trimDraftsToBudget(state: PersistedColympusState): PersistedColympusState {
-  if (utf8JsonBytes(state) <= MAX_STATE_BYTES) {
+export function trimDraftsToBudget(
+  state: PersistedColympusState,
+  maxBytes = MAX_STATE_BYTES,
+): PersistedColympusState {
+  if (utf8JsonBytes(state) <= maxBytes) {
     return state;
   }
   const deskDrafts = { ...state.deskDraftsBySlug };
@@ -180,48 +183,72 @@ function trimDraftsToBudget(state: PersistedColympusState): PersistedColympusSta
   const recalledDrafts = [...state.recalledDrafts];
 
   type Candidate =
-    | { kind: 'desk'; key: string; bytes: number }
-    | { kind: 'handoff'; key: string; bytes: number }
-    | { kind: 'recalled'; id: string; bytes: number };
+    | { kind: 'desk'; key: string; bytes: number; order: number; tieKey: string }
+    | { kind: 'handoff'; key: string; bytes: number; order: number; tieKey: string }
+    | { kind: 'recalled'; id: string; bytes: number; order: number; tieKey: string };
 
-  const candidates: Candidate[] = [
-    ...Object.entries(deskDrafts).map(([key, text]) => ({
-      kind: 'desk' as const,
-      key,
-      bytes: utf8JsonBytes({ [key]: text }),
-    })),
-    ...Object.entries(handoffDrafts).map(([key, entry]) => ({
-      kind: 'handoff' as const,
-      key,
-      bytes: utf8JsonBytes({ [key]: entry }),
-    })),
-    ...recalledDrafts.map((entry) => ({
-      kind: 'recalled' as const,
-      id: entry.id,
-      bytes: utf8JsonBytes(entry),
-    })),
-  ].sort((a, b) => b.bytes - a.bytes);
+  let next: PersistedColympusState = {
+    ...state,
+    deskDraftsBySlug: deskDrafts,
+    handoffDraftsBySlug: handoffDrafts,
+    recalledDrafts,
+  };
 
-  for (const item of candidates) {
-    if (item.kind === 'desk') {
-      delete deskDrafts[item.key];
-    } else if (item.kind === 'handoff') {
-      delete handoffDrafts[item.key];
+  while (utf8JsonBytes(next) > maxBytes) {
+    const deskEntries = Object.entries(deskDrafts);
+    const handoffEntries = Object.entries(handoffDrafts);
+    const deskCount = deskEntries.length;
+    const handoffCount = handoffEntries.length;
+    const recalledCount = recalledDrafts.length;
+
+    const candidates: Candidate[] = [
+      ...recalledDrafts.map((entry) => ({
+        kind: 'recalled' as const,
+        id: entry.id,
+        bytes: utf8JsonBytes(entry) + (recalledCount > 1 ? 1 : 0),
+        order: 0,
+        tieKey: entry.id,
+      })),
+      ...handoffEntries.map(([key, entry]) => ({
+        kind: 'handoff' as const,
+        key,
+        bytes: utf8JsonBytes(key) + 1 + utf8JsonBytes(entry) + (handoffCount > 1 ? 1 : 0),
+        order: 1,
+        tieKey: key,
+      })),
+      ...deskEntries.map(([key, text]) => ({
+        kind: 'desk' as const,
+        key,
+        bytes: utf8JsonBytes(key) + 1 + utf8JsonBytes(text) + (deskCount > 1 ? 1 : 0),
+        order: 2,
+        tieKey: key,
+      })),
+    ].sort((a, b) => {
+      if (b.bytes !== a.bytes) return b.bytes - a.bytes;
+      if (a.order !== b.order) return a.order - b.order;
+      return a.tieKey < b.tieKey ? -1 : a.tieKey > b.tieKey ? 1 : 0;
+    });
+
+    const victim = candidates[0];
+    if (!victim) {
+      break;
+    }
+    if (victim.kind === 'desk') {
+      delete deskDrafts[victim.key];
+    } else if (victim.kind === 'handoff') {
+      delete handoffDrafts[victim.key];
     } else {
-      const idx = recalledDrafts.findIndex((d) => d.id === item.id);
+      const idx = recalledDrafts.findIndex((d) => d.id === victim.id);
       if (idx !== -1) recalledDrafts.splice(idx, 1);
     }
-    const next: PersistedColympusState = {
+    next = {
       ...state,
       deskDraftsBySlug: deskDrafts,
       handoffDraftsBySlug: handoffDrafts,
       recalledDrafts,
     };
-    if (utf8JsonBytes(next) <= MAX_STATE_BYTES) {
-      return next;
-    }
   }
-  return { ...state, deskDraftsBySlug: {}, handoffDraftsBySlug: {}, recalledDrafts: [] };
+  return next;
 }
 
 export interface StateStoreController {

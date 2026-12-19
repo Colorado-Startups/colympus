@@ -6,6 +6,7 @@ import {
 } from '@colorado-startups/character-kit/app';
 import { initDesk } from './desk.ts';
 import {
+  bindHandoffDraftInputs,
   createHandoffDraftState,
   restoreRecalledHandoffDraft,
   saveCharacterHandoffDraft,
@@ -183,9 +184,12 @@ async function boot(): Promise<void> {
     });
   };
 
-  handoffSummary.addEventListener('input', () => {
-    saveCharacterHandoffDraft(draftState, activeSlug, handoffSelect.value, handoffSummary.value);
-    persistHandoffs();
+  bindHandoffDraftInputs({
+    handoffSelect,
+    handoffSummary,
+    draftState,
+    getActiveSlug: () => activeSlug,
+    onPersist: persistHandoffs,
   });
 
   const switchActiveCharacter = (nextSlug: string): void => {

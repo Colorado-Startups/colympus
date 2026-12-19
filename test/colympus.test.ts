@@ -760,3 +760,118 @@ test('state persistence saves validated URLs, explicit consent, models, and draf
   assert.equal(afterRecalledTrim.deskDraftsBySlug.legallas, cjkSmall);
   assert.equal(afterRecalledTrim.handoffDraftsBySlug.linken?.summary, 'Keep this handoff');
 });
+
+test('bindHandoffDraftInputs persists recipient-only handoffSelect changes immediately via state_save', async () => {
+  const { bindHandoffDraftInputs, createHandoffDraftState } = await import('../ui/src-ts/handoff-state.ts');
+  const { createColympusStateStore } = await import('../ui/src-ts/state.ts');
+
+  let saveCount = 0;
+  let storedJson: string | null = null;
+  const mockIpc = {
+    stateLoad: async () => storedJson,
+    stateSave: async (raw: string) => {
+      saveCount += 1;
+      storedJson = raw;
+    },
+  };
+  const store = createColympusStateStore(
+    mockIpc as unknown as Parameters<typeof createColympusStateStore>[0],
+    5,
+  );
+  await store.load();
+
+  const draftState = createHandoffDraftState();
+  const handoffSelect = new FakeElement('select');
+  const handoffSummary = new FakeElement('input');
+  handoffSelect.value = 'linken';
+
+  const persistHandoffs = (): void => {
+    const draftsObj: Record<string, { to: string; summary: string }> = {};
+    for (const [slug, entry] of draftState.handoffDraftsBySlug.entries()) {
+      draftsObj[slug] = { to: entry.to, summary: entry.summary };
+    }
+    store.scheduleSave({
+      activeSlug: 'legallas',
+      handoffDraftsBySlug: draftsObj,
+      recalledDrafts: draftState.recalledDrafts.map((d) => ({ ...d })),
+    });
+  };
+
+  bindHandoffDraftInputs({
+    handoffSelect,
+    handoffSummary,
+    draftState,
+    getActiveSlug: () => 'legallas',
+    onPersist: persistHandoffs,
+  });
+
+  // Changing recipient when summary is empty and no draft exists does not emit a spurious save.
+  handoffSelect.value = 'webseidon';
+  handoffSelect.dispatch('change');
+  await store.flush();
+  assert.equal(saveCount, 0);
+
+  // Typing a draft saves recipient + summary.
+  handoffSelect.value = 'linken';
+  handoffSummary.value = 'Review launch announcement';
+  handoffSummary.dispatch('input');
+  await store.flush();
+  assert.equal(saveCount, 1);
+  let saved = JSON.parse(storedJson!) as { handoffDraftsBySlug: Record<string, { to: string; summary: string }> };
+  assert.deepEqual(saved.handoffDraftsBySlug.legallas, {
+    to: 'linken',
+    summary: 'Review launch announcement',
+  });
+
+  // Recipient-only change persists immediately without needing another input event.
+  handoffSelect.value = 'webseidon';
+  handoffSelect.dispatch('change');
+  await store.flush();
+  assert.equal(saveCount, 2);
+  saved = JSON.parse(storedJson!) as { handoffDraftsBySlug: Record<string, { to: string; summary: string }> };
+  assert.deepEqual(saved.handoffDraftsBySlug.legallas, {
+    to: 'webseidon',
+    summary: 'Review launch announcement',
+  });
+
+  // Clearing summary persists draft removal immediately.
+  handoffSummary.value = '   ';
+  handoffSummary.dispatch('input');
+  await store.flush();
+  assert.equal(saveCount, 3);
+  saved = JSON.parse(storedJson!) as { handoffDraftsBySlug: Record<string, { to: string; summary: string }> };
+  assert.equal(saved.handoffDraftsBySlug.legallas, undefined);
+});
+
+test('trimDraftsToBudget ranks candidates by exact freed UTF-8 bytes without brace bias and accounts for commas', async () => {
+  const { DEFAULT_PERSISTED_STATE, trimDraftsToBudget } = await import('../ui/src-ts/state.ts');
+  const recalledSmall = { id: 'a', from: 'b', to: 'c', summary: '1' };
+  // {"id":"r","from":"a","to":"b","summary":"1234567890"} -> 53 bytes + 1 comma = 54 exact freed bytes.
+  const recalledLarger = { id: 'r', from: 'a', to: 'b', summary: '1234567890' };
+  const recalledLargerBytes = Buffer.byteLength(JSON.stringify(recalledLarger), 'utf8');
+  assert.equal(recalledLargerBytes, 53);
+
+  // Sole desk entry "a":"<49 chars>" -> exact freed = 3 + 1 + 51 = 55? No, tune to exact 53 (old {k:v} counted 55 > 53!).
+  const deskKey = 'a';
+  const deskValue = 'x'.repeat(47);
+  // "a":"<47 x's>" => 3 + 1 + 49 = 53 exact freed bytes (no comma because it is the sole desk entry).
+  assert.equal(
+    Buffer.byteLength(JSON.stringify(deskKey), 'utf8') + 1 + Buffer.byteLength(JSON.stringify(deskValue), 'utf8'),
+    53,
+  );
+  // Old buggy `{ [k]: v }` scored 55 bytes (> 53), wrongly evicting desk draft before the 54-byte recalled entry.
+  assert.equal(Buffer.byteLength(JSON.stringify({ [deskKey]: deskValue }), 'utf8'), 55);
+
+  const initial = {
+    ...DEFAULT_PERSISTED_STATE,
+    deskDraftsBySlug: { [deskKey]: deskValue },
+    recalledDrafts: [recalledSmall, recalledLarger],
+  };
+  const beforeBytes = Buffer.byteLength(JSON.stringify(initial), 'utf8');
+  const trimmed = trimDraftsToBudget(initial, beforeBytes - 54);
+  const afterBytes = Buffer.byteLength(JSON.stringify(trimmed), 'utf8');
+
+  assert.equal(beforeBytes - afterBytes, 54);
+  assert.equal(trimmed.deskDraftsBySlug[deskKey], deskValue);
+  assert.deepEqual(trimmed.recalledDrafts, [recalledSmall]);
+});

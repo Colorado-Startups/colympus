@@ -23,7 +23,8 @@ Live roadmap mirror matching exact priority and card order on [Project Board #48
 | `P1` | [`#6`](https://github.com/Colorado-Startups/colympus/issues/6) | Closed | `bug`, `ui` | Fix `modelInput` default reset when switching to Ollama or OpenRouter in Direct Desk |
 | `P2` | [`#4`](https://github.com/Colorado-Startups/colympus/issues/4) | Closed | `bug`, `ui` | Add automated DOM unit tests for per-provider consent isolation and recalled handoff swaps |
 | `P2` | [`#7`](https://github.com/Colorado-Startups/colympus/issues/7) | Closed | `bug`, `ui` | Hide or disable Voice Input button when Web Speech API is absent and add `rec.onerror` handling |
-| `P2` | [`#15`](https://github.com/Colorado-Startups/colympus/issues/15) | Open | `bug`, `ui` | Persist `handoffSelect` recipient changes and refine state eviction / Linux single-instance guard |
+| `P2` | [`#15`](https://github.com/Colorado-Startups/colympus/issues/15) | Closed | `bug`, `ui` | Persist `handoffSelect` recipient changes and refine `trimDraftsToBudget` exact byte ranking |
+| `P3` | [`#18`](https://github.com/Colorado-Startups/colympus/issues/18) | Open | `bug`, `linux` | Add Linux single-instance window-focus guard once upstream Tauri updates `zbus`/`zvariant` |
 | `P3` | [`#5`](https://github.com/Colorado-Startups/colympus/issues/5) | Open | `bug`, `linux`, `security` | Refresh `Cargo.lock` once upstream Tauri resolves transitive `zbus`/`zvariant` unmaintained notices |
 | `P1` | [`#2`](https://github.com/Colorado-Startups/colympus/issues/2) | Closed | `bug`, `cli`, `ui` | Fix CLI symlink double-run, UTF-8 multibyte desk cap, wizard validation, and handoff draft isolation |
 

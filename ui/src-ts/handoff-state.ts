@@ -43,6 +43,31 @@ export function saveCharacterHandoffDraft(
   }
 }
 
+export interface HandoffDraftInputControl {
+  value: string;
+  addEventListener(event: string, cb: () => void): void;
+}
+
+export function bindHandoffDraftInputs(opts: {
+  handoffSelect: HandoffDraftInputControl;
+  handoffSummary: HandoffDraftInputControl;
+  draftState: HandoffDraftState;
+  getActiveSlug: () => string;
+  onPersist: () => void;
+}): void {
+  const { handoffSelect, handoffSummary, draftState, getActiveSlug, onPersist } = opts;
+  const syncDraft = (): void => {
+    const slug = getActiveSlug();
+    const hadDraft = draftState.handoffDraftsBySlug.has(slug);
+    saveCharacterHandoffDraft(draftState, slug, handoffSelect.value, handoffSummary.value);
+    if (hadDraft || draftState.handoffDraftsBySlug.has(slug)) {
+      onPersist();
+    }
+  };
+  handoffSummary.addEventListener('input', syncDraft);
+  handoffSelect.addEventListener('change', syncDraft);
+}
+
 export function restoreRecalledHandoffDraft(
   state: HandoffDraftState,
   draft: RecalledHandoffDraft,
