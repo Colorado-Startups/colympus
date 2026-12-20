@@ -1554,3 +1554,10 @@ test('questProgress persists via state_save, drops forged sample or prototype ke
   assert.equal(trimmed.deskDraftsBySlug.assistwen, undefined);
   assert.deepEqual(Object.keys(trimmed.questProgress.completed).sort(), ['assistwen-q1', 'calendriel-q2']);
 });
+
+test('styles.css enforces [hidden] so flex containers like recall-banner and store-slot stay hidden', () => {
+  const css = readFileSync(join(ROOT, 'ui', 'styles.css'), 'utf8');
+  assert.match(css, /\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/);
+  const distCss = readFileSync(join(ROOT, 'ui', 'dist', 'styles.css'), 'utf8');
+  assert.match(distCss, /\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/);
+});
