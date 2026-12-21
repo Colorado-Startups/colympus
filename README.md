@@ -19,7 +19,19 @@ flowchart LR
 | Cross-Character Handoffs | Pass work between teammates (`Open in Desk`), isolated SHA-256 Wax Seal approvals, and 10-second Recall |
 | Live Quests & XP | `createQuestEngine` progression and `#xpBadge` driven strictly by verified live desk turns and completed live handoffs (never Sample Mode), persisted via `state_save` |
 | Tier 5 CLI Auto-Wirer | `colympus-connect --character legallas --mcp-url https://... --client hermes` |
-| Linux Distribution | `$0` free open-source [v1.0.0 release](https://github.com/Colorado-Startups/colympus/releases/tag/v1.0.0) (`.AppImage`, `.deb`, and `SHA256SUMS-x64.txt`, `AlwaysUnlocked`) |
+| Linux Distribution | `$0` free open-source [v1.1.0 release](https://github.com/Colorado-Startups/colympus/releases/tag/v1.1.0) (`x64` and `arm64` `.AppImage`, `.deb`, and `SHA256SUMS-*.txt`, `AlwaysUnlocked`) |
+
+## Install on Linux ($0 Free)
+
+One-command user-local install (auto-detects `x64`/`arm64`, verifies `SHA256SUMS-<arch>.txt` over HTTPS, installs `~/.local/bin/colympus` plus a desktop launcher):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Colorado-Startups/colympus/v1.1.0/scripts/install-linux.sh | bash
+```
+
+Options: pass flags via `bash -s --`, for example `curl -fsSL https://raw.githubusercontent.com/Colorado-Startups/colympus/v1.1.0/scripts/install-linux.sh | bash -s -- --dry-run` (or `--uninstall`). For `--method deb` (interactive `sudo apt-get install` to resolve system dependencies such as WebKitGTK), download `scripts/install-linux.sh` first and run `bash install-linux.sh --method deb`.
+
+To verify manually, download the `.AppImage` or `.deb` and matching `SHA256SUMS-x64.txt` (or `SHA256SUMS-arm64.txt`) from the [v1.1.0 release](https://github.com/Colorado-Startups/colympus/releases/tag/v1.1.0), then run `sha256sum -c --ignore-missing SHA256SUMS-x64.txt`.
 
 ## Quick Commands
 

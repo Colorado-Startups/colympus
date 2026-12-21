@@ -1,6 +1,6 @@
 [package]
 name = "colympus"
-version = "1.0.0"
+version = "1.1.0"
 description = "Colympus open-source desktop coworking space for 10 mythical AI teammates"
 authors = ["Colorado Startups"]
 license = "Apache-2.0"

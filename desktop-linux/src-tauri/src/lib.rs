@@ -25,7 +25,7 @@ pub fn build_plugin_config() -> PluginConfig {
     config.writable_secrets = BYOK_KEY_NAMES.iter().map(|s| (*s).to_owned()).collect();
     config.readable_secrets = Vec::new();
     config.approval_path = String::from("approve.html");
-    config.user_agent = String::from("colympus-oss/1.0.0");
+    config.user_agent = String::from("colympus-oss/1.1.0");
     config
 }
 
