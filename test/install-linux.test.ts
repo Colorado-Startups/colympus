@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
@@ -84,6 +84,17 @@ test('install-linux.sh performs offline SHA-256 verified AppImage install and cl
     execFileSync('bash', [INSTALLER, '--uninstall'], { encoding: 'utf8', env });
     assert.equal(existsSync(binPath), false);
     assert.equal(existsSync(desktopPath), false);
+
+    // Relative --install-dir with spaces resolves to an absolute quoted Exec= path.
+    const realHome = realpathSync(fakeHome);
+    const relOut = execFileSync(
+      'bash',
+      [INSTALLER, '--version', 'v1.1.0', '--arch', 'x64', '--method', 'appimage', '--source-dir', srcDir, '--install-dir', 'my apps'],
+      { encoding: 'utf8', env, cwd: fakeHome },
+    );
+    assert.ok(relOut.includes(join(realHome, 'my apps', 'colympus')));
+    const relDesktop = readFileSync(desktopPath, 'utf8');
+    assert.ok(relDesktop.includes(`Exec="${join(realHome, 'my apps', 'colympus')}"`));
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

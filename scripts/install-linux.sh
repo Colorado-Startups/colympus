@@ -23,7 +23,7 @@ Install the Colympus open-source Linux desktop app with mandatory SHA-256 verifi
 Options:
   --version <tag>       Release tag to install (default: v1.1.0)
   --arch <x64|arm64>    Target architecture (default: auto-detect via uname -m)
-  --method <type>       Install method: appimage (default, user-local) or deb (sudo dpkg)
+  --method <type>       Install method: appimage (default, user-local) or deb (apt-get/dpkg)
   --source-dir <dir>    Read SHA256SUMS-<arch>.txt and bundle from a local directory
   --install-dir <dir>   Target binary directory for appimage (default: ~/.local/bin)
   --dry-run             Print resolved plan without downloading or writing files
@@ -166,6 +166,11 @@ while [[ $# -gt 0 ]]; do
 done
 
 DATA_HOME="${XDG_DATA_HOME:-${HOME}/.local/share}"
+if [[ "$INSTALL_DIR" != /* ]]; then
+  INSTALL_DIR="${PWD}/${INSTALL_DIR}"
+fi
+INSTALL_DIR="${INSTALL_DIR%/}"
+[[ -n "$INSTALL_DIR" ]] || INSTALL_DIR="/"
 DESKTOP_FILE="${DATA_HOME}/applications/colympus.desktop"
 ICON_FILE="${DATA_HOME}/icons/hicolor/256x256/apps/colympus.png"
 BIN_FILE="${INSTALL_DIR}/colympus"
@@ -213,7 +218,7 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
     printf 'Desktop:   %s\n' "$DESKTOP_FILE"
     printf 'Icon:      %s\n' "$ICON_FILE"
   else
-    printf 'Install:   sudo dpkg -i <verified .deb>\n'
+    printf 'Install:   sudo apt-get install <verified .deb> (resolves dependencies)\n'
   fi
   exit 0
 fi
@@ -251,7 +256,13 @@ fi
 printf 'Verified SHA-256 for %s: %s\n' "$ASSET_NAME" "$ACTUAL_HASH"
 
 if [[ "$METHOD" == "deb" ]]; then
-  if [[ "$(id -u)" -eq 0 ]] && command -v dpkg >/dev/null 2>&1; then
+  if [[ "$(id -u)" -eq 0 ]] && command -v apt-get >/dev/null 2>&1; then
+    apt-get install -y "$ASSET_PATH"
+    printf 'Installed %s (%s)\n' "$ASSET_NAME" "$VERSION"
+  elif command -v sudo >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
+    sudo apt-get install -y "$ASSET_PATH"
+    printf 'Installed %s (%s)\n' "$ASSET_NAME" "$VERSION"
+  elif [[ "$(id -u)" -eq 0 ]] && command -v dpkg >/dev/null 2>&1; then
     dpkg -i "$ASSET_PATH"
     printf 'Installed %s (%s)\n' "$ASSET_NAME" "$VERSION"
   elif command -v sudo >/dev/null 2>&1 && command -v dpkg >/dev/null 2>&1; then
@@ -259,24 +270,28 @@ if [[ "$METHOD" == "deb" ]]; then
     printf 'Installed %s (%s)\n' "$ASSET_NAME" "$VERSION"
   else
     printf 'Verified %s; to install manually, download from:\n  %s/%s\n' "$ASSET_NAME" "$RELEASE_BASE_URL" "$ASSET_NAME"
-    die "root or sudo with dpkg is required for --method deb (use --method appimage for user-local install)"
+    die "root or sudo with apt-get/dpkg is required for --method deb (use --method appimage for user-local install)"
   fi
   exit 0
 fi
 
-mkdir -p "$INSTALL_DIR" "${DATA_HOME}/applications" "${DATA_HOME}/icons/hicolor/256x256/apps"
-install -m 0755 "$ASSET_PATH" "$BIN_FILE"
-
+mkdir -p "$INSTALL_DIR" "${DATA_HOME}/applications"
 if [[ -n "$SOURCE_DIR" ]]; then
   if [[ -f "${SOURCE_DIR}/colympus.png" ]]; then
-    install -m 0644 "${SOURCE_DIR}/colympus.png" "$ICON_FILE"
+    mkdir -p "${DATA_HOME}/icons/hicolor/256x256/apps" \
+      && install -m 0644 "${SOURCE_DIR}/colympus.png" "$ICON_FILE" \
+      || printf 'Warning: could not install the desktop icon; continuing.\n' >&2
   fi
 else
   TMP_ICON="${TMP_DIR}/colympus.png"
   if fetch_https "$ICON_URL" "$TMP_ICON"; then
-    install -m 0644 "$TMP_ICON" "$ICON_FILE"
+    mkdir -p "${DATA_HOME}/icons/hicolor/256x256/apps" \
+      && install -m 0644 "$TMP_ICON" "$ICON_FILE" \
+      || printf 'Warning: could not install the desktop icon; continuing.\n' >&2
   fi
 fi
+
+install -m 0755 "$ASSET_PATH" "$BIN_FILE"
 
 ICON_LINE="Icon=colympus"
 if [[ -f "$ICON_FILE" ]]; then
