@@ -6,7 +6,7 @@ Live roadmap mirror matching exact priority and card order on [Project Board #48
 
 | Order | Priority | Status | Card ID | Mini-Plan |
 | ---: | --- | --- | --- | --- |
-| `1` | `P1` | `In Progress` | `PVTI_lADOE8y6T84BwP-RzhTV7rw` | Linux `v1.1.0` Free Launch: Brand `v5.5.0` Icons, `x64`+`arm64` Builds & SHA-256 Verified Installer |
+| `1` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhTV7rw` | `[Done]` Linux `v1.1.0` Free Launch: Brand `v5.5.0` Icons, `x64`+`arm64` Builds & SHA-256 Verified Installer (`PR #30`, `website#351`) |
 | `2` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhTExDk` | `[Done]` Provider-Specific Explicit AI Data-Sharing Consent UI & Privacy Policy Link in Direct Desk (`PR #26`) |
 | `3` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhS1rSM` | `[Done]` Pin Colorado Startups Brand Kit `v5.5.0` (Prism Light-Only) & Sunlit Mount Olympus UI Theme (`PR #13`) |
 | `4` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhSku24` | `[Done]` Persist Configured MCP URLs, Provider Consent & Desk Drafts via `state_load`/`state_save` (`PR #14`) |
@@ -37,4 +37,4 @@ Live roadmap mirror matching exact priority and card order on [Project Board #48
 2. Cut `v1.0.0` `$0` Free Linux release (`PVTI_lADOE8y6T84BwP-RzhSku1U`) on merged `main` (`dd29268`).
 3. Shipped `P2` in-app Hermes auto-wire and Teammate Pack ZIP export controls (`PVTI_lADOE8y6T84BwP-RzhSku4o`, `PR #20`) and `P3` live quest/XP progression (`PVTI_lADOE8y6T84BwP-RzhSku7Q`, `PR #22` / `d98a90c`).
 4. **Done (`P1`)**: Provider-specific explicit AI data-sharing consent UI, OpenRouter upstream forwarding note, and Privacy Policy link (`PVTI_lADOE8y6T84BwP-RzhTExDk`, Issue [`#24`](https://github.com/Colorado-Startups/colympus/issues/24), `PR #26` / `6e60128`). Only upstream-blocked `P3` Issues [`#5`](https://github.com/Colorado-Startups/colympus/issues/5) and [`#18`](https://github.com/Colorado-Startups/colympus/issues/18) remain open.
-5. **In Progress (`P1`)**: Linux `v1.1.0` Free Launch (`PVTI_lADOE8y6T84BwP-RzhTV7rw`): Brand `v5.5.0` PNG icons, `x64`+`arm64` `.AppImage`/`.deb` builds, SHA-256-verified `scripts/install-linux.sh`, and `v1.1.0` release.
+5. **Done (`P1`)**: Linux `v1.1.0` Free Launch (`PVTI_lADOE8y6T84BwP-RzhTV7rw`, `PR #30` / `9006fc4`): Brand `v5.5.0` PNG icons, `x64`+`arm64` `.AppImage`/`.deb` builds ([`linux-build.yml` run `50712984746`](https://github.com/Colorado-Startups/colympus/actions/runs/50712984746), 6 assets verified), SHA-256-verified `scripts/install-linux.sh`, and live `https://coloradostartups.org/colympus/` download wiring (`website#351`).
