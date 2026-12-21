@@ -45,6 +45,10 @@ test('install-linux.sh rejects malformed version tags and unsupported flags', ()
   assert.notEqual(badArch.status, 0);
   const badMethod = spawnSync('bash', [INSTALLER, '--method', 'rpm', '--dry-run'], { encoding: 'utf8' });
   assert.notEqual(badMethod.status, 0);
+  const emptyInstallDir = spawnSync('bash', [INSTALLER, '--install-dir', '', '--dry-run'], { encoding: 'utf8' });
+  assert.notEqual(emptyInstallDir.status, 0);
+  const emptySourceDir = spawnSync('bash', [INSTALLER, '--source-dir', '', '--dry-run'], { encoding: 'utf8' });
+  assert.notEqual(emptySourceDir.status, 0);
 });
 
 test('install-linux.sh performs offline SHA-256 verified AppImage install and clean uninstall', () => {
@@ -75,7 +79,7 @@ test('install-linux.sh performs offline SHA-256 verified AppImage install and cl
     assert.equal(readFileSync(binPath, 'utf8'), payload);
     const desktop = readFileSync(desktopPath, 'utf8');
     assert.ok(desktop.includes('Name=Colympus'));
-    assert.ok(desktop.includes(`Exec=${binPath}`));
+    assert.ok(desktop.includes(`Exec="${binPath}"`));
 
     execFileSync('bash', [INSTALLER, '--uninstall'], { encoding: 'utf8', env });
     assert.equal(existsSync(binPath), false);
@@ -121,6 +125,19 @@ test('install-linux.sh fails closed on SHA-256 mismatch and unsafe filenames', (
     );
     assert.notEqual(traversal.status, 0);
     assert.ok(traversal.stderr.includes('unsafe asset filename'));
+
+    writeFileSync(
+      join(srcDir, 'SHA256SUMS-x64.txt'),
+      `${sha256('tampered-bytes')}  -evil.AppImage\n`,
+      'utf8',
+    );
+    const leadingDash = spawnSync(
+      'bash',
+      [INSTALLER, '--version', 'v1.1.0', '--arch', 'x64', '--source-dir', srcDir],
+      { encoding: 'utf8', env },
+    );
+    assert.notEqual(leadingDash.status, 0);
+    assert.ok(leadingDash.stderr.includes('unsafe asset filename'));
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

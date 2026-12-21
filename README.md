@@ -29,7 +29,7 @@ One-command user-local install (auto-detects `x64`/`arm64`, verifies `SHA256SUMS
 curl -fsSL https://raw.githubusercontent.com/Colorado-Startups/colympus/v1.1.0/scripts/install-linux.sh | bash
 ```
 
-Options: pass `--method deb` for system-wide `dpkg` install, `--dry-run` to preview paths, or `--uninstall` to remove user-local files.
+Options: pass flags via `bash -s --`, for example `curl -fsSL https://raw.githubusercontent.com/Colorado-Startups/colympus/v1.1.0/scripts/install-linux.sh | bash -s -- --dry-run` (or `--uninstall`). For `--method deb` (interactive `sudo dpkg -i`), download `scripts/install-linux.sh` first and run `bash install-linux.sh --method deb`.
 
 To verify manually, download the `.AppImage` or `.deb` and matching `SHA256SUMS-x64.txt` (or `SHA256SUMS-arm64.txt`) from the [v1.1.0 release](https://github.com/Colorado-Startups/colympus/releases/tag/v1.1.0), then run `sha256sum -c --ignore-missing SHA256SUMS-x64.txt`.
 

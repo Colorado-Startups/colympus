@@ -97,7 +97,7 @@ resolve_asset_entry() {
       if [[ ! "$hash" =~ ^[0-9A-Fa-f]{64}$ ]]; then
         die "invalid SHA-256 digest in checksum file for '$name'"
       fi
-      if [[ ! "$name" =~ ^[A-Za-z0-9._-]+\.(AppImage|deb)$ ]] || [[ "$name" == *".."* ]]; then
+      if [[ ! "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*\.(AppImage|deb)$ ]] || [[ "$name" == *".."* ]]; then
         die "unsafe asset filename '$name' in checksum file"
       fi
       if [[ -n "$matched_name" ]]; then
@@ -138,12 +138,12 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --source-dir)
-      [[ $# -ge 2 ]] || die "--source-dir requires a value"
+      [[ $# -ge 2 ]] && [[ -n "$2" ]] || die "--source-dir requires a non-empty value"
       SOURCE_DIR="$2"
       shift 2
       ;;
     --install-dir)
-      [[ $# -ge 2 ]] || die "--install-dir requires a value"
+      [[ $# -ge 2 ]] && [[ -n "$2" ]] || die "--install-dir requires a non-empty value"
       INSTALL_DIR="$2"
       shift 2
       ;;
@@ -251,12 +251,15 @@ fi
 printf 'Verified SHA-256 for %s: %s\n' "$ASSET_NAME" "$ACTUAL_HASH"
 
 if [[ "$METHOD" == "deb" ]]; then
-  if command -v sudo >/dev/null 2>&1 && command -v dpkg >/dev/null 2>&1; then
+  if [[ "$(id -u)" -eq 0 ]] && command -v dpkg >/dev/null 2>&1; then
+    dpkg -i "$ASSET_PATH"
+    printf 'Installed %s (%s)\n' "$ASSET_NAME" "$VERSION"
+  elif command -v sudo >/dev/null 2>&1 && command -v dpkg >/dev/null 2>&1; then
     sudo dpkg -i "$ASSET_PATH"
     printf 'Installed %s (%s)\n' "$ASSET_NAME" "$VERSION"
   else
-    printf 'Verified package saved temporarily only; run:\n  sudo dpkg -i %s\n' "$ASSET_NAME"
-    die "sudo and dpkg are required for --method deb (use --method appimage for user-local install)"
+    printf 'Verified %s; to install manually, download from:\n  %s/%s\n' "$ASSET_NAME" "$RELEASE_BASE_URL" "$ASSET_NAME"
+    die "root or sudo with dpkg is required for --method deb (use --method appimage for user-local install)"
   fi
   exit 0
 fi
@@ -269,7 +272,10 @@ if [[ -n "$SOURCE_DIR" ]]; then
     install -m 0644 "${SOURCE_DIR}/colympus.png" "$ICON_FILE"
   fi
 else
-  fetch_https "$ICON_URL" "$ICON_FILE" || true
+  TMP_ICON="${TMP_DIR}/colympus.png"
+  if fetch_https "$ICON_URL" "$TMP_ICON"; then
+    install -m 0644 "$TMP_ICON" "$ICON_FILE"
+  fi
 fi
 
 ICON_LINE="Icon=colympus"
@@ -277,12 +283,19 @@ if [[ -f "$ICON_FILE" ]]; then
   ICON_LINE="Icon=${ICON_FILE}"
 fi
 
+# Escape Exec value per XDG Desktop Entry specification.
+EXEC_BIN="${BIN_FILE//\\/\\\\}"
+EXEC_BIN="${EXEC_BIN//\"/\\\"}"
+EXEC_BIN="${EXEC_BIN//\$/\\\$}"
+EXEC_BIN="${EXEC_BIN//\`/\\\`}"
+EXEC_BIN="${EXEC_BIN//%/%%}"
+
 cat >"$DESKTOP_FILE" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Colympus
 Comment=Open-source coworking space for 10 mythical AI teammates
-Exec=${BIN_FILE}
+Exec="${EXEC_BIN}"
 ${ICON_LINE}
 Terminal=false
 Categories=Office;Utility;
@@ -293,6 +306,6 @@ printf 'Installed Colympus %s (%s) to %s\n' "$VERSION" "$ARCH" "$BIN_FILE"
 printf 'Desktop launcher written to %s\n' "$DESKTOP_FILE"
 case ":${PATH}:" in
   *":${INSTALL_DIR}:"*) ;;
-  *) printf 'Note: add %s to PATH to run `colympus` directly from your shell.\n' "$INSTALL_DIR" ;;
+  *) printf 'Note: add %s to PATH to run colympus directly from your shell.\n' "$INSTALL_DIR" ;;
 esac
 printf 'Launch with: %s\n' "$BIN_FILE"
