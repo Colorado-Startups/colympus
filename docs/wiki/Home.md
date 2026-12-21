@@ -13,7 +13,7 @@ flowchart TB
 
 | Layer | Repository | Visibility | Scope |
 | --- | --- | --- | --- |
-| Coworking UI, Roster, CLI & Linux Shell | [`Colorado-Startups/colympus`](https://github.com/Colorado-Startups/colympus) | Public (`Apache-2.0`) | Shared coworking UI, Hermes-first setup wizard, `colympus-connect` CLI auto-wirer, and `$0` Free Linux desktop bundles ([`v1.0.0`](https://github.com/Colorado-Startups/colympus/releases/tag/v1.0.0)) |
+| Coworking UI, Roster, CLI & Linux Shell | [`Colorado-Startups/colympus`](https://github.com/Colorado-Startups/colympus) | Public (`Apache-2.0`) | Shared coworking UI, Hermes-first setup wizard, `colympus-connect` CLI auto-wirer, and `$0` Free Linux `x64`/`arm64` desktop bundles ([`v1.1.0`](https://github.com/Colorado-Startups/colympus/releases/tag/v1.1.0)) |
 | Shared Platform Base | [`Colorado-Startups/character-kit`](https://github.com/Colorado-Startups/character-kit) | Public (`Apache-2.0`) | Core Tauri plugin (`tauri-plugin-character-kit`), Worker MCP base, `19` non-PRC AI connectors, and Linux build workflows |
 
 ## 10 Mythical Teammates

@@ -6,14 +6,15 @@ Live roadmap mirror matching exact priority and card order on [Project Board #48
 
 | Order | Priority | Status | Card ID | Mini-Plan |
 | ---: | --- | --- | --- | --- |
-| `1` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhTExDk` | `[Done]` Provider-Specific Explicit AI Data-Sharing Consent UI & Privacy Policy Link in Direct Desk (`PR #26`) |
-| `2` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhS1rSM` | `[Done]` Pin Colorado Startups Brand Kit `v5.5.0` (Prism Light-Only) & Sunlit Mount Olympus UI Theme (`PR #13`) |
-| `3` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhSku24` | `[Done]` Persist Configured MCP URLs, Provider Consent & Desk Drafts via `state_load`/`state_save` (`PR #14`) |
-| `4` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhSku1U` | `[Done]` Cut [`v1.0.0`](https://github.com/Colorado-Startups/colympus/releases/tag/v1.0.0) Free Linux Release (`.AppImage` + `.deb` via `linux-build.yml`) |
-| `5` | `P2` | `Done` | `PVTI_lADOE8y6T84BwP-RzhSku4o` | `[Done]` In-App Hermes Auto-Wire & Teammate Pack ZIP Export Controls (`PR #20`) |
-| `6` | `P3` | `Done` | `PVTI_lADOE8y6T84BwP-RzhSku7Q` | `[Done]` Live Quest & XP Progression Driven by Real Desk and Handoff Completions (`PR #22`) |
-| `7` | `P0` | `Done` | `PVTI_lADOE8y6T84BwP-RzhS1rRw` | Standardize Colympus Governance, Board `#48`, Issues & Autonomous Developer Wiki |
-| `8` | `P0` | `Done` | `PVTI_lADOE8y6T84BwP-RzhSku0I` | `[Done · 1/1]` Unified 10-Teammate Coworking UI, Hermes #1 Setup & Free Linux Shell (`PR #1`) |
+| `1` | `P1` | `In Progress` | `PVTI_lADOE8y6T84BwP-RzhTV7rw` | Linux `v1.1.0` Free Launch: Brand `v5.5.0` Icons, `x64`+`arm64` Builds & SHA-256 Verified Installer |
+| `2` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhTExDk` | `[Done]` Provider-Specific Explicit AI Data-Sharing Consent UI & Privacy Policy Link in Direct Desk (`PR #26`) |
+| `3` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhS1rSM` | `[Done]` Pin Colorado Startups Brand Kit `v5.5.0` (Prism Light-Only) & Sunlit Mount Olympus UI Theme (`PR #13`) |
+| `4` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhSku24` | `[Done]` Persist Configured MCP URLs, Provider Consent & Desk Drafts via `state_load`/`state_save` (`PR #14`) |
+| `5` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhSku1U` | `[Done]` Cut [`v1.0.0`](https://github.com/Colorado-Startups/colympus/releases/tag/v1.0.0) Free Linux Release (`.AppImage` + `.deb` via `linux-build.yml`) |
+| `6` | `P2` | `Done` | `PVTI_lADOE8y6T84BwP-RzhSku4o` | `[Done]` In-App Hermes Auto-Wire & Teammate Pack ZIP Export Controls (`PR #20`) |
+| `7` | `P3` | `Done` | `PVTI_lADOE8y6T84BwP-RzhSku7Q` | `[Done]` Live Quest & XP Progression Driven by Real Desk and Handoff Completions (`PR #22`) |
+| `8` | `P0` | `Done` | `PVTI_lADOE8y6T84BwP-RzhS1rRw` | Standardize Colympus Governance, Board `#48`, Issues & Autonomous Developer Wiki |
+| `9` | `P0` | `Done` | `PVTI_lADOE8y6T84BwP-RzhSku0I` | `[Done · 1/1]` Unified 10-Teammate Coworking UI, Hermes #1 Setup & Free Linux Shell (`PR #1`) |
 
 ## Issues: Bounded Bugs, Test Gaps & Quick Fixes (Ordered P1 to P3, Off Board)
 

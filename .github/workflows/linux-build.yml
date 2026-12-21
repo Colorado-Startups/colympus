@@ -8,7 +8,7 @@ on:
       architectures:
         description: Comma-separated Linux targets (x64, arm64, or x64,arm64)
         type: string
-        default: x64
+        default: x64,arm64
 
 permissions:
   contents: read
@@ -21,9 +21,9 @@ jobs:
   linux:
     permissions:
       contents: write
-    uses: Colorado-Startups/character-kit/.github/workflows/linux-build.yml@5224e89e0ca9f124c51fe8ac07ad6f1a530f8b70 # v1.5.0
+    uses: Colorado-Startups/character-kit/.github/workflows/linux-build.yml@9e62ff12eae7375c4796c9adffeb065108fb2479 # v1.7.0
     with:
       app-dir: desktop-linux
-      architectures: ${{ inputs.architectures || 'x64' }}
+      architectures: ${{ inputs.architectures || 'x64,arm64' }}
       bundle-command: "npm ci --ignore-scripts && npm run build:ui"
       attach-release: ${{ startsWith(github.ref, 'refs/tags/v') }}
