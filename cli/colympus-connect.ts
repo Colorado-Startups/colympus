@@ -13,7 +13,7 @@ import { getCharacterBySlug } from '../roster/index.ts';
 export interface WireOptions {
   clientId?: string;
   characterSlug: string;
-  mcpUrl: string;
+  mcpUrl?: string;
   filePath?: string;
   remove?: boolean;
   backup?: boolean;
@@ -47,6 +47,10 @@ export function wireClientConfig(opts: WireOptions) {
       slug: character.slug,
       backup: opts.backup,
     });
+  }
+
+  if (!opts.mcpUrl) {
+    throw new TypeError('mcpUrl is required when adding or updating a client config');
   }
 
   return writeClientConfig({
@@ -92,17 +96,18 @@ function parseArgValue(argv: string[], flag: string): string | undefined {
 export function runCli(argv: string[]): void {
   const characterSlug = parseArgValue(argv, '--character');
   const mcpUrl = parseArgValue(argv, '--mcp-url');
-  if (!characterSlug || !mcpUrl) {
+  const remove = argv.includes('--remove');
+  const exportDir = parseArgValue(argv, '--export-pack');
+  if (!characterSlug || (!remove && !mcpUrl) || (exportDir && !mcpUrl)) {
     process.stderr.write(
-      'Usage: colympus-connect --character <slug> --mcp-url <https://.../mcp> [--client hermes] [--config-path <path>] [--export-pack <dir>] [--remove]\n',
+      'Usage: colympus-connect --character <slug> [--mcp-url <https://.../mcp>] [--client hermes] [--config-path <path>] [--export-pack <dir>] [--remove]\n',
     );
     process.exitCode = 2;
     return;
   }
 
-  const exportDir = parseArgValue(argv, '--export-pack');
   if (exportDir) {
-    const res = exportTeammatePack({ characterSlug, mcpUrl, outDir: exportDir });
+    const res = exportTeammatePack({ characterSlug, mcpUrl: mcpUrl!, outDir: exportDir });
     process.stdout.write(`Wrote Teammate Pack: ${res.zipPath}\n`);
     return;
   }
@@ -112,7 +117,7 @@ export function runCli(argv: string[]): void {
     characterSlug,
     mcpUrl,
     filePath: parseArgValue(argv, '--config-path'),
-    remove: argv.includes('--remove'),
+    remove,
   });
   const action = res.changed ? 'Updated' : 'No change for';
   process.stdout.write(`${action} ${res.filePath} (dir: ${dirname(res.filePath)})\n`);
