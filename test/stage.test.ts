@@ -474,7 +474,14 @@ test('reduced-motion (initial + runtime) and low-gpu modes keep static poster fa
     assert.equal(disposed.n, 1);
     assert.equal(liveHero.findOne((el) => el.className === 'npc-stage')?.dataset.npcRenderMode, 'reduced-motion');
     assert.equal(liveHero.findOne((el) => el.className === 'npc-stage__actor')?.dataset.npc3dReady, undefined);
+
+    // Runtime switch back from reduced motion -> remounts live 3D instead of staying on poster
+    motionListener?.({ matches: false });
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(liveHero.findOne((el) => el.className === 'npc-stage')?.dataset.npcRenderMode, '3d');
+    assert.equal(liveHero.findOne((el) => el.className === 'npc-stage__actor')?.dataset.npc3dReady, 'true');
     liveCtrl.dispose();
+    assert.equal(disposed.n, 2);
 
     // Mount error -> graceful static poster fallback
     const errHero = new FakeNode('article');
@@ -515,6 +522,82 @@ test('low-gpu fallback renders static poster without loading Three.js', () => {
     assert.equal(loadCalls, 0);
     assert.equal(heroEl.findOne((el) => el.className === 'npc-stage')?.dataset.npcRenderMode, 'low-gpu');
     assert.equal(heroEl.findOne((el) => el.dataset.npcModeLabel === 'true')?.textContent, 'Static Poster (Low-GPU)');
+    ctrl.dispose();
+  });
+});
+
+test('boot3D deduplicates concurrent mounts and handleAccept reads updated quest snapshot', async () => {
+  await withFakeDocumentAsync(async () => {
+    let mountCalls = 0;
+    const hooks: {
+      observerCb: ((entries: Array<{ target: Element; isIntersecting: boolean }>) => void) | null;
+      resolveLoad: (() => void) | null;
+    } = { observerCb: null, resolveLoad: null };
+    const loadedPrompts: string[] = [];
+
+    const heroEl = new FakeNode('article');
+    const ctrl = createHeroStageController(heroEl as unknown as HTMLElement, {
+      onLoadQuest: (prompt) => loadedPrompts.push(prompt),
+      deps: {
+        matchMedia: () => ({ matches: false }),
+        navigatorInfo: () => ({ deviceMemory: 8, hardwareConcurrency: 8 }),
+        probeWebGL: () => ({ supported: true, maxTextureSize: 8192 }),
+        createObserver: (cb) => {
+          hooks.observerCb = cb;
+          return {
+            observe: () => undefined,
+            unobserve: () => undefined,
+            disconnect: () => undefined,
+          };
+        },
+        loadStage3D: () =>
+          new Promise((resolve) => {
+            hooks.resolveLoad = () =>
+              resolve({
+                mountNpcStage3D: async () => {
+                  mountCalls += 1;
+                  return {
+                    setPointer: () => undefined,
+                    celebrate: () => undefined,
+                    setVisible: () => undefined,
+                    dispose: () => undefined,
+                  };
+                },
+              });
+          }),
+      },
+    });
+
+    const target = CHARACTERS[0];
+    ctrl.render(target, true, EMPTY_QUEST_SNAPSHOT);
+    const stageEl = heroEl.findOne((el) => el.className === 'npc-stage') as unknown as Element;
+    assert.ok(hooks.observerCb && stageEl);
+    hooks.observerCb([{ target: stageEl, isIntersecting: true }]);
+    hooks.observerCb([{ target: stageEl, isIntersecting: true }]);
+    hooks.resolveLoad?.();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(mountCalls, 1, 'duplicate intersection triggers must not mount two WebGL renderers');
+
+    // Update quest snapshot via fast path (first quest completed) and ensure handleAccept loads second quest
+    const firstQuest = target.sampleQuests[0];
+    const secondQuest = target.sampleQuests[1];
+    assert.ok(firstQuest && secondQuest);
+    ctrl.render(target, true, {
+      ...EMPTY_QUEST_SNAPSHOT,
+      completedCount: 1,
+      completed: {
+        [firstQuest.id]: {
+          questId: firstQuest.id,
+          completedAt: '2026-12-23T00:00:00Z',
+          evidence: `live-desk:${target.slug}:ollama_local:llama3.2`,
+        },
+      },
+    });
+
+    const acceptBtn = heroEl.findOne((el) => el.dataset.npcAccept === 'true');
+    assert.ok(acceptBtn);
+    acceptBtn.dispatch('click');
+    assert.deepEqual(loadedPrompts, [secondQuest.title]);
     ctrl.dispose();
   });
 });

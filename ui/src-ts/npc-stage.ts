@@ -320,6 +320,7 @@ export function createHeroStageController(
   let reduceMotion = motionQuery.matches;
   let disposed = false;
   let mountGeneration = 0;
+  let bootingGen: number | null = null;
   let userPaused = false;
   let celebrateTimer: ReturnType<typeof setTimeout> | null = null;
   let activeController: NpcStage3DController | null = null;
@@ -391,14 +392,15 @@ export function createHeroStageController(
     modePill: HTMLElement,
   ) => {
     if (disposed || gen !== mountGeneration || reduceMotion || userPaused) return;
-    if (activeController) return;
+    if (activeController || bootingGen === gen) return;
+    bootingGen = gen;
     try {
       const mod = await deps.loadStage3D();
-      if (disposed || gen !== mountGeneration || reduceMotion || userPaused) return;
+      if (disposed || gen !== mountGeneration || reduceMotion || userPaused || activeController) return;
       const ctrl = await mod.mountNpcStage3D(actorBtn, canvas, character.stage.model);
-      if (disposed || gen !== mountGeneration || reduceMotion) {
+      if (disposed || gen !== mountGeneration || reduceMotion || activeController) {
         ctrl.dispose();
-        delete actorBtn.dataset.npc3dReady;
+        if (!activeController) delete actorBtn.dataset.npc3dReady;
         return;
       }
       activeController = ctrl;
@@ -414,6 +416,8 @@ export function createHeroStageController(
       delete actorBtn.dataset.npc3dReady;
       actorBtn.dataset.npc3dError = 'true';
       applyFallbackVisual('poster');
+    } finally {
+      if (bootingGen === gen) bootingGen = null;
     }
   };
 
@@ -454,7 +458,8 @@ export function createHeroStageController(
       lastRendered.character.slug === character.slug &&
       lastRendered.unlocked === unlocked &&
       activeQuestListEl &&
-      activeDialogQuestListEl
+      activeDialogQuestListEl &&
+      activeStageEl?.dataset.npcRenderMode !== 'reduced-motion'
     ) {
       lastRendered = { character, unlocked, questSnapshot };
       fillQuestList(activeQuestListEl, character, unlocked, questSnapshot);
@@ -715,8 +720,9 @@ export function createHeroStageController(
       lastTrigger?.focus?.();
     };
     const handleAccept = () => {
+      const currentSnapshot = lastRendered?.questSnapshot ?? questSnapshot;
       const nextQuest =
-        character.sampleQuests.find((q) => !Object.hasOwn(questSnapshot.completed, q.id)) ??
+        character.sampleQuests.find((q) => !Object.hasOwn(currentSnapshot.completed, q.id)) ??
         character.sampleQuests[0];
       if (nextQuest && options.onLoadQuest) {
         options.onLoadQuest(nextQuest.title, character);
