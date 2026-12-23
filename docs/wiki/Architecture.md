@@ -6,6 +6,7 @@
 flowchart LR
   subgraph UI["WebView UI (ui/src-ts -> ui/dist)"]
     M["main.ts<br/>Boot, Roster, RecallQueue, State Persistence, Store Adapter Slot"]
+    S["npc-stage.ts + npc-stage-3d.ts + npc-props.ts<br/>Lazy Three.js Stage, 10 IK Props, Poster Fallback"]
     D["desk.ts<br/>Direct Character Desk, UTF-8 Caps, BYOK Consent"]
     W["wizard.ts<br/>Hermes #1 + 18 Host Drawer, URL Validator"]
     H["handoffs.ts<br/>Cross-Character Routing & Recalled Drafts"]
@@ -20,6 +21,7 @@ flowchart LR
     CC["cli/colympus-connect.ts + cli/bin.ts<br/>dist-pkg/colympus-connect.mjs"]
   end
   M <-->|"createCharacterKitIpc()"| L
+  M -. "dynamic import()" .-> S
   D -->|"characterDeskChat / secretSet"| L
   A -->|"approveReady / approveAnswer"| C
   CC --> R
@@ -42,10 +44,14 @@ flowchart LR
 | `ui/src-ts/handoffs.ts` | Target sort (`active.handoffTargets` first), recalled draft restore/dismiss actions, and `Open in Desk` | Bundled into `ui/dist/main.js` |
 | `ui/src-ts/approve.ts` | Isolated Wax Seal human approval window verifying `SHA-256` payload digest via `verifyApprovalEnvelope` before enabling `Approve & Seal` | Bundled to `ui/dist/approve.js` |
 | `cli/colympus-connect.ts`, `cli/bin.ts` | Tier 5 local MCP config auto-wirer (`writeClientConfig`, `removeClientConfig` at mode `0600`) and A2A v1.0 Teammate Pack ZIP exporter (`exportTeammatePack`) | Bundled to `dist-pkg/colympus-connect.mjs` and `dist-pkg/index.mjs` |
-| `scripts/build-ui.ts` | `esbuild` bundler for `ui/dist/` and `dist-pkg/` (`prepare`, `prepack`, and `npm test` all run it) | Marks `dist-pkg/colympus-connect.mjs` executable (`0755`) |
+| `ui/src-ts/npc-stage.ts` | Lightweight stage controller (`detectStageCapability`, `createHeroStageController`) with static poster fallback for `prefers-reduced-motion`, low-GPU, or no-WebGL, single-flight `bootingGen` guard, Pause/Resume motion toggle, and keyboard-accessible Guild Hall quest `<dialog>` | Bundled into `ui/dist/main.js` (zero static `three` import) |
+| `ui/src-ts/npc-stage-3d.ts` | Lazy Three.js WebGL stage with `cs-csp-texture` `TextureLoader` plugin for strict CSP (`img-src blob:` without `fetch(blob:)` or `'wasm-unsafe-eval'`), resize re-render guard, and `WEBGL_lose_context` cleanup on dispose | Code-split to `ui/dist/chunks/npc-stage-3d-*.js` |
+| `ui/src-ts/npc-props.ts` | All 10 procedural 2-bone IK prop rigs matching the website (`ocarina`, `ledger`, `astrolabe`, `staff`, `spyglass`, `scroll`, `trident`, `prism`, `scales`, `coin`) | Code-split into `ui/dist/chunks/npc-stage-3d-*.js` |
+| `ui/models/*.glb` | 10 canonical uncompressed glTF 2.0 character models (`<= 1.5 MB` each, `9,165` to `15,794` triangles, `10,846,232` bytes total) bundled offline with zero runtime CDN calls | Copied to `ui/dist/models/*.glb` |
+| `scripts/build-ui.ts` | `esbuild` bundler (`splitting: true`, `chunkNames: 'chunks/[name]-[hash]'`) for `ui/dist/` and `dist-pkg/`, copying `ui/models/*.glb`, `ui/avatars/*.png`, and `roster/characters.json` (`prepare`, `prepack`, and `npm test` all run it) | Marks `dist-pkg/colympus-connect.mjs` executable (`0755`) |
 | `desktop-linux/src-tauri/` | Free `$0` Linux Tauri 2 shell (`org.coloradostartups.colympus.oss`, `EntitlementsMode::AlwaysUnlocked`) plus `src/hermes.rs` (`wire_hermes_config`, main-window-only, Wax Seal approval, atomic `0600` + `.bak`) | Built via `.github/workflows/linux-build.yml` |
 | `tools/check-dashes.ts` | Repository gate failing on Unicode em dashes (`U+2014`) or spaced en dashes (` U+2013 `) across source, config, and docs | Executed in `npm test` |
-| `test/colympus.test.ts` | `node:test` suite (`20/20` tests) verifying roster integrity, live quest/XP progression (`createQuestEngine`, anti-Sample-Mode guards, `#xpBadge`, `questProgress` persistence), Hermes #1 + copy/validation + native controls, browser Teammate Pack ZIP, Desk defaults, consent isolation, recalled handoff swaps, `handoffSelect` persistence, exact-byte eviction, speech gating, Brand `v5.5.0` lock, state persistence, CSP & public OSS boundary, CLI auto-wirer, symlink execution, and `dist-pkg/roster.mjs` | Executed in `npm test` |
+| `test/*.test.ts` | `node:test` suite (`33/33` tests across `colympus.test.ts`, `install-linux.test.ts`, and `stage.test.ts`) verifying roster integrity, all 10 GLBs (`<= 1.5 MB`, `<= 25,000` triangles), lazy chunk separation, capability detection, unlocked/locked 3D stage states, dialog/Escape/pause/reduced-motion fallbacks, live quest/XP progression, Hermes #1 + copy/validation + native controls, browser Teammate Pack ZIP, Desk defaults, consent isolation, Brand `v5.5.0` lock, state persistence, CSP & public OSS boundary, CLI auto-wirer, installer SHA-256 checks, and `dist-pkg/roster.mjs` | Executed in `npm test` |
 
 ## Downstream Extension Seam (`__COLYMPUS_STORE_ADAPTER__`)
 
