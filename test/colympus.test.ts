@@ -2,13 +2,24 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { AI_CLIENTS } from '@colorado-startups/character-kit/registry';
-import { exportTeammatePack, wireClientConfig } from '../cli/colympus-connect.ts';
+import { AI_CLIENTS, getClient, renderClientRecipe } from '@colorado-startups/character-kit/registry';
+import { exportTeammatePack, resolveClientConfigPath, wireClientConfig } from '../cli/colympus-connect.ts';
 import { CHARACTERS, ENDOWED_XP, FEATURED_OSS_CLIENT_ID, getSampleReply, ROSTER_MANIFEST, XP_PER_LEVEL } from '../roster/index.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -1560,4 +1571,298 @@ test('styles.css enforces [hidden] so flex containers like recall-banner and sto
   assert.match(css, /\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/);
   const distCss = readFileSync(join(ROOT, 'ui', 'dist', 'styles.css'), 'utf8');
   assert.match(distCss, /\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/);
+});
+
+test('colympus-connect --character linken --client antigravity writes mode 0600, merges non-destructively, creates .bak, and cleans up on --remove', () => {
+  const dir = mkdtempSync(join(os.tmpdir(), 'colympus-agy-'));
+  try {
+    const antigravity = getClient('antigravity');
+    const agyAlias = getClient('agy');
+    const geminiAlias = getClient('gemini');
+    assert.ok(antigravity && agyAlias && geminiAlias);
+    assert.equal(antigravity.id, 'antigravity');
+    assert.equal(agyAlias.id, 'antigravity');
+    assert.equal(geminiAlias.id, 'antigravity');
+    assert.equal(antigravity.configPath, '~/.gemini/config/mcp_config.json');
+
+    const cfgPath = resolveClientConfigPath(antigravity.configPath, dir);
+    assert.equal(cfgPath, join(dir, '.gemini', 'config', 'mcp_config.json'));
+
+    mkdirSync(dirname(cfgPath), { recursive: true });
+    const original = [
+      '// Existing Antigravity MCP servers',
+      '{',
+      '  "theme": "light",',
+      '  "mcpServers": {',
+      '    "sqlite-helper": {',
+      '      "command": "sqlite-mcp-server",',
+      '      "args": ["/work/app.db"]',
+      '    },',
+      '    "legacy-remote": {',
+      '      "serverUrl": "https://legacy.coloradostartups.workers.dev/mcp"',
+      '    }',
+      '  }',
+      '}',
+      '',
+    ].join('\n');
+    writeFileSync(cfgPath, original, 'utf8');
+    chmodSync(cfgPath, 0o644);
+
+    const linkenUrl = 'https://linken.coloradostartups.workers.dev/mcp';
+    const writeRes = wireClientConfig({
+      clientId: 'antigravity',
+      characterSlug: 'linken',
+      mcpUrl: linkenUrl,
+      filePath: cfgPath,
+    });
+    assert.equal(writeRes.changed, true);
+    assert.equal('format' in writeRes ? writeRes.format : undefined, 'json');
+    assert.equal('remoteConfigKind' in writeRes ? writeRes.remoteConfigKind : undefined, 'mcpServers');
+    assert.equal(statSync(cfgPath).mode & 0o777, 0o600);
+    assert.ok(writeRes.backupPath && existsSync(writeRes.backupPath));
+    assert.match(writeRes.backupPath, /mcp_config\.json\.bak\./);
+    assert.equal(statSync(writeRes.backupPath).mode & 0o777, 0o600);
+    assert.equal(readFileSync(writeRes.backupPath, 'utf8'), original);
+
+    const updatedRaw = readFileSync(cfgPath, 'utf8');
+    assert.ok(updatedRaw.includes('// Existing Antigravity MCP servers'));
+    const updated = JSON.parse(
+      updatedRaw.split('\n').filter((line) => !line.trimStart().startsWith('//')).join('\n'),
+    ) as {
+      theme: string;
+      mcpServers: Record<string, { command?: string; args?: string[]; url?: string; serverUrl?: string }>;
+    };
+    assert.equal(updated.theme, 'light');
+    assert.deepEqual(updated.mcpServers['sqlite-helper'], {
+      command: 'sqlite-mcp-server',
+      args: ['/work/app.db'],
+    });
+    assert.equal(updated.mcpServers['legacy-remote']?.serverUrl, 'https://legacy.coloradostartups.workers.dev/mcp');
+    assert.equal(updated.mcpServers.linken?.url, linkenUrl);
+
+    // Idempotent reconnect tightens permissions from 0644 back to 0600 without creating a backup.
+    chmodSync(cfgPath, 0o644);
+    const noopRes = wireClientConfig({
+      clientId: 'agy',
+      characterSlug: 'linken',
+      mcpUrl: linkenUrl,
+      filePath: cfgPath,
+    });
+    assert.equal(noopRes.changed, false);
+    assert.equal(noopRes.backupPath, null);
+    assert.equal(statSync(cfgPath).mode & 0o777, 0o600);
+
+    // --remove works without mcpUrl and preserves existing servers, top-level keys, and comments.
+    const rmRes = wireClientConfig({
+      clientId: 'antigravity',
+      characterSlug: 'linken',
+      filePath: cfgPath,
+      remove: true,
+    });
+    assert.equal(rmRes.changed, true);
+    assert.ok(rmRes.backupPath && existsSync(rmRes.backupPath));
+    assert.equal(statSync(rmRes.backupPath).mode & 0o777, 0o600);
+    assert.equal(statSync(cfgPath).mode & 0o777, 0o600);
+
+    const afterRmRaw = readFileSync(cfgPath, 'utf8');
+    assert.ok(afterRmRaw.includes('// Existing Antigravity MCP servers'));
+    const afterRm = JSON.parse(
+      afterRmRaw.split('\n').filter((line) => !line.trimStart().startsWith('//')).join('\n'),
+    ) as {
+      theme: string;
+      mcpServers: Record<string, { command?: string; args?: string[]; url?: string; serverUrl?: string }>;
+    };
+    assert.equal(afterRm.theme, 'light');
+    assert.equal(Object.hasOwn(afterRm.mcpServers, 'linken'), false);
+    assert.deepEqual(afterRm.mcpServers['sqlite-helper'], {
+      command: 'sqlite-mcp-server',
+      args: ['/work/app.db'],
+    });
+    assert.equal(afterRm.mcpServers['legacy-remote']?.serverUrl, 'https://legacy.coloradostartups.workers.dev/mcp');
+
+    // Symlink target is rejected.
+    const symPath = join(dir, 'sym-mcp_config.json');
+    symlinkSync(cfgPath, symPath);
+    assert.throws(
+      () =>
+        wireClientConfig({
+          clientId: 'antigravity',
+          characterSlug: 'linken',
+          mcpUrl: linkenUrl,
+          filePath: symPath,
+        }),
+      /symbolic link/,
+    );
+
+    // All 10 Colympus teammates merge cleanly at mode 0600, and removing linken leaves the other 9 intact.
+    const allTenPath = join(dir, 'all-ten.json');
+    for (const character of CHARACTERS) {
+      wireClientConfig({
+        clientId: 'antigravity',
+        characterSlug: character.slug,
+        mcpUrl: `https://${character.slug}.coloradostartups.workers.dev/mcp`,
+        filePath: allTenPath,
+      });
+    }
+    assert.equal(statSync(allTenPath).mode & 0o777, 0o600);
+    const allTen = JSON.parse(readFileSync(allTenPath, 'utf8')) as {
+      mcpServers: Record<string, { url: string }>;
+    };
+    assert.equal(Object.keys(allTen.mcpServers).length, 10);
+    for (const character of CHARACTERS) {
+      assert.equal(
+        allTen.mcpServers[character.slug]?.url,
+        `https://${character.slug}.coloradostartups.workers.dev/mcp`,
+      );
+    }
+    wireClientConfig({
+      clientId: 'antigravity',
+      characterSlug: 'linken',
+      filePath: allTenPath,
+      remove: true,
+    });
+    const afterTenRm = JSON.parse(readFileSync(allTenPath, 'utf8')) as {
+      mcpServers: Record<string, { url: string }>;
+    };
+    assert.equal(Object.hasOwn(afterTenRm.mcpServers, 'linken'), false);
+    assert.equal(Object.keys(afterTenRm.mcpServers).length, 9);
+
+    // Compiled CLI binary end-to-end with isolated temp HOME (never touching real user ~/.gemini).
+    const cliHome = join(dir, 'home');
+    mkdirSync(cliHome, { recursive: true });
+    const binPath = join(ROOT, 'dist-pkg', 'colympus-connect.mjs');
+    const cliEnv = { ...process.env, HOME: cliHome, USERPROFILE: cliHome };
+    const homeCfgPath = join(cliHome, '.gemini', 'config', 'mcp_config.json');
+
+    const addLinkenOut = execFileSync(
+      binPath,
+      ['--character', 'linken', '--client', 'antigravity', '--mcp-url', linkenUrl],
+      { encoding: 'utf8', env: cliEnv },
+    );
+    assert.ok(addLinkenOut.includes('Updated'));
+    assert.equal(statSync(homeCfgPath).mode & 0o777, 0o600);
+    assert.equal(
+      (JSON.parse(readFileSync(homeCfgPath, 'utf8')) as { mcpServers: Record<string, { url: string }> }).mcpServers.linken?.url,
+      linkenUrl,
+    );
+
+    const legallasUrl = 'https://legallas.coloradostartups.workers.dev/mcp';
+    execFileSync(
+      binPath,
+      ['--character', 'legallas', '--client', 'antigravity', '--mcp-url', legallasUrl],
+      { encoding: 'utf8', env: cliEnv },
+    );
+    const mergedHome = JSON.parse(readFileSync(homeCfgPath, 'utf8')) as {
+      mcpServers: Record<string, { url: string }>;
+    };
+    assert.equal(mergedHome.mcpServers.linken?.url, linkenUrl);
+    assert.equal(mergedHome.mcpServers.legallas?.url, legallasUrl);
+    const backups = readdirSync(dirname(homeCfgPath)).filter((name) => name.startsWith('mcp_config.json.bak.'));
+    assert.ok(backups.length >= 1, 'CLI update must create a timestamped .bak backup');
+    for (const bak of backups) {
+      assert.equal(statSync(join(dirname(homeCfgPath), bak)).mode & 0o777, 0o600);
+    }
+
+    const rmLinkenOut = execFileSync(
+      binPath,
+      ['--character', 'linken', '--client', 'antigravity', '--remove'],
+      { encoding: 'utf8', env: cliEnv },
+    );
+    assert.ok(rmLinkenOut.includes('Updated'));
+    assert.equal(statSync(homeCfgPath).mode & 0o777, 0o600);
+    const afterHomeRm = JSON.parse(readFileSync(homeCfgPath, 'utf8')) as {
+      mcpServers: Record<string, { url: string }>;
+    };
+    assert.equal(Object.hasOwn(afterHomeRm.mcpServers, 'linken'), false);
+    assert.equal(afterHomeRm.mcpServers.legallas?.url, legallasUrl);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('wizard Antigravity recipe matches agy mcp add CLI syntax and @colorado-startups/character-kit v1.7.0', async () => {
+  const { buildValidatedRecipes, renderWizardForCharacter, seedWizardUrls } = await import('../ui/src-ts/wizard.ts');
+  const kitPkg = JSON.parse(
+    readFileSync(join(ROOT, 'node_modules', '@colorado-startups', 'character-kit', 'package.json'), 'utf8'),
+  ) as { version: string };
+  assert.equal(kitPkg.version, '1.7.0');
+
+  for (const character of CHARACTERS) {
+    const url = `https://${character.slug}.coloradostartups.workers.dev/mcp`;
+    const stdioPackage = `@colorado-startups/${character.slug}-mcp`;
+    const validated = buildValidatedRecipes(character, url, 'hermes');
+    const agy = validated.otherRecipes.find((r) => r.id === 'antigravity');
+    assert.ok(agy, `Missing Antigravity recipe for ${character.slug}`);
+    assert.equal(agy.name, 'Antigravity / Gemini');
+    assert.equal(agy.configPath, '~/.gemini/config/mcp_config.json');
+    assert.equal(agy.remoteCli, `agy mcp add --type http ${character.slug} ${url}`);
+    assert.equal(agy.stdioCli, `agy mcp add ${character.slug} -- npx -y ${stdioPackage}`);
+    assert.deepEqual(JSON.parse(agy.remoteConfig), {
+      mcpServers: { [character.slug]: { url } },
+    });
+    assert.deepEqual(
+      agy,
+      renderClientRecipe('antigravity', {
+        slug: character.slug,
+        name: character.name,
+        mcpUrl: url,
+        stdioPackage,
+      }),
+    );
+  }
+
+  const linken = CHARACTERS.find((c) => c.slug === 'linken')!;
+  const linkenUrl = 'https://linken.coloradostartups.workers.dev/mcp';
+  const expectedCli = `agy mcp add --type http linken ${linkenUrl}`;
+  const dom = createFakeDom([
+    'wizardMcpUrlInput',
+    'wizardUrlStatus',
+    'featuredHostCard',
+    'otherHostsList',
+  ]);
+  const copied: string[] = [];
+  const prevDoc = globalThis.document;
+  const prevNav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'document', { value: dom.doc, configurable: true });
+  Object.defineProperty(globalThis, 'navigator', {
+    value: {
+      clipboard: {
+        writeText: async (text: string) => {
+          copied.push(text);
+        },
+      },
+    },
+    configurable: true,
+  });
+
+  try {
+    seedWizardUrls({});
+    renderWizardForCharacter(linken, 'hermes');
+    const urlInput = dom.byId.get('wizardMcpUrlInput')!;
+    urlInput.value = linkenUrl;
+    urlInput.dispatch('input');
+
+    const otherList = dom.byId.get('otherHostsList')!;
+    const agyRow = otherList.children.find(
+      (row) => row.children[0]?.children[0]?.textContent === 'Antigravity / Gemini',
+    );
+    assert.ok(agyRow, 'Antigravity / Gemini row missing in #otherHostsList');
+    const copyBtn = agyRow.children[0].children[1];
+    assert.equal(copyBtn.textContent, 'Copy CLI');
+    assert.equal(agyRow.children[1]?.textContent, expectedCli);
+
+    copyBtn.dispatch('click');
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(copied, [expectedCli]);
+  } finally {
+    seedWizardUrls({});
+    if (prevDoc === undefined) {
+      delete (globalThis as { document?: Document }).document;
+    } else {
+      Object.defineProperty(globalThis, 'document', { value: prevDoc, configurable: true });
+    }
+    if (prevNav) {
+      Object.defineProperty(globalThis, 'navigator', prevNav);
+    }
+  }
 });
