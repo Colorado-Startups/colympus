@@ -9,6 +9,32 @@ export interface SampleQuest {
   readonly trigger?: QuestTrigger;
 }
 
+export const NPC_PROP_IDS = [
+  'ocarina',
+  'ledger',
+  'astrolabe',
+  'staff',
+  'spyglass',
+  'scroll',
+  'trident',
+  'prism',
+  'scales',
+  'coin',
+] as const;
+
+export type NpcPropId = (typeof NPC_PROP_IDS)[number];
+
+export interface CharacterStageConfig {
+  readonly model: string;
+  readonly poster: string;
+  readonly prop: NpcPropId;
+  readonly baseYaw?: number;
+  readonly cameraY?: number;
+  readonly cameraZ?: number;
+  readonly lookY?: number;
+  readonly questBadge?: string;
+}
+
 export interface UiCharacter {
   readonly slug: string;
   readonly name: string;
@@ -16,6 +42,7 @@ export interface UiCharacter {
   readonly role: string;
   readonly domain: string;
   readonly avatar: string;
+  readonly stage: CharacterStageConfig;
   readonly systemPrompt: string;
   readonly sampleQuests: readonly SampleQuest[];
   readonly sampleReplies: Readonly<Record<string, string>>;

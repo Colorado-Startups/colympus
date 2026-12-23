@@ -18,9 +18,10 @@ import {
   renderHandoffQueue,
   type RecalledHandoffDraft,
 } from './handoffs.ts';
+import { createHeroStageController } from './npc-stage.ts';
 import { createColympusQuestController, renderXpBadge } from './quests.ts';
 import { createColympusStateStore } from './state.ts';
-import type { UiCharacter, UiRosterManifest } from './types.ts';
+import type { UiRosterManifest } from './types.ts';
 import {
   renderWizardForCharacter,
   seedWizardUrls,
@@ -35,38 +36,6 @@ async function loadManifest(): Promise<UiRosterManifest> {
     throw new Error(`Failed loading character roster: HTTP ${resp.status}`);
   }
   return (await resp.json()) as UiRosterManifest;
-}
-
-function renderHero(heroEl: HTMLElement, character: UiCharacter, unlocked: boolean): void {
-  heroEl.replaceChildren();
-
-  const left = document.createElement('div');
-  left.className = 'hero-left';
-
-  const img = document.createElement('img');
-  img.src = character.avatar;
-  img.alt = `${character.name} portrait`;
-  img.className = 'hero-avatar';
-  left.appendChild(img);
-
-  const info = document.createElement('div');
-  const title = document.createElement('h2');
-  title.className = 'hero-title';
-  title.textContent = `${character.name} · ${character.title}`;
-  info.appendChild(title);
-
-  const domain = document.createElement('p');
-  domain.className = 'hero-domain';
-  domain.textContent = `${character.role} · ${character.domain}`;
-  info.appendChild(domain);
-  left.appendChild(info);
-
-  const statusPill = document.createElement('span');
-  statusPill.className = unlocked ? 'pill pill-shields' : 'pill';
-  statusPill.textContent = unlocked ? 'Desk Active' : 'Sample Mode';
-
-  heroEl.appendChild(left);
-  heroEl.appendChild(statusPill);
 }
 
 async function boot(): Promise<void> {
@@ -105,6 +74,7 @@ async function boot(): Promise<void> {
     stateStore.scheduleSave({ wizardUrlsBySlug: { ...persistedWizardUrls } });
   });
   window.addEventListener('pagehide', () => {
+    heroStage?.dispose();
     void stateStore.flush();
   });
 
@@ -157,11 +127,16 @@ async function boot(): Promise<void> {
   const unlockSummary = document.getElementById('unlockSummary') as HTMLElement;
   const xpBadge = document.getElementById('xpBadge') as HTMLElement | null;
 
+  let heroStage: ReturnType<typeof createHeroStageController> | null = null;
+
   const questController = createColympusQuestController({
     manifest,
     initialCompleted: persisted.questProgress.completed,
     onProgressChange: (questProgress, snapshot) => {
       renderXpBadge(xpBadge, snapshot);
+      const active = characters.find((c) => c.slug === activeSlug) ?? characters[0];
+      heroStage?.render(active, isSlugUnlocked(active.slug), snapshot);
+      heroStage?.celebrate();
       stateStore.scheduleSave({ questProgress });
     },
   });
@@ -308,6 +283,12 @@ async function boot(): Promise<void> {
     );
   };
 
+  heroStage = createHeroStageController(heroEl, {
+    onLoadQuest: (prompt) => {
+      desk.loadPrompt(prompt);
+    },
+  });
+
   const renderRoster = (): void => {
     rosterList.replaceChildren();
     let unlockedCount = 0;
@@ -318,6 +299,8 @@ async function boot(): Promise<void> {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'roster-btn';
+      btn.dataset.slug = c.slug;
+      btn.dataset.unlockState = unlocked ? 'unlocked' : 'locked';
       btn.setAttribute('aria-current', c.slug === activeSlug ? 'true' : 'false');
 
       const img = document.createElement('img');
@@ -356,11 +339,36 @@ async function boot(): Promise<void> {
     unlockSummary.textContent = `${unlockedCount}/${characters.length} active`;
   };
 
+  rosterList.addEventListener('keydown', (ev) => {
+    const buttons = Array.from(rosterList.querySelectorAll<HTMLButtonElement>('.roster-btn'));
+    if (buttons.length === 0) return;
+    const currentIdx = buttons.findIndex((b) => b === document.activeElement);
+    let nextIdx = -1;
+    if (ev.key === 'ArrowDown') {
+      nextIdx = currentIdx < 0 ? 0 : (currentIdx + 1) % buttons.length;
+    } else if (ev.key === 'ArrowUp') {
+      nextIdx = currentIdx <= 0 ? buttons.length - 1 : currentIdx - 1;
+    } else if (ev.key === 'Home') {
+      nextIdx = 0;
+    } else if (ev.key === 'End') {
+      nextIdx = buttons.length - 1;
+    }
+    if (nextIdx === -1) return;
+    ev.preventDefault();
+    const targetBtn = buttons[nextIdx];
+    const targetSlug = targetBtn.dataset.slug;
+    if (targetSlug) {
+      switchActiveCharacter(targetSlug);
+      const refreshed = rosterList.querySelector<HTMLButtonElement>(`.roster-btn[data-slug="${targetSlug}"]`);
+      refreshed?.focus();
+    }
+  });
+
   const selectActiveCharacter = (): void => {
     const active = characters.find((c) => c.slug === activeSlug) ?? characters[0];
     const unlocked = isSlugUnlocked(active.slug);
     renderRoster();
-    renderHero(heroEl, active, unlocked);
+    heroStage?.render(active, unlocked, questController.snapshot());
     desk.setCharacter(active);
     desk.setUnlocked(unlocked);
     renderWizardForCharacter(active, manifest.featuredOssClientId);

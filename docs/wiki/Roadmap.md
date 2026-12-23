@@ -6,6 +6,7 @@ Live roadmap mirror matching exact priority and card order on [Project Board #48
 
 | Order | Priority | Status | Card ID | Mini-Plan |
 | ---: | --- | --- | --- | --- |
+| `0` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhUIlKU` | `[Done]` In-App 3D Animated Character Roster & Quest NPC Stage Parity (All 10 Characters): bundled `<= 1.5 MB` GLBs, lazy Three.js stage + 10 IK prop rigs, static poster fallback (`prefers-reduced-motion`/low-GPU), zero CDN |
 | `1` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhTV7rw` | `[Done]` Linux `v1.1.0` Free Launch: Brand `v5.5.0` Icons, `x64`+`arm64` Builds & SHA-256 Verified Installer (`PR #30`, `website#351`) |
 | `2` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhTExDk` | `[Done]` Provider-Specific Explicit AI Data-Sharing Consent UI & Privacy Policy Link in Direct Desk (`PR #26`) |
 | `3` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhS1rSM` | `[Done]` Pin Colorado Startups Brand Kit `v5.5.0` (Prism Light-Only) & Sunlit Mount Olympus UI Theme (`PR #13`) |
