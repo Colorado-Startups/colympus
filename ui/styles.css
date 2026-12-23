@@ -691,10 +691,352 @@ button:disabled {
   word-break: break-all;
 }
 
+.hero-card--stage {
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  align-items: center;
+  gap: 20px;
+  background: linear-gradient(180deg, var(--c-link-mist) 0%, var(--c-stone) 100%);
+}
+
+.hero-card--stage[data-unlock-state="locked"] {
+  border-style: dashed;
+  border-color: var(--c-accent-ledge);
+  background: linear-gradient(180deg, var(--c-molten) 0%, var(--c-stone) 100%);
+}
+
+.npc-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.npc-stage__actor {
+  position: relative;
+  width: 224px;
+  padding: 12px 10px 10px;
+  border-radius: 14px;
+  border: var(--line-edge) solid var(--c-border);
+  background: radial-gradient(circle at 50% 42%, var(--c-ground) 0%, var(--c-link-mist) 70%, var(--c-stone) 100%);
+  box-shadow: var(--shadow-ledge);
+  color: var(--c-text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  font: inherit;
+  transition: transform 140ms ease, border-color 140ms ease;
+}
+
+.npc-stage__actor:hover {
+  border-color: var(--c-text);
+  transform: translateY(-1px);
+}
+
+.npc-stage[data-unlock-state="locked"] .npc-stage__actor {
+  border-style: dashed;
+  border-color: var(--c-accent-ledge);
+}
+
+.npc-stage__quest-mark {
+  position: absolute;
+  top: -12px;
+  right: 12px;
+  z-index: 3;
+  pointer-events: none;
+  animation: npc-bob 2.2s ease-in-out infinite;
+}
+
+@keyframes npc-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+.npc-stage__viewport {
+  position: relative;
+  width: 196px;
+  height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.npc-stage__canvas,
+.npc-stage__fallback {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transition: opacity 220ms ease;
+}
+
+.npc-stage__canvas {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.npc-stage__fallback {
+  object-fit: contain;
+  border-radius: 12px;
+  opacity: 1;
+}
+
+.npc-stage__actor[data-npc3d-ready="true"] .npc-stage__canvas {
+  opacity: 1;
+}
+
+.npc-stage__actor[data-npc3d-ready="true"] .npc-stage__fallback {
+  opacity: 0;
+}
+
+.npc-stage__lock-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  background: var(--c-molten);
+  color: var(--c-text);
+  border: 1px solid var(--c-accent-ledge);
+}
+
+.npc-stage__plate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--c-ground);
+  border: 1px solid var(--c-stone-edge);
+  width: 100%;
+}
+
+.npc-stage__name {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--c-text);
+}
+
+.npc-stage__hint {
+  font-size: 11px;
+  color: var(--c-text-dim);
+}
+
+.npc-stage__controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.npc-stage__pause {
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+.npc-stage__mode-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--c-ground);
+  color: var(--c-text-dim);
+  border: 1px solid var(--c-stone-edge);
+}
+
+.hero-details {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hero-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pill-locked {
+  background: var(--c-molten);
+  border-color: var(--c-accent-ledge);
+  color: var(--c-text);
+}
+
+.hero-quests {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hero-quest-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--c-ground);
+  border: 1px solid var(--c-stone-edge);
+  font-size: 12px;
+}
+
+.hero-quest-item.is-complete {
+  background: var(--c-pine-mist);
+  border-color: var(--c-pine);
+}
+
+.hero-quest-title {
+  font-weight: 700;
+  color: var(--c-text);
+}
+
+.hero-quest-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hero-disclosure {
+  margin: 0;
+  font-size: 11px;
+  color: var(--c-text-dim);
+}
+
+.npc-parchment {
+  padding: 0;
+  border: none;
+  background: transparent;
+  max-width: 520px;
+  width: calc(100% - 28px);
+}
+
+.npc-parchment::backdrop {
+  background: rgb(0 25 112 / 0.42);
+}
+
+.npc-parchment__sheet {
+  background: var(--c-molten);
+  color: var(--c-text);
+  border: var(--line-bold) solid var(--c-text);
+  border-radius: var(--radius-bevel);
+  box-shadow: var(--shadow-ledge-gold), var(--shadow-glow);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.npc-parchment__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.npc-parchment__seal {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--c-accent);
+  color: var(--c-on-accent);
+  border: var(--line-edge) solid var(--c-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.npc-parchment__avatar {
+  width: 58px;
+  height: 58px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: var(--line-edge) solid var(--c-text);
+  background: var(--c-ground);
+  flex-shrink: 0;
+}
+
+.npc-parchment__meta {
+  min-width: 0;
+}
+
+.npc-parchment__badge {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--c-text-dim);
+}
+
+.npc-parchment__title {
+  margin: 2px 0;
+  font-size: 18px;
+  color: var(--c-text);
+}
+
+.npc-parchment__giver {
+  margin: 0;
+  font-size: 12px;
+  color: var(--c-text-dim);
+}
+
+.npc-parchment__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .npc-stage__quest-mark {
+    animation: none;
+  }
+
+  .npc-stage__actor,
+  .npc-stage__canvas,
+  .npc-stage__fallback {
+    transition: none;
+  }
+}
+
 @media (max-width: 900px) {
   .workspace,
   .two-col {
     grid-template-columns: 1fr;
+  }
+
+  .hero-card--stage {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  .hero-details {
+    width: 100%;
   }
 }
 

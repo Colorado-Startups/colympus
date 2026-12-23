@@ -12,6 +12,7 @@ const PKG_DIST_DIR: string = join(ROOT, 'dist-pkg');
 rmSync(DIST_DIR, { recursive: true, force: true });
 rmSync(PKG_DIST_DIR, { recursive: true, force: true });
 mkdirSync(join(DIST_DIR, 'avatars'), { recursive: true });
+mkdirSync(join(DIST_DIR, 'models'), { recursive: true });
 mkdirSync(join(DIST_DIR, 'roster'), { recursive: true });
 mkdirSync(PKG_DIST_DIR, { recursive: true });
 
@@ -23,6 +24,8 @@ await Promise.all([
     ],
     outdir: DIST_DIR,
     bundle: true,
+    splitting: true,
+    chunkNames: 'chunks/[name]-[hash]',
     format: 'esm',
     target: ['es2022'],
     platform: 'browser',
@@ -75,6 +78,12 @@ copyFileSync(join(ROOT, 'roster', 'characters.json'), join(DIST_DIR, 'roster', '
 for (const file of readdirSync(join(UI_DIR, 'avatars'))) {
   if (file.endsWith('.png')) {
     copyFileSync(join(UI_DIR, 'avatars', file), join(DIST_DIR, 'avatars', file));
+  }
+}
+
+for (const file of readdirSync(join(UI_DIR, 'models'))) {
+  if (file.endsWith('.glb')) {
+    copyFileSync(join(UI_DIR, 'models', file), join(DIST_DIR, 'models', file));
   }
 }
 

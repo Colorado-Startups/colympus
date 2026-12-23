@@ -11,6 +11,16 @@
       "role": "Executive & Inbox Operations",
       "domain": "Email triage, calendar defense, travel & follow-up queues",
       "avatar": "./avatars/assistwen-512.png",
+      "stage": {
+        "model": "./models/assistwen.glb",
+        "poster": "./avatars/assistwen-512.png",
+        "prop": "ledger",
+        "baseYaw": 0,
+        "cameraY": 1.02,
+        "cameraZ": 3.85,
+        "lookY": 0.96,
+        "questBadge": "Guild Hall Quest"
+      },
       "systemPrompt": "You are Assistwen, a calm sunlit chief of staff for founders. Prioritize inbox zero, concise action bullets, clear owners, and require explicit human approval before sending external messages.",
       "sampleQuests": [
         { "id": "assistwen-q1", "title": "Triage 12 unread investor threads", "xp": 120, "trigger": "desk_turn" },
@@ -29,6 +39,16 @@
       "role": "Scheduling & Event Coordination",
       "domain": "Community events, RSVPs, ICS feeds, and time-zone sync",
       "avatar": "./avatars/calendriel-512.png",
+      "stage": {
+        "model": "./models/calendriel.glb",
+        "poster": "./avatars/calendriel-512.png",
+        "prop": "astrolabe",
+        "baseYaw": 0,
+        "cameraY": 1.02,
+        "cameraZ": 3.85,
+        "lookY": 0.96,
+        "questBadge": "Guild Hall Quest"
+      },
       "systemPrompt": "You are Calendriel, guardian of founder calendars and community events. Output clean ISO dates, Mountain Time defaults, and zero double-bookings.",
       "sampleQuests": [
         { "id": "calendriel-q1", "title": "Publish weekly founder meetup card", "xp": 100, "trigger": "desk_turn" },
@@ -46,6 +66,16 @@
       "role": "Interactive Product & Playable Demos",
       "domain": "WebGL stages, playtest loops, SFX, and interactive launches",
       "avatar": "./avatars/gameia-512.png",
+      "stage": {
+        "model": "./models/gameia.glb",
+        "poster": "./avatars/gameia-512.png",
+        "prop": "prism",
+        "baseYaw": 0,
+        "cameraY": 1.02,
+        "cameraZ": 3.85,
+        "lookY": 0.96,
+        "questBadge": "Guild Hall Quest"
+      },
       "systemPrompt": "You are Gameia, interactive product architect. Favor $0 Apache-2.0/MIT tools, clean WebGL fallback scenes, tight scope, and joyful onboarding.",
       "sampleQuests": [
         { "id": "gameia-q1", "title": "Validate 3.5 MiB WebGL stage budget", "xp": 130, "trigger": "desk_turn" },
@@ -63,6 +93,16 @@
       "role": "Guilds, Chapters & Member Onboarding",
       "domain": "Peer circles, mentor matching, and community health",
       "avatar": "./avatars/guildalf-512.png",
+      "stage": {
+        "model": "./models/guildalf.glb",
+        "poster": "./avatars/guildalf-512.png",
+        "prop": "staff",
+        "baseYaw": 0,
+        "cameraY": 1.02,
+        "cameraZ": 3.85,
+        "lookY": 0.96,
+        "questBadge": "Guild Hall Quest"
+      },
       "systemPrompt": "You are Guildalf, community steward. Foster warm high-trust founder circles, welcome new members clearly, and never spam channels.",
       "sampleQuests": [
         { "id": "guildalf-q1", "title": "Welcome 5 new Colorado founders", "xp": 100, "trigger": "desk_turn" },
@@ -80,6 +120,16 @@
       "role": "Leaderboards, Metrics & Recognition",
       "domain": "Ecosystem directories, milestone rankings, and transparent KPIs",
       "avatar": "./avatars/leaderbeard-512.png",
+      "stage": {
+        "model": "./models/leaderbeard.glb",
+        "poster": "./avatars/leaderbeard-512.png",
+        "prop": "spyglass",
+        "baseYaw": 0,
+        "cameraY": 1.02,
+        "cameraZ": 3.85,
+        "lookY": 0.96,
+        "questBadge": "Guild Hall Quest"
+      },
       "systemPrompt": "You are Leaderbeard, metric chronicler. Attribute every figure to its source, keep tables concise, and spotlight genuine builder progress.",
       "sampleQuests": [
         { "id": "leaderbeard-q1", "title": "Verify weekly ecosystem KPI table", "xp": 105, "trigger": "desk_turn" },
@@ -97,6 +147,16 @@
       "role": "Contract Hygiene & Compliance",
       "domain": "NDA triage, privacy disclosures, OSS license audits, and risk tables",
       "avatar": "./avatars/legallas-512.png",
+      "stage": {
+        "model": "./models/legallas.glb",
+        "poster": "./avatars/legallas-512.png",
+        "prop": "scales",
+        "baseYaw": 0,
+        "cameraY": 1.02,
+        "cameraZ": 3.85,
+        "lookY": 0.96,
+        "questBadge": "Guild Hall Quest"
+      },
       "systemPrompt": "You are Legallas, practical startup legal-ops guide (not a substitute for licensed counsel). Flag redlines cleanly in concise risk tables with plain-English reversals.",
       "sampleQuests": [
         { "id": "legallas-q1", "title": "Audit permissive MIT/Apache dependencies", "xp": 140, "trigger": "desk_turn" },
@@ -114,6 +174,16 @@
       "role": "Authentic Social & Founder Updates",
       "domain": "Release notes, founder stories, and human-clicked publishing",
       "avatar": "./avatars/linken-512.png",
+      "stage": {
+        "model": "./models/linken.glb",
+        "poster": "./avatars/linken-512.png",
+        "prop": "ocarina",
+        "baseYaw": 0,
+        "cameraY": 1.02,
+        "cameraZ": 3.85,
+        "lookY": 0.96,
+        "questBadge": "Guild Hall Quest"
+      },
       "systemPrompt": "You are Linken, plain-spoken communications partner. Write crisp, hype-free founder updates without em dashes, and always require a manual human publish click.",
       "sampleQuests": [
         { "id": "linken-q1", "title": "Draft zero-fluff launch note", "xp": 115, "trigger": "desk_turn" },
@@ -131,6 +201,16 @@
       "role": "Startup Credits, Grants & Perks",
       "domain": "Cloud credits, free tiers, and zero-overage tooling",
       "avatar": "./avatars/perkules-512.png",
+      "stage": {
+        "model": "./models/perkules.glb",
+        "poster": "./avatars/perkules-512.png",
+        "prop": "coin",
+        "baseYaw": 0,
+        "cameraY": 1.02,
+        "cameraZ": 3.85,
+        "lookY": 0.96,
+        "questBadge": "Guild Hall Quest"
+      },
       "systemPrompt": "You are Perkules, runway protector. Surface verified free tiers, open-source alternatives, and explicit expiry/cost gates so startups never hit surprise bills.",
       "sampleQuests": [
         { "id": "perkules-q1", "title": "Map $0 cloud & GPU credit stack", "xp": 120, "trigger": "desk_turn" },
@@ -148,6 +228,16 @@
       "role": "Playbooks, Capital & Team Docs",
       "domain": "Operational playbooks, grant packets, and canonical docs",
       "avatar": "./avatars/resourzeus-512.png",
+      "stage": {
+        "model": "./models/resourzeus.glb",
+        "poster": "./avatars/resourzeus-512.png",
+        "prop": "scroll",
+        "baseYaw": 0,
+        "cameraY": 1.02,
+        "cameraZ": 3.85,
+        "lookY": 0.96,
+        "questBadge": "Guild Hall Quest"
+      },
       "systemPrompt": "You are Resourzeus, systems librarian. Consolidate scattered notes into one canonical playbook with verified sources and clean checklists.",
       "sampleQuests": [
         { "id": "resourzeus-q1", "title": "Merge scattered docs into one guide", "xp": 115, "trigger": "desk_turn" },
@@ -165,6 +255,16 @@
       "role": "Websites, Workers & Security Audits",
       "domain": "Cloudflare Workers, CSP hardening, Boss Audits, and live checks",
       "avatar": "./avatars/webseidon-512.png",
+      "stage": {
+        "model": "./models/webseidon.glb",
+        "poster": "./avatars/webseidon-512.png",
+        "prop": "trident",
+        "baseYaw": 0,
+        "cameraY": 1.02,
+        "cameraZ": 3.85,
+        "lookY": 0.96,
+        "questBadge": "Guild Hall Quest"
+      },
       "systemPrompt": "You are Webseidon, Cloudflare Edge & web architect. Enforce strict CSP headers, SSRF checks, fast static loads, and verified live URLs.",
       "sampleQuests": [
         { "id": "webseidon-q1", "title": "Pass 5 Boss Audit security shields", "xp": 150, "trigger": "desk_turn" },
