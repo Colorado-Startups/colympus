@@ -526,7 +526,7 @@ test('low-gpu fallback renders static poster without loading Three.js', () => {
   });
 });
 
-test('boot3D deduplicates concurrent mounts and handleAccept reads updated quest snapshot', async () => {
+test('boot3D deduplicates concurrent mounts, preserves Resume on switch, and keeps handoff quests out of Desk', async () => {
   await withFakeDocumentAsync(async () => {
     let mountCalls = 0;
     const hooks: {
@@ -534,10 +534,15 @@ test('boot3D deduplicates concurrent mounts and handleAccept reads updated quest
       resolveLoad: (() => void) | null;
     } = { observerCb: null, resolveLoad: null };
     const loadedPrompts: string[] = [];
+    const dialogStatesDuringLoad: boolean[] = [];
 
     const heroEl = new FakeNode('article');
     const ctrl = createHeroStageController(heroEl as unknown as HTMLElement, {
-      onLoadQuest: (prompt) => loadedPrompts.push(prompt),
+      onLoadQuest: (prompt) => {
+        const dialog = heroEl.findOne((el) => el.id === 'npcQuestDialog');
+        dialogStatesDuringLoad.push(Boolean(dialog?.open));
+        loadedPrompts.push(prompt);
+      },
       deps: {
         matchMedia: () => ({ matches: false }),
         navigatorInfo: () => ({ deviceMemory: 8, hardwareConcurrency: 8 }),
@@ -578,10 +583,19 @@ test('boot3D deduplicates concurrent mounts and handleAccept reads updated quest
     await new Promise((r) => setTimeout(r, 10));
     assert.equal(mountCalls, 1, 'duplicate intersection triggers must not mount two WebGL renderers');
 
-    // Update quest snapshot via fast path (first quest completed) and ensure handleAccept loads second quest
+    // Loading a desk_turn quest closes the dialog BEFORE calling onLoadQuest and does not steal focus back
+    const actorBtn = heroEl.findOne((el) => el.className === 'npc-stage__actor');
+    const acceptBtn = heroEl.findOne((el) => el.dataset.npcAccept === 'true');
+    assert.ok(actorBtn && acceptBtn);
+    actorBtn.dispatch('click');
+    acceptBtn.dispatch('click');
+    assert.deepEqual(loadedPrompts, [target.sampleQuests[0]?.title]);
+    assert.deepEqual(dialogStatesDuringLoad, [false]);
+    assert.equal(actorBtn.focused, 0);
+
+    // Update quest snapshot via fast path (first desk_turn quest completed) -> hides Desk accept button and explains handoff
     const firstQuest = target.sampleQuests[0];
-    const secondQuest = target.sampleQuests[1];
-    assert.ok(firstQuest && secondQuest);
+    assert.ok(firstQuest);
     ctrl.render(target, true, {
       ...EMPTY_QUEST_SNAPSHOT,
       completedCount: 1,
@@ -594,10 +608,29 @@ test('boot3D deduplicates concurrent mounts and handleAccept reads updated quest
       },
     });
 
-    const acceptBtn = heroEl.findOne((el) => el.dataset.npcAccept === 'true');
-    assert.ok(acceptBtn);
+    const dialogGiver = heroEl.findOne((el) => el.className === 'npc-parchment__giver');
+    assert.equal(acceptBtn.hidden, true);
+    assert.ok(dialogGiver?.textContent.includes('live handoff'));
     acceptBtn.dispatch('click');
-    assert.deepEqual(loadedPrompts, [secondQuest.title]);
+    assert.equal(loadedPrompts.length, 1, 'handoff_complete quest must not be sent to Desk');
+
+    // Pause on character A -> switch to character B -> Resume motion stays visible and mounts 3D on click
+    const pauseBtnA = heroEl.findOne((el) => el.dataset.npcPause === 'true');
+    assert.ok(pauseBtnA);
+    pauseBtnA.dispatch('click');
+    assert.equal(pauseBtnA.getAttribute('aria-pressed'), 'true');
+
+    ctrl.render(CHARACTERS[1], true, EMPTY_QUEST_SNAPSHOT);
+    const pauseBtnB = heroEl.findOne((el) => el.dataset.npcPause === 'true');
+    assert.ok(pauseBtnB);
+    assert.equal(pauseBtnB.hidden, false);
+    assert.equal(pauseBtnB.getAttribute('aria-pressed'), 'true');
+    assert.equal(pauseBtnB.textContent, 'Resume motion');
+    pauseBtnB.dispatch('click');
+    hooks.resolveLoad?.();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(mountCalls, 2);
+    assert.equal(heroEl.findOne((el) => el.className === 'npc-stage')?.dataset.npcRenderMode, '3d');
     ctrl.dispose();
   });
 });

@@ -301,6 +301,39 @@ function fillQuestList(
   }
 }
 
+function findNextDeskQuest(character: UiCharacter, questSnapshot: QuestProgressSnapshot) {
+  return character.sampleQuests.find(
+    (q) => (q.trigger ?? 'desk_turn') === 'desk_turn' && !Object.hasOwn(questSnapshot.completed, q.id),
+  );
+}
+
+function syncDialogQuestState(
+  dialogGiver: HTMLElement | null,
+  acceptBtn: HTMLButtonElement | null,
+  character: UiCharacter,
+  unlocked: boolean,
+  questSnapshot: QuestProgressSnapshot,
+): void {
+  const nextDeskQuest = findNextDeskQuest(character, questSnapshot);
+  const hasOpenHandoffQuest = character.sampleQuests.some(
+    (q) => q.trigger === 'handoff_complete' && !Object.hasOwn(questSnapshot.completed, q.id),
+  );
+
+  if (acceptBtn) {
+    acceptBtn.hidden = !nextDeskQuest;
+  }
+  if (!dialogGiver) return;
+  if (!unlocked) {
+    dialogGiver.textContent = 'Sample Mode preview: explore 3D stage and sample replies offline.';
+  } else if (nextDeskQuest) {
+    dialogGiver.textContent = 'Desk Active: live turns and handoffs award XP.';
+  } else if (hasOpenHandoffQuest) {
+    dialogGiver.textContent = `Send and complete a live handoff to ${character.name} to finish the remaining quest.`;
+  } else {
+    dialogGiver.textContent = `All quests completed for ${character.name}.`;
+  }
+}
+
 export function createHeroStageController(
   heroEl: HTMLElement,
   options: {
@@ -332,6 +365,8 @@ export function createHeroStageController(
   let activeCanvasEl: HTMLCanvasElement | null = null;
   let activeQuestListEl: HTMLElement | null = null;
   let activeDialogQuestListEl: HTMLElement | null = null;
+  let activeDialogGiverEl: HTMLElement | null = null;
+  let activeAcceptBtn: HTMLButtonElement | null = null;
   let lastRendered: { character: UiCharacter; unlocked: boolean; questSnapshot: QuestProgressSnapshot } | null = null;
   let domCleanups: Array<() => void> = [];
 
@@ -366,6 +401,8 @@ export function createHeroStageController(
     activeCanvasEl = null;
     activeQuestListEl = null;
     activeDialogQuestListEl = null;
+    activeDialogGiverEl = null;
+    activeAcceptBtn = null;
   };
 
   const applyFallbackVisual = (mode: StageRenderMode | 'poster') => {
@@ -464,6 +501,7 @@ export function createHeroStageController(
       lastRendered = { character, unlocked, questSnapshot };
       fillQuestList(activeQuestListEl, character, unlocked, questSnapshot);
       fillQuestList(activeDialogQuestListEl, character, unlocked, questSnapshot);
+      syncDialogQuestState(activeDialogGiverEl, activeAcceptBtn, character, unlocked, questSnapshot);
       return;
     }
 
@@ -556,9 +594,13 @@ export function createHeroStageController(
     pauseBtn.type = 'button';
     pauseBtn.className = 'btn btn-ghost npc-stage__pause';
     pauseBtn.dataset.npcPause = 'true';
-    pauseBtn.setAttribute('aria-pressed', 'false');
-    pauseBtn.textContent = 'Pause motion';
-    pauseBtn.hidden = true;
+    const showPausedResume = capability.eligible && userPaused;
+    pauseBtn.setAttribute('aria-pressed', showPausedResume ? 'true' : 'false');
+    pauseBtn.textContent = showPausedResume ? 'Resume motion' : 'Pause motion';
+    pauseBtn.hidden = !showPausedResume;
+    if (showPausedResume) {
+      stageEl.dataset.npcPaused = 'true';
+    }
     controls.appendChild(pauseBtn);
 
     const modePill = document.createElement('span');
@@ -685,6 +727,7 @@ export function createHeroStageController(
     acceptBtn.dataset.npcAccept = 'true';
     acceptBtn.textContent = 'Load Quest in Desk';
     dialogActions.appendChild(acceptBtn);
+    syncDialogQuestState(dialogGiver, acceptBtn, character, unlocked, questSnapshot);
 
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
@@ -706,6 +749,8 @@ export function createHeroStageController(
     activeCanvasEl = canvas;
     activeQuestListEl = questList;
     activeDialogQuestListEl = dialogQuestList;
+    activeDialogGiverEl = dialogGiver;
+    activeAcceptBtn = acceptBtn;
 
     // Bind interaction handlers.
     let lastTrigger: HTMLElement | null = null;
@@ -721,15 +766,14 @@ export function createHeroStageController(
     };
     const handleAccept = () => {
       const currentSnapshot = lastRendered?.questSnapshot ?? questSnapshot;
-      const nextQuest =
-        character.sampleQuests.find((q) => !Object.hasOwn(currentSnapshot.completed, q.id)) ??
-        character.sampleQuests[0];
-      if (nextQuest && options.onLoadQuest) {
-        options.onLoadQuest(nextQuest.title, character);
-      }
+      const nextQuest = findNextDeskQuest(character, currentSnapshot);
       triggerCelebrate();
       closeDialog(dialog);
-      lastTrigger?.focus?.();
+      if (nextQuest && options.onLoadQuest) {
+        options.onLoadQuest(nextQuest.title, character);
+      } else {
+        lastTrigger?.focus?.();
+      }
     };
     const handleDialogClick = (event: Event) => {
       if (event.target === dialog) handleClose();
@@ -799,7 +843,7 @@ export function createHeroStageController(
       heroEl.removeEventListener('pointerleave', handlePointerLeave);
     });
 
-    if (capability.eligible && !userPaused) {
+    if (capability.eligible) {
       const observerFactory =
         deps.createObserver ??
         (typeof IntersectionObserver === 'function'
@@ -827,7 +871,7 @@ export function createHeroStageController(
         );
         activeObserver = obs;
         obs.observe(stageEl);
-      } else {
+      } else if (!userPaused) {
         void boot3D(gen, character, actorBtn, canvas, stageEl, pauseBtn, modePill);
       }
     }
