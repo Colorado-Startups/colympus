@@ -24,7 +24,7 @@ import { CHARACTERS, ENDOWED_XP, FEATURED_OSS_CLIENT_ID, getSampleReply, ROSTER_
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-test('roster defines all 10 mythical teammates, Hermes #1, and 512px portraits', () => {
+test('roster defines all 10 Hero Agents, Hermes #1, and 512px portraits', () => {
   assert.equal(CHARACTERS.length, 10);
   assert.equal(FEATURED_OSS_CLIENT_ID, 'hermes');
   assert.equal(ENDOWED_XP, 850);
@@ -755,11 +755,19 @@ test('micBtn hides and disables when SpeechRecognition is absent and surfaces on
   }
 });
 
-test('Brand v5.5.0 lock and sunlit Mount Olympus light-only theme enforce Decisions 68 & 69', () => {
+test('Brand v5.10.0 lock, Hero Agents copy, and sunlit Mount Olympus light-only theme enforce Decisions 68, 69 & 147', () => {
   const brandLock = JSON.parse(readFileSync(join(ROOT, 'brand.lock.json'), 'utf8'));
   assert.equal(brandLock.repo, 'Colorado-Startups/brand');
-  assert.equal(brandLock.tag, 'v5.5.0');
-  assert.equal(brandLock.commit, '79b904808aa1d5484f7896b5ffa8f30d3ff45c8c');
+  assert.equal(brandLock.tag, 'v5.10.0');
+  assert.equal(brandLock.commit, 'dfb22442d6ff9a780c777da1266020aa90138f3a');
+  assert.ok(Array.isArray(brandLock.decisions) && brandLock.decisions.includes(147));
+
+  for (const rel of ['ui/index.html', 'ui/dist/index.html']) {
+    const html = readFileSync(join(ROOT, rel), 'utf8');
+    assert.ok(html.includes('10 Hero Agents · Powered by AI'), `${rel} missing Hero Agents subtitle`);
+  }
+  const npcStage = readFileSync(join(ROOT, 'ui/src-ts/npc-stage.ts'), 'utf8');
+  assert.ok(npcStage.includes('Hero Agent powered by AI'), 'ui/src-ts/npc-stage.ts missing Hero Agent AI disclosure');
 
   for (const rel of ['ui/index.html', 'ui/approve.html', 'ui/dist/index.html', 'ui/dist/approve.html']) {
     const html = readFileSync(join(ROOT, rel), 'utf8');

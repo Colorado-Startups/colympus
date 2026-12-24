@@ -1,7 +1,7 @@
 {
   "name": "@colorado-startups/colympus",
   "version": "1.1.0",
-  "description": "Open-source coworking space for your 10 mythical AI teammates (Hermes-first, Free Linux app, CLI auto-wirer).",
+  "description": "Open-source coworking space for your 10 Hero Agents powered by AI (Hermes-first, Free Linux app, CLI auto-wirer).",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {

@@ -654,7 +654,7 @@ export function createHeroStageController(
 
     const disclosure = document.createElement('p');
     disclosure.className = 'hero-disclosure';
-    disclosure.textContent = 'AI teammate (not a person). Review and approve outbound actions.';
+    disclosure.textContent = 'Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions.';
     detailsEl.appendChild(disclosure);
 
     // 3. Quest Parchment <dialog>
@@ -715,7 +715,7 @@ export function createHeroStageController(
 
     const dialogDisclosure = document.createElement('p');
     dialogDisclosure.className = 'hero-disclosure';
-    dialogDisclosure.textContent = 'AI teammate (not a person). Review and approve outbound actions.';
+    dialogDisclosure.textContent = 'Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions.';
     sheet.appendChild(dialogDisclosure);
 
     const dialogActions = document.createElement('div');

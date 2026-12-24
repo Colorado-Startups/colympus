@@ -1,6 +1,6 @@
 # Colympus
 
-Open-source coworking space uniting all 10 Colorado Startups mythical AI teammates in one Linux desktop app (`Apache-2.0`). Tracked on [Board #48](https://github.com/orgs/Colorado-Startups/projects/48) and documented on the [GitHub Wiki](https://github.com/Colorado-Startups/colympus/wiki).
+Open-source coworking space uniting all 10 Colorado Startups Hero Agents (powered by AI) in one Linux desktop app (`Apache-2.0`). Tracked on [Board #48](https://github.com/orgs/Colorado-Startups/projects/48) and documented on the [GitHub Wiki](https://github.com/Colorado-Startups/colympus/wiki).
 
 ```mermaid
 flowchart LR

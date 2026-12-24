@@ -1,23 +1,24 @@
 # Brand and Mount Olympus
 
-`Colympus` follows [`Colorado-Startups/brand`](https://github.com/Colorado-Startups/brand) (`v5.5.0`, the Prism Light-Only system) paired with a sunlit Mount Olympus coworking hall theme uniting all 10 mythical teammates.
+`Colympus` follows [`Colorado-Startups/brand`](https://github.com/Colorado-Startups/brand) (`v5.10.0`, the Prism Light-Only system with Decision 147 Hero Agents terminology) paired with a sunlit Mount Olympus coworking hall theme uniting all 10 Hero Agents (powered by AI).
 
 ```mermaid
 flowchart TB
-  BRAND["Colorado-Startups/brand v5.5.0<br/>Prism Light-Only (Decisions 68 & 69)"] -->|"brand.lock.json (pin)"| THEME["Colympus Coworking Theme (ui/styles.css)<br/>White Light + #001970 State Blue Floor + Zero Black"]
+  BRAND["Colorado-Startups/brand v5.10.0<br/>Prism Light-Only (Decisions 68, 69 & 147)"] -->|"brand.lock.json (pin)"| THEME["Colympus Coworking Theme (ui/styles.css)<br/>White Light + #001970 State Blue Floor + Zero Black"]
   OLY["Sunlit Mount Olympus Sanctuary<br/>Carved Stone · Gilded Aspen Gold · Monumental Hall"] --> THEME
-  THEME --> DESK["10 Mythical Teammates + Direct Desk<br/>Hermes #1 Wizard + Cross-Character Handoffs"]
+  THEME --> DESK["10 Hero Agents + Direct Desk<br/>Hermes #1 Wizard + Cross-Character Handoffs"]
 ```
 
-## 1. Non-Negotiable Brand Rules (`brand v5.5.0`)
+## 1. Non-Negotiable Brand Rules (`brand v5.10.0`)
 
 | Rule | Standard | Implementation Status |
 | --- | --- | --- |
 | **Light only, zero dark mode** | `color-scheme: only light`; white `#FFFFFF` is the ground and light is the source (Decision 69) | Done (`PR #13`): `#themeToggle` and `html[data-theme="dark"]` removed; Issue [`#9`](https://github.com/Colorado-Startups/colympus/issues/9) closed |
 | **Navy `#001970` ink floor** | State Blue `#001970` is the darkest pixel anywhere in designed text, shadows, borders, and art (`<= 0.1%` raster tolerance, no 8-connected patch `> 16 px`; real-person photos & partner logos exempt); zero `#000000` or `#0f172a` slate (Decisions 68, 79, 82, 98) | Done (`PR #13`): verified by `Brand/tools/check_ink.py --block --dir ui` (`0` findings); Card `PVTI_lADOE8y6T84BwP-RzhS1rSM` Done |
-| **Colorado Prism hues** | Seven Colorado hues (`red-rocks`, `alpenglow`, `aspen-gold`, `meadow`, `hanging-lake`, `bluebird`, `columbine`), each in `mist`, `glow`, `mark`, and `ink` steps | Done (`PR #13`): pinned in `brand.lock.json` (`v5.5.0`) |
+| **Colorado Prism hues** | Seven Colorado hues (`red-rocks`, `alpenglow`, `aspen-gold`, `meadow`, `hanging-lake`, `bluebird`, `columbine`), each in `mist`, `glow`, `mark`, and `ink` steps | Done (`PR #13`): pinned in `brand.lock.json` (`v5.10.0`) |
 | **Typography stack** | Display: `Aileron` (`CC0 1.0`); Web body: `Atkinson Hyperlegible` (`OFL 1.1`, fallback `Trebuchet MS`); Code/tables: `Atkinson Hyperlegible Mono` (`OFL 1.1`) | Done (`PR #13`): applied in `ui/styles.css` from `brand/tokens/type.yaml` |
 | **Avoid clichés** | Never use generic triangle mountain logos, pine trees beside mountains, forest green/brown, or the Colorado flag's "C" / State's own "C" logo (`world.yaml` `colorado_cues.overused`) | Done (`PR #13`): Card `PVTI_lADOE8y6T84BwP-RzhS1rSM` Done |
+| **Hero Agents terminology** | Call the 10 characters **Hero Agents** (singular **Hero Agent**), never "AI agents" or "AI teammates", while preserving explicit AI-powered and human-review disclosures (Decision 147) | Done: pinned in `brand.lock.json` (`v5.10.0`, Card `PVTI_lADOE8y6T84BwP-RzhUxTSg`) |
 
 ## 2. Official Colorado Prism & Mount Olympus Palette
 
@@ -43,7 +44,7 @@ flowchart TB
 
 ## 3. Sunlit Mount Olympus Aesthetic Direction
 
-Colympus is the **high sunlit forge hall** where all 10 Colorado mythical teammates meet at one round sanctuary:
+Colympus is the **high sunlit forge hall** where all 10 Colorado Hero Agents (powered by AI) meet at one round sanctuary:
 - **Daylight architecture**: White marble light (`#FFFFFF`), pale carved granite/stone (`#E3E9ED` / `#AEC1CB`), `14px` beveled panel cards (`--radius-bevel`), `4px` chiseled inputs (`--radius-chisel`), and solid `4px` stone/gold/bronze bottom ledges (`--shadow-ledge*`) rather than muddy dark-mode panels.
 - **Monumental symmetry & forged warmth**: Crisp `2px` carved borders (`--line-edge`), `3px` navy focus rings (`--line-bold`), gilded Aspen Gold (`#FFD100` / `#9E8107`) highlights for XP and primary actions, and warm Alpenglow (`#FF9B5A`) / Red Rocks (`#C3002F`) accents used purposefully.
 - **Colorado landmarks first, Mount Olympus mythos on top**: Grounded in real Front Range stonework, mine-assay brass clockwork, and sunlit Solarpunk campus craft (`brand/data/world.yaml`), with each of the 10 teammates holding a clear role at the hall.
