@@ -1,12 +1,13 @@
 {
   "schema": "colorado-startups.brand-lock/v1",
   "repo": "Colorado-Startups/brand",
-  "tag": "v5.5.0",
-  "commit": "79b904808aa1d5484f7896b5ffa8f30d3ff45c8c",
-  "decisions": [10, 68, 69, 79, 82, 98],
+  "tag": "v5.10.0",
+  "commit": "dfb22442d6ff9a780c777da1266020aa90138f3a",
+  "decisions": [10, 68, 69, 79, 82, 98, 147],
   "files": {
-    "tokens/brand_tokens.yaml": "dea00e913864ae98b07a86e726423df82e9e879b9c017b24e4a4e51905c6f6d5",
+    "tokens/brand_tokens.yaml": "3d4ef9294b2679e92dfb5a659b3d23bf9f28ef24c731cf8e12dde62dabcdab9c",
     "tokens/type.yaml": "7497e6266c3f2018f4b4cc7b2eb3ec231276bb937548e9ac5b3b987c2533e086",
-    "dist/tokens.json": "de9b8eab208ed64ea978c346b774644e06178fee9eb9b2fa006993f9a35ae92a"
+    "dist/tokens.json": "db4a27e3d2d1fdd226f0bf92983dd4fd20eddd608ad838a55e755ca59cb70898",
+    "dist/brand.json": "aa0dec0fe7972fcd926b1c41bd700466b9e25ddca1a8f093bbf73cd5868bf744"
   }
 }

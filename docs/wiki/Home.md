@@ -1,6 +1,6 @@
 # Colympus Wiki
 
-> Open-source (`Apache-2.0`) desktop coworking space uniting all 10 Colorado Startups mythical AI teammates ([Board #48](https://github.com/orgs/Colorado-Startups/projects/48)).
+> Open-source (`Apache-2.0`) desktop coworking space uniting all 10 Colorado Startups Hero Agents powered by AI ([Board #48](https://github.com/orgs/Colorado-Startups/projects/48)).
 
 ```mermaid
 flowchart TB
@@ -16,7 +16,7 @@ flowchart TB
 | Coworking UI, Roster, CLI & Linux Shell | [`Colorado-Startups/colympus`](https://github.com/Colorado-Startups/colympus) | Public (`Apache-2.0`) | Shared coworking UI, Hermes-first setup wizard, `colympus-connect` CLI auto-wirer, and `$0` Free Linux `x64`/`arm64` desktop bundles ([`v1.1.0`](https://github.com/Colorado-Startups/colympus/releases/tag/v1.1.0)) |
 | Shared Platform Base | [`Colorado-Startups/character-kit`](https://github.com/Colorado-Startups/character-kit) | Public (`Apache-2.0`) | Core Tauri plugin (`tauri-plugin-character-kit`), Worker MCP base, `19` non-PRC AI connectors, and Linux build workflows |
 
-## 10 Mythical Teammates
+## 10 Hero Agents
 
 | Slug | Name | Title | Domain | Default Handoffs |
 | --- | --- | --- | --- | --- |
@@ -35,7 +35,7 @@ flowchart TB
 
 | Page | Purpose |
 | --- | --- |
-| [[Brand-and-Mount-Olympus]] | `Colorado-Startups/brand` `v5.5.0` Prism Light-Only tokens, typography, `#001970` ink floor, and sunlit Mount Olympus sanctuary direction |
+| [[Brand-and-Mount-Olympus]] | `Colorado-Startups/brand` `v5.10.0` Prism Light-Only tokens, Hero Agents terminology (Decision 147), typography, `#001970` ink floor, and sunlit Mount Olympus sanctuary direction |
 | [[Architecture]] | Module layout, `@colorado-startups/character-kit` IPC seams, strict CSP, and adapter contract |
 | [[Autonomous-Developer-Runbook]] | Agent execution playbook: test commands, code invariants, Board `#48` vs Issues, DCO, and wiki mirror rules |
 | [[Security-and-Privacy]] | Write-only BYOK Keychain, per-provider cloud consent, Ollama loopback guard, Wax Seal approval window, and OSS purity checks |

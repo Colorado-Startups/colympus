@@ -9,7 +9,7 @@ flowchart LR
 
 | Topic | Rule |
 | --- | --- |
-| What this repo is | Open-source (`Apache-2.0`) coworking desktop space uniting all 10 Colorado Startups mythical AI teammates, Hermes-first host setup, `colympus-connect` CLI auto-wirer, and `$0` Free Linux desktop builds |
+| What this repo is | Open-source (`Apache-2.0`) coworking desktop space uniting all 10 Colorado Startups Hero Agents (powered by AI), Hermes-first host setup, `colympus-connect` CLI auto-wirer, and `$0` Free Linux desktop builds |
 | Tracking | Features and improvements live as session mini-plan draft cards on [Board #48](https://github.com/orgs/Colorado-Startups/projects/48) (`Card: PVTI_id`). Bugs, errors, and quick fixes live in [Issues](https://github.com/Colorado-Startups/colympus/issues) off the board (`Closes #n`) |
 | Build and test | Locally run `npm install --ignore-scripts && npm test` (builds `ui/dist` and `dist-pkg`, runs `tsc --noEmit`, `node tools/check-dashes.ts`, and `node --test test/*.test.ts`). Full Linux Rust checks (`cargo test --locked --manifest-path desktop-linux/src-tauri/Cargo.toml`) run in `.github/workflows/ci.yml` (`standard`) |
 | Shipping | Open a branch (`feat/*`, `fix/*`, `docs/*`, `ci/*`), commit with `git commit -s` (DCO), push the branch, and open a PR with `Closes #n` or `Card: PVTI_id`. Never push directly to `main` |
