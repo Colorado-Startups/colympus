@@ -4,7 +4,7 @@
 
 ```mermaid
 flowchart TB
-  K["@colorado-startups/character-kit v1.5.0 (Apache-2.0)<br/>Core UI + Rust Shell + Direct Desk IPC + Connect + Pack"] --> OSS["Colorado-Startups/colympus (Public · Apache-2.0)<br/>UI + Roster + Hermes #1 Setup + CLI Auto-Wirer + Free Linux Shell"]
+  K["@colorado-startups/character-kit v1.7.0 (Apache-2.0)<br/>Core UI + Rust Shell + Direct Desk IPC + Connect + Pack"] --> OSS["Colorado-Startups/colympus (Public · Apache-2.0)<br/>UI + Roster + Hermes #1 Setup + CLI Auto-Wirer + Free Linux Shell"]
   OSS --> LIN["Free Linux Desktop (.AppImage + .deb)<br/>AlwaysUnlocked ($0)"]
   OSS -. "product.lock (commit pin)" .-> DIST["Downstream Commercial Distribution<br/>Optional Store Adapter Hook"]
 ```

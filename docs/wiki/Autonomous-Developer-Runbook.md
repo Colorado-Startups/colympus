@@ -47,5 +47,5 @@ Never place repository Issues on Board `#48` as cards unless explicitly converte
 ## 5. Wiki Sync & Free Linux Release Protocol
 
 - **Wiki updates**: Edit root `*.md` files under `docs/wiki/` via PR. No subdirectories and no symlinks. Do not delete live wiki pages outside `docs/wiki/` without reviewing `unmatched` in `.github/workflows/wiki.yml`.
-- **Linux releases**: On merged `main` with all `P1` Linux blockers clear, create and push a signed annotated tag `vX.Y.Z`. `.github/workflows/linux-build.yml` (`character-kit` `v1.5.0`) builds `.AppImage` + `.deb` and attaches assets (`attach-release: true`).
+- **Linux releases**: On merged `main` with all `P1` Linux blockers clear, create and push a signed annotated tag `vX.Y.Z`. `.github/workflows/linux-build.yml` (`character-kit` `v1.7.0`) builds `.AppImage` + `.deb` and attaches assets (`attach-release: true`).
 - **Tag protection**: Ruleset `release tags: no move, no delete` prevents modifying or deleting `refs/tags/v*`.
