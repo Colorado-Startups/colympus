@@ -1,6 +1,6 @@
 # Architecture
 
-`Colorado-Startups/colympus` builds cleanly on `@colorado-startups/character-kit` (`v1.7.0` for JS/CLI/UI; Linux Rust shell pinned to `v1.5.0`) while keeping all Colympus-specific roster definitions, multi-character coworking UI, Hermes-first host recipes, CLI auto-wiring, and Free Linux packaging inside one public Apache-2.0 repository.
+`Colorado-Startups/colympus` builds cleanly on `@colorado-startups/character-kit` (`v1.7.0` across JS/CLI/UI and the Linux Rust shell) while keeping all Colympus-specific roster definitions, multi-character coworking UI, Hermes-first host recipes, CLI auto-wiring, and Free Linux packaging inside one public Apache-2.0 repository.
 
 ```mermaid
 flowchart LR

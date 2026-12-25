@@ -466,7 +466,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 [[package]]
 name = "character-kit-core"
 version = "0.1.0"
-source = "git+https://github.com/Colorado-Startups/character-kit.git?tag=v1.5.0#5224e89e0ca9f124c51fe8ac07ad6f1a530f8b70"
+source = "git+https://github.com/Colorado-Startups/character-kit.git?tag=v1.7.0#9e62ff12eae7375c4796c9adffeb065108fb2479"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.4",
@@ -3591,7 +3591,7 @@ dependencies = [
 [[package]]
 name = "tauri-plugin-character-kit"
 version = "0.1.0"
-source = "git+https://github.com/Colorado-Startups/character-kit.git?tag=v1.5.0#5224e89e0ca9f124c51fe8ac07ad6f1a530f8b70"
+source = "git+https://github.com/Colorado-Startups/character-kit.git?tag=v1.7.0#9e62ff12eae7375c4796c9adffeb065108fb2479"
 dependencies = [
  "character-kit-core",
  "keyring",
