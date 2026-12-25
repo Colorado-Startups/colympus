@@ -23,10 +23,10 @@ test('install-linux.sh passes bash syntax check and dry-run matrix', () => {
     for (const method of ['appimage', 'deb']) {
       const out = execFileSync(
         'bash',
-        [INSTALLER, '--version', 'v1.1.0', '--arch', arch, '--method', method, '--dry-run'],
+        [INSTALLER, '--version', 'v1.2.0', '--arch', arch, '--method', method, '--dry-run'],
         { encoding: 'utf8' },
       );
-      assert.ok(out.includes('Version:   v1.1.0'));
+      assert.ok(out.includes('Version:   v1.2.0'));
       assert.ok(out.includes(`Arch:      ${arch}`));
       assert.ok(out.includes(`Method:    ${method}`));
       assert.ok(out.includes(`SHA256SUMS-${arch}.txt`));
@@ -35,7 +35,7 @@ test('install-linux.sh passes bash syntax check and dry-run matrix', () => {
 });
 
 test('install-linux.sh rejects malformed version tags and unsupported flags', () => {
-  for (const badVersion of ['../bad', 'v1;rm', 'main', '1.1.0']) {
+  for (const badVersion of ['../bad', 'v1;rm', 'main', '1.2.0']) {
     const res = spawnSync('bash', [INSTALLER, '--version', badVersion, '--dry-run'], {
       encoding: 'utf8',
     });
@@ -58,7 +58,7 @@ test('install-linux.sh performs offline SHA-256 verified AppImage install and cl
   try {
     execFileSync('mkdir', ['-p', fakeHome, srcDir]);
     const payload = '#!/bin/sh\necho colympus-test\n';
-    const assetName = 'Colympus_1.1.0_amd64.AppImage';
+    const assetName = 'Colympus_1.2.0_amd64.AppImage';
     const assetPath = join(srcDir, assetName);
     writeFileSync(assetPath, payload, 'utf8');
     chmodSync(assetPath, 0o755);
@@ -67,7 +67,7 @@ test('install-linux.sh performs offline SHA-256 verified AppImage install and cl
     const env = { ...process.env, HOME: fakeHome, XDG_DATA_HOME: join(fakeHome, '.local', 'share') };
     const installOut = execFileSync(
       'bash',
-      [INSTALLER, '--version', 'v1.1.0', '--arch', 'x64', '--method', 'appimage', '--source-dir', srcDir],
+      [INSTALLER, '--version', 'v1.2.0', '--arch', 'x64', '--method', 'appimage', '--source-dir', srcDir],
       { encoding: 'utf8', env },
     );
     assert.ok(installOut.includes(`Verified SHA-256 for ${assetName}`));
@@ -89,7 +89,7 @@ test('install-linux.sh performs offline SHA-256 verified AppImage install and cl
     const realHome = realpathSync(fakeHome);
     const relOut = execFileSync(
       'bash',
-      [INSTALLER, '--version', 'v1.1.0', '--arch', 'x64', '--method', 'appimage', '--source-dir', srcDir, '--install-dir', 'my apps'],
+      [INSTALLER, '--version', 'v1.2.0', '--arch', 'x64', '--method', 'appimage', '--source-dir', srcDir, '--install-dir', 'my apps'],
       { encoding: 'utf8', env, cwd: fakeHome },
     );
     assert.ok(relOut.includes(join(realHome, 'my apps', 'colympus')));
@@ -107,7 +107,7 @@ test('install-linux.sh fails closed on SHA-256 mismatch and unsafe filenames', (
   try {
     execFileSync('mkdir', ['-p', fakeHome, srcDir]);
     const env = { ...process.env, HOME: fakeHome, XDG_DATA_HOME: join(fakeHome, '.local', 'share') };
-    const assetName = 'Colympus_1.1.0_amd64.AppImage';
+    const assetName = 'Colympus_1.2.0_amd64.AppImage';
     writeFileSync(join(srcDir, assetName), 'tampered-bytes', 'utf8');
     writeFileSync(
       join(srcDir, 'SHA256SUMS-x64.txt'),
@@ -117,7 +117,7 @@ test('install-linux.sh fails closed on SHA-256 mismatch and unsafe filenames', (
 
     const mismatch = spawnSync(
       'bash',
-      [INSTALLER, '--version', 'v1.1.0', '--arch', 'x64', '--source-dir', srcDir],
+      [INSTALLER, '--version', 'v1.2.0', '--arch', 'x64', '--source-dir', srcDir],
       { encoding: 'utf8', env },
     );
     assert.notEqual(mismatch.status, 0);
@@ -131,7 +131,7 @@ test('install-linux.sh fails closed on SHA-256 mismatch and unsafe filenames', (
     );
     const traversal = spawnSync(
       'bash',
-      [INSTALLER, '--version', 'v1.1.0', '--arch', 'x64', '--source-dir', srcDir],
+      [INSTALLER, '--version', 'v1.2.0', '--arch', 'x64', '--source-dir', srcDir],
       { encoding: 'utf8', env },
     );
     assert.notEqual(traversal.status, 0);
@@ -144,7 +144,7 @@ test('install-linux.sh fails closed on SHA-256 mismatch and unsafe filenames', (
     );
     const leadingDash = spawnSync(
       'bash',
-      [INSTALLER, '--version', 'v1.1.0', '--arch', 'x64', '--source-dir', srcDir],
+      [INSTALLER, '--version', 'v1.2.0', '--arch', 'x64', '--source-dir', srcDir],
       { encoding: 'utf8', env },
     );
     assert.notEqual(leadingDash.status, 0);
