@@ -47,7 +47,7 @@ Live roadmap mirror matching exact priority and card order on [Project Board #48
 | `P2` | [`#7`](https://github.com/Colorado-Startups/colympus/issues/7) | Closed | `bug`, `ui` | Hide or disable Voice Input button when Web Speech API is absent and add `rec.onerror` handling |
 | `P2` | [`#15`](https://github.com/Colorado-Startups/colympus/issues/15) | Closed | `bug`, `ui` | Persist `handoffSelect` recipient changes and refine `trimDraftsToBudget` exact byte ranking |
 | `P3` | [`#18`](https://github.com/Colorado-Startups/colympus/issues/18) | Closed | `bug`, `linux` | Moved to Board `#48` card `PVTI_lADOE8y6T84BwP-RzhVDOi8` (single-instance window-focus guard blocked on `#5`) |
-| `P1` | [`#32`](https://github.com/Colorado-Startups/colympus/issues/32) | Closed | `art` | Sync canonical Linken 512px gold-octagon avatar (Decision 141, `PR #33` / `5660b67`; removed closed issue card from Board `#48`) |
+| `P1` | [`#32`](https://github.com/Colorado-Startups/colympus/issues/32) | Closed | (none) | Sync canonical Linken 512px gold-octagon avatar (Decision 141, `PR #33` / `5660b67`; removed closed issue card from Board `#48`) |
 | `P1` | [`#44`](https://github.com/Colorado-Startups/colympus/issues/44) | Closed | `bug`, `duplicate`, `linux`, `security`, `P1` | Closed as duplicate of `#39` and `#42` (stale `v1.5.0` wiki note carried over to `#42`) |
 | `P1` | [`#2`](https://github.com/Colorado-Startups/colympus/issues/2) | Closed | `bug`, `cli`, `ui` | Fix CLI symlink double-run, UTF-8 multibyte desk cap, wizard validation, and handoff draft isolation |
 
