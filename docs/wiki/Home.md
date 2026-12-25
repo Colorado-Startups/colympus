@@ -13,7 +13,7 @@ flowchart TB
 
 | Layer | Repository | Visibility | Scope |
 | --- | --- | --- | --- |
-| Coworking UI, Roster, CLI & Linux Shell | [`Colorado-Startups/colympus`](https://github.com/Colorado-Startups/colympus) | Public (`Apache-2.0`) | Shared coworking UI, Hermes-first setup wizard, `colympus-connect` CLI auto-wirer, and `$0` Free Linux `x64`/`arm64` desktop bundles ([`v1.1.0`](https://github.com/Colorado-Startups/colympus/releases/tag/v1.1.0)) |
+| Coworking UI, Roster, CLI & Linux Shell | [`Colorado-Startups/colympus`](https://github.com/Colorado-Startups/colympus) | Public (`Apache-2.0`) | Shared coworking UI, Hermes-first setup wizard, `colympus-connect` CLI auto-wirer, and `$0` Free Linux `x64`/`arm64` desktop bundles ([`v1.2.0`](https://github.com/Colorado-Startups/colympus/releases/tag/v1.2.0)) |
 | Shared Platform Base | [`Colorado-Startups/character-kit`](https://github.com/Colorado-Startups/character-kit) | Public (`Apache-2.0`) | Core Tauri plugin (`tauri-plugin-character-kit`), Worker MCP base, `19` non-PRC AI connectors, and Linux build workflows |
 
 ## 10 Hero Agents
@@ -39,4 +39,4 @@ flowchart TB
 | [[Architecture]] | Module layout, `@colorado-startups/character-kit` IPC seams, strict CSP, and adapter contract |
 | [[Autonomous-Developer-Runbook]] | Agent execution playbook: test commands, code invariants, Board `#48` vs Issues, DCO, and wiki mirror rules |
 | [[Security-and-Privacy]] | Write-only BYOK Keychain, per-provider cloud consent, Ollama loopback guard, Wax Seal approval window, and OSS purity checks |
-| [[Roadmap]] | Live mirror of ordered Board `#48` feature mini-plans (`PVTI_...`) and ordered open bug Issues (`#41`, `#42`, `#45`, `#5`) |
+| [[Roadmap]] | Live mirror of ordered Board `#48` feature mini-plans (`PVTI_...`) and open bug Issues (`#5` only) |
