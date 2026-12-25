@@ -347,13 +347,19 @@ export function initDesk(opts: {
       pushTranscript(activeCharacter, 'assistant', 'Speech input is unavailable in this webview.');
       return;
     }
+    const targetSlug = activeCharacter.slug;
     const rec = new Recognition();
     rec.lang = 'en-US';
     rec.interimResults = false;
     rec.maxAlternatives = 1;
     rec.onresult = (ev) => {
       const spoken = ev.results[0]?.[0]?.transcript ?? '';
-      if (spoken) promptInput.value = spoken;
+      if (!spoken.trim()) return;
+      draftsBySlug.set(targetSlug, spoken);
+      if (activeCharacter.slug === targetSlug) {
+        promptInput.value = spoken;
+      }
+      emitState();
     };
     rec.onerror = (ev) => {
       const reason = ev?.error || ev?.message || 'speech error';
