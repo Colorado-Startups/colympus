@@ -128,7 +128,7 @@ test('Tier 5 CLI auto-wirer writes and removes Hermes YAML config and exports Te
     const yaml = readFileSync(cfgPath, 'utf8');
     assert.ok(yaml.includes('mcp_servers:'));
     assert.ok(yaml.includes('legallas:'));
-    assert.ok(yaml.includes('https://legallas.example.workers.dev/mcp'));
+    assert.match(yaml, /^\s+url:\s+"https:\/\/legallas\.example\.workers\.dev\/mcp"$/m);
 
     const rmRes = wireClientConfig({
       clientId: 'hermes',
@@ -177,7 +177,7 @@ test('compiled dist-pkg binary works via symlink and dist-pkg/roster.mjs loads a
       { encoding: 'utf8' },
     );
     assert.equal(out.split('Updated').length - 1, 1, 'CLI must execute exactly once per invocation');
-    assert.ok(readFileSync(cfgPath, 'utf8').includes('https://legallas.coloradostartups.workers.dev/mcp'));
+    assert.match(readFileSync(cfgPath, 'utf8'), /^\s+url:\s+"https:\/\/legallas\.coloradostartups\.workers\.dev\/mcp"$/m);
 
     const rosterMod = await import(pathToFileURL(join(ROOT, 'dist-pkg', 'roster.mjs')).href);
     assert.equal(rosterMod.CHARACTERS.length, 10);
