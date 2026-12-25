@@ -512,6 +512,64 @@ button:disabled {
   width: 100%;
 }
 
+.wizard-probe-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.badge-probe {
+  background: var(--c-surface-2);
+  color: var(--c-text);
+  border-color: var(--c-border);
+}
+
+.badge-probe[data-state="probing"] {
+  background: var(--c-link-mist);
+  color: var(--c-link);
+  border-color: var(--c-link);
+}
+
+.badge-probe[data-state="connected"] {
+  background: var(--c-pine-mist);
+  color: var(--c-pine);
+  border-color: var(--c-pine);
+}
+
+.badge-probe[data-state="auth_required"] {
+  background: var(--c-molten);
+  color: var(--c-text);
+  border-color: var(--c-accent-ledge);
+}
+
+.badge-probe[data-state="error"] {
+  background: var(--c-danger-mist);
+  color: var(--c-danger);
+  border-color: var(--c-danger);
+}
+
+#wizardProbeStatus {
+  margin: 0;
+  font-size: 12px;
+  color: var(--c-text-dim);
+}
+
+#wizardProbeStatus[data-state="connected"] {
+  color: var(--c-pine);
+  font-weight: 700;
+}
+
+#wizardProbeStatus[data-state="auth_required"] {
+  color: var(--c-text);
+  font-weight: 700;
+}
+
+#wizardProbeStatus[data-state="error"] {
+  color: var(--c-danger);
+  font-weight: 700;
+}
+
 .featured-host {
   padding: 12px;
   border-radius: 10px;

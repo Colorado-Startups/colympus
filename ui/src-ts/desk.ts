@@ -1,4 +1,5 @@
 import type { CharacterKitIpc, DeskChatRequest, DeskProvider } from '@colorado-startups/character-kit/app';
+import { formatProbeSummary, type EndpointProbeResult } from './probe.ts';
 import type { UiCharacter } from './types.ts';
 
 type DeskMessage = DeskChatRequest['messages'][number];
@@ -15,6 +16,7 @@ export interface LiveDeskTurnResult {
 export interface DeskController {
   setCharacter(character: UiCharacter): void;
   setUnlocked(unlocked: boolean): void;
+  setConnectionStatus(result: EndpointProbeResult | null): void;
   loadPrompt(text: string): void;
   getMode(): DeskMode;
 }
@@ -169,6 +171,20 @@ export function initDesk(opts: {
   const promptInput = document.getElementById('deskPromptInput') as HTMLTextAreaElement;
   const micBtn = document.getElementById('micBtn') as HTMLButtonElement;
   const voiceBtn = document.getElementById('voiceBtn') as HTMLButtonElement;
+  const connectionBadge = document.getElementById('deskConnectionBadge') as HTMLElement | null;
+
+  const setConnectionStatus = (result: EndpointProbeResult | null): void => {
+    if (!connectionBadge) return;
+    if (!result) {
+      connectionBadge.dataset.state = 'sample';
+      connectionBadge.textContent = 'Sample Mode';
+      connectionBadge.title = formatProbeSummary(null);
+      return;
+    }
+    connectionBadge.dataset.state = result.state;
+    connectionBadge.textContent = result.label;
+    connectionBadge.title = formatProbeSummary(result);
+  };
 
   const ensureTranscript = (character: UiCharacter): TranscriptEntry[] => {
     let entries = transcriptsBySlug.get(character.slug);
@@ -465,6 +481,7 @@ export function initDesk(opts: {
     setUnlocked(unlocked: boolean): void {
       isUnlocked = unlocked;
     },
+    setConnectionStatus,
     loadPrompt(text: string): void {
       const existing = promptInput.value.trim();
       const next = existing ? `${existing}\n\n${text}` : text;

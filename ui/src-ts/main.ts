@@ -23,6 +23,7 @@ import { createColympusQuestController, renderXpBadge } from './quests.ts';
 import { createColympusStateStore } from './state.ts';
 import type { UiRosterManifest } from './types.ts';
 import {
+  getWizardProbeResult,
   renderWizardForCharacter,
   seedWizardUrls,
   setWizardNativeActions,
@@ -48,6 +49,7 @@ async function boot(): Promise<void> {
     ipc = createCharacterKitIpc();
   }
   const rawInvoke = globalThis.__TAURI__?.core?.invoke;
+  let deskRef: ReturnType<typeof initDesk> | null = null;
   setWizardNativeActions({
     saveDownload: ipc ? (name, bytes) => ipc.saveDownload(name, bytes) : null,
     wireHermes:
@@ -55,6 +57,12 @@ async function boot(): Promise<void> {
         ? (slug, mcpUrl) =>
             rawInvoke('wire_hermes_config', { slug, mcpUrl }) as Promise<HermesWireResult>
         : null,
+    fetchPublicHttps: ipc ? (url, maxBytes) => ipc.fetchPublicHttps(url, maxBytes) : null,
+    onProbeResult: (slug, result) => {
+      if (slug === activeSlug) {
+        deskRef?.setConnectionStatus(result);
+      }
+    },
   });
 
   const stateStore = createColympusStateStore(ipc);
@@ -173,6 +181,7 @@ async function boot(): Promise<void> {
       });
     },
   });
+  deskRef = desk;
 
   const draftState = createHandoffDraftState({
     draftsBySlug: persisted.handoffDraftsBySlug,
@@ -371,6 +380,7 @@ async function boot(): Promise<void> {
     heroStage?.render(active, unlocked, questController.snapshot());
     desk.setCharacter(active);
     desk.setUnlocked(unlocked);
+    desk.setConnectionStatus(getWizardProbeResult(active.slug));
     renderWizardForCharacter(active, manifest.featuredOssClientId);
     renderCurrentHandoffs();
   };

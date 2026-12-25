@@ -4,6 +4,13 @@ import {
   renderClientRecipe,
   type RenderedClientRecipe,
 } from '@colorado-startups/character-kit/registry';
+import {
+  formatProbeSummary,
+  probeHeroEndpoint,
+  validateProbeEndpointUrl,
+  type EndpointProbeResult,
+  type PublicHttpsFetcher,
+} from './probe.ts';
 import { buildBrowserTeammatePack } from './teammate-pack.ts';
 import type { UiCharacter } from './types.ts';
 
@@ -16,13 +23,19 @@ export interface HermesWireResult {
 export interface WizardNativeActions {
   saveDownload?: ((name: string, bytes: Uint8Array) => Promise<string>) | null;
   wireHermes?: ((slug: string, mcpUrl: string) => Promise<HermesWireResult>) | null;
+  fetchPublicHttps?: PublicHttpsFetcher | null;
+  onProbeResult?: ((slug: string, result: EndpointProbeResult | null) => void) | null;
 }
 
 const configuredUrlsBySlug = new Map<string, string>();
+const probeResultsBySlug = new Map<string, EndpointProbeResult>();
+const probeSeqBySlug = new Map<string, number>();
+const probeInFlightBySlug = new Set<string>();
 let boundSlug = '';
 let activeFeaturedHostId = 'hermes';
 let activeCharacterRef: UiCharacter | null = null;
 let boundInputEl: HTMLInputElement | null = null;
+let boundProbeBtnEl: HTMLButtonElement | null = null;
 let onUrlChangeHandler: ((slug: string, validUrl: string | null) => void) | null = null;
 let nativeActions: WizardNativeActions = {};
 
@@ -30,8 +43,19 @@ export function setWizardNativeActions(actions: WizardNativeActions): void {
   nativeActions = { ...actions };
 }
 
+export function getWizardProbeResult(slug: string): EndpointProbeResult | null {
+  return probeResultsBySlug.get(slug) ?? null;
+}
+
+export function clearWizardProbeCache(): void {
+  probeResultsBySlug.clear();
+  probeSeqBySlug.clear();
+  probeInFlightBySlug.clear();
+}
+
 export function seedWizardUrls(urls: Record<string, string>): void {
   configuredUrlsBySlug.clear();
+  clearWizardProbeCache();
   for (const [slug, url] of Object.entries(urls)) {
     if (slug && url) {
       configuredUrlsBySlug.set(slug, url);
@@ -376,6 +400,150 @@ function renderRecipes(character: UiCharacter, featuredHostId: string): void {
   }
 }
 
+function syncProbeUi(slug: string, rawUrl: string): void {
+  const probeBadge = document.getElementById('wizardConnectionBadge');
+  const probeBtn = document.getElementById('wizardProbeBtn') as HTMLButtonElement | null;
+  const probeStatus = document.getElementById('wizardProbeStatus');
+
+  const trimmed = rawUrl.trim();
+  const validation = trimmed ? validateProbeEndpointUrl(trimmed) : null;
+  const isProbing = probeInFlightBySlug.has(slug);
+  const cached = probeResultsBySlug.get(slug) ?? null;
+
+  if (probeBtn) {
+    probeBtn.disabled = !validation?.ok || isProbing;
+    probeBtn.textContent = isProbing ? 'Testing...' : 'Test Connection';
+  }
+
+  if (isProbing) {
+    if (probeBadge) {
+      probeBadge.dataset.state = 'probing';
+      probeBadge.textContent = 'Probing...';
+      probeBadge.title = 'Checking /mcp and /.well-known/agent-card.json';
+    }
+    if (probeStatus) {
+      probeStatus.dataset.state = 'probing';
+      probeStatus.textContent = 'Checking /mcp reachability and A2A agent card...';
+    }
+    return;
+  }
+
+  if (!trimmed) {
+    if (probeBadge) {
+      probeBadge.dataset.state = 'sample';
+      probeBadge.textContent = 'Sample Mode';
+      probeBadge.title = 'No endpoint configured. Running in Sample Mode.';
+    }
+    if (probeStatus) {
+      probeStatus.dataset.state = 'sample';
+      probeStatus.textContent = '';
+    }
+    return;
+  }
+
+  if (!validation?.ok) {
+    if (probeBadge) {
+      probeBadge.dataset.state = 'error';
+      probeBadge.textContent = 'Probe Blocked';
+      probeBadge.title = validation?.error ?? 'Invalid endpoint URL.';
+    }
+    if (probeStatus) {
+      probeStatus.dataset.state = 'error';
+      probeStatus.textContent = '';
+    }
+    return;
+  }
+
+  if (cached && cached.url === validation.url) {
+    const summary = formatProbeSummary(cached);
+    if (probeBadge) {
+      probeBadge.dataset.state = cached.state;
+      probeBadge.textContent = cached.label;
+      probeBadge.title = summary;
+    }
+    if (probeStatus) {
+      probeStatus.dataset.state = cached.state;
+      probeStatus.textContent = summary;
+    }
+    return;
+  }
+
+  if (probeBadge) {
+    probeBadge.dataset.state = 'sample';
+    probeBadge.textContent = 'Sample Mode';
+    probeBadge.title = 'Endpoint validated locally. Click Test Connection to verify live reachability.';
+  }
+  if (probeStatus) {
+    probeStatus.dataset.state = 'sample';
+    probeStatus.textContent = 'Click Test Connection to verify live /mcp and A2A agent-card.json reachability.';
+  }
+}
+
+async function runProbeForSlug(slug: string, rawUrl: string): Promise<void> {
+  const trimmed = rawUrl.trim();
+  const nextSeq = (probeSeqBySlug.get(slug) ?? 0) + 1;
+  probeSeqBySlug.set(slug, nextSeq);
+
+  if (!trimmed) {
+    probeInFlightBySlug.delete(slug);
+    probeResultsBySlug.delete(slug);
+    if (slug === boundSlug) {
+      syncProbeUi(slug, '');
+    }
+    nativeActions.onProbeResult?.(slug, null);
+    return;
+  }
+
+  const validation = validateProbeEndpointUrl(trimmed);
+  if (!validation.ok) {
+    probeInFlightBySlug.delete(slug);
+    const blocked: EndpointProbeResult = {
+      state: 'error',
+      url: null,
+      mcpStatus: null,
+      mcpDetail: validation.error,
+      label: 'Probe Blocked',
+      agentCard: null,
+      checkedAt: new Date().toISOString(),
+    };
+    probeResultsBySlug.set(slug, blocked);
+    if (slug === boundSlug) {
+      syncProbeUi(slug, trimmed);
+    }
+    nativeActions.onProbeResult?.(slug, blocked);
+    return;
+  }
+
+  probeInFlightBySlug.add(slug);
+  if (slug === boundSlug) {
+    syncProbeUi(slug, trimmed);
+  }
+  nativeActions.onProbeResult?.(slug, {
+    state: 'probing',
+    url: validation.url,
+    mcpStatus: null,
+    mcpDetail: 'Checking /mcp and /.well-known/agent-card.json...',
+    label: 'Probing...',
+    agentCard: null,
+    checkedAt: new Date().toISOString(),
+  });
+
+  const result = await probeHeroEndpoint({
+    rawUrl: trimmed,
+    fetchPublicHttps: nativeActions.fetchPublicHttps ?? null,
+  });
+
+  if (probeSeqBySlug.get(slug) !== nextSeq) {
+    return;
+  }
+  probeInFlightBySlug.delete(slug);
+  probeResultsBySlug.set(slug, result);
+  if (slug === boundSlug) {
+    syncProbeUi(slug, configuredUrlsBySlug.get(slug) ?? '');
+  }
+  nativeActions.onProbeResult?.(slug, result);
+}
+
 export function renderWizardForCharacter(
   character: UiCharacter,
   featuredHostId = 'hermes',
@@ -392,8 +560,21 @@ export function renderWizardForCharacter(
       boundInputEl = urlInput;
       urlInput.addEventListener('input', () => {
         if (!boundSlug || !activeCharacterRef) return;
-        configuredUrlsBySlug.set(boundSlug, urlInput.value);
+        const slug = boundSlug;
+        configuredUrlsBySlug.set(slug, urlInput.value);
+        // Cancel any stale in-flight probe and drop cached result when the URL changes.
+        const nextValidation = urlInput.value.trim()
+          ? validateProbeEndpointUrl(urlInput.value)
+          : null;
+        const cached = probeResultsBySlug.get(slug);
+        if (!nextValidation?.ok || !cached || cached.url !== nextValidation.url) {
+          probeSeqBySlug.set(slug, (probeSeqBySlug.get(slug) ?? 0) + 1);
+          probeInFlightBySlug.delete(slug);
+          probeResultsBySlug.delete(slug);
+          nativeActions.onProbeResult?.(slug, null);
+        }
         renderRecipes(activeCharacterRef, activeFeaturedHostId);
+        syncProbeUi(slug, urlInput.value);
         if (onUrlChangeHandler) {
           let validUrl: string | null = null;
           try {
@@ -401,11 +582,37 @@ export function renderWizardForCharacter(
           } catch {
             validUrl = null;
           }
-          onUrlChangeHandler(boundSlug, validUrl);
+          onUrlChangeHandler(slug, validUrl);
         }
+      });
+      urlInput.addEventListener('change', () => {
+        if (!boundSlug || !activeCharacterRef) return;
+        const slug = boundSlug;
+        const rawUrl = urlInput.value.trim();
+        if (!rawUrl) {
+          void runProbeForSlug(slug, '');
+          return;
+        }
+        if (!nativeActions.fetchPublicHttps) return;
+        const validation = validateProbeEndpointUrl(rawUrl);
+        if (!validation.ok) return;
+        const cached = probeResultsBySlug.get(slug);
+        if (cached && cached.url === validation.url) return;
+        void runProbeForSlug(slug, rawUrl);
       });
     }
   }
 
+  const probeBtn = document.getElementById('wizardProbeBtn') as HTMLButtonElement | null;
+  if (probeBtn && boundProbeBtnEl !== probeBtn) {
+    boundProbeBtnEl = probeBtn;
+    probeBtn.addEventListener('click', () => {
+      if (!boundSlug || probeInFlightBySlug.has(boundSlug)) return;
+      const rawUrl = configuredUrlsBySlug.get(boundSlug) ?? '';
+      void runProbeForSlug(boundSlug, rawUrl);
+    });
+  }
+
   renderRecipes(character, featuredHostId);
+  syncProbeUi(character.slug, configuredUrlsBySlug.get(character.slug) ?? '');
 }
