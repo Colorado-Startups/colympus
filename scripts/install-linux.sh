@@ -5,7 +5,7 @@
 set -euo pipefail
 
 REPO_SLUG="Colorado-Startups/colympus"
-DEFAULT_VERSION="v1.1.0"
+DEFAULT_VERSION="v1.2.0"
 VERSION="$DEFAULT_VERSION"
 ARCH=""
 METHOD="appimage"
@@ -21,7 +21,7 @@ Usage: install-linux.sh [OPTIONS]
 Install the Colympus open-source Linux desktop app with mandatory SHA-256 verification.
 
 Options:
-  --version <tag>       Release tag to install (default: v1.1.0)
+  --version <tag>       Release tag to install (default: v1.2.0)
   --arch <x64|arm64>    Target architecture (default: auto-detect via uname -m)
   --method <type>       Install method: appimage (default, user-local) or deb (apt-get/dpkg)
   --source-dir <dir>    Read SHA256SUMS-<arch>.txt and bundle from a local directory
@@ -40,7 +40,7 @@ die() {
 validate_version() {
   local v="$1"
   if [[ ! "$v" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9]+)*$ ]]; then
-    die "invalid version tag '$v' (expected semver tag like v1.1.0)"
+    die "invalid version tag '$v' (expected semver tag like v1.2.0)"
   fi
 }
 
