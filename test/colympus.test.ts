@@ -755,6 +755,106 @@ test('micBtn hides and disables when SpeechRecognition is absent and surfaces on
   }
 });
 
+test('SpeechRecognition onresult persists dictated drafts per character and ignores whitespace', async () => {
+  const { initDesk } = await import('../ui/src-ts/desk.ts');
+  const ids = [
+    'deskProviderSelect',
+    'deskModelInput',
+    'byokConsentBox',
+    'cloudConsentCheck',
+    'byokKeyInput',
+    'saveKeyBtn',
+    'deskTranscript',
+    'deskForm',
+    'deskPromptInput',
+    'micBtn',
+    'voiceBtn',
+  ];
+
+  type FakeSpeechEvent = { results: Array<Array<{ transcript: string }>> };
+  const instances: Array<{ onresult: ((ev: FakeSpeechEvent) => void) | null }> = [];
+  class MockRecognition {
+    lang = '';
+    interimResults = false;
+    maxAlternatives = 1;
+    onresult: ((ev: FakeSpeechEvent) => void) | null = null;
+    onerror = null;
+    constructor() {
+      instances.push(this);
+    }
+    start(): void {}
+  }
+
+  const prevDoc = globalThis.document;
+  const prevWin = Object.getOwnPropertyDescriptor(globalThis, 'window');
+
+  try {
+    const dom = createFakeDom(ids);
+    Object.defineProperty(globalThis, 'document', { value: dom.doc, configurable: true });
+    Object.defineProperty(globalThis, 'window', {
+      value: { webkitSpeechRecognition: MockRecognition },
+      configurable: true,
+    });
+
+    const states: Array<{ draftsBySlug: Record<string, string> }> = [];
+    const controller = initDesk({
+      ipc: null,
+      initialCharacter: CHARACTERS[0],
+      initialUnlocked: true,
+      onStateChange: (next) => {
+        states.push({ draftsBySlug: { ...next.draftsBySlug } });
+      },
+    });
+    const micBtn = dom.byId.get('micBtn')!;
+    const promptInput = dom.byId.get('deskPromptInput')!;
+
+    // Dictate for CHARACTERS[0]: updates input, persists immediately, survives character switches.
+    micBtn.dispatch('click');
+    const firstRec = instances[0];
+    assert.ok(firstRec?.onresult);
+    firstRec.onresult({ results: [[{ transcript: 'Summarize Q4 grant timeline' }]] });
+    assert.equal(promptInput.value, 'Summarize Q4 grant timeline');
+    assert.equal(states.length, 1);
+    assert.equal(states[0].draftsBySlug[CHARACTERS[0].slug], 'Summarize Q4 grant timeline');
+
+    // Whitespace-only transcripts do not overwrite existing drafts or emit state changes.
+    firstRec.onresult({ results: [[{ transcript: '   ' }]] });
+    assert.equal(promptInput.value, 'Summarize Q4 grant timeline');
+    assert.equal(states.length, 1);
+
+    // Switching away and back restores the persisted dictated draft.
+    controller.setCharacter(CHARACTERS[1]);
+    assert.equal(promptInput.value, '');
+    controller.setCharacter(CHARACTERS[0]);
+    assert.equal(promptInput.value, 'Summarize Q4 grant timeline');
+
+    // Late result after switching characters persists under the originating character without clobbering active input.
+    micBtn.dispatch('click');
+    const secondRec = instances[1];
+    assert.ok(secondRec?.onresult);
+    controller.setCharacter(CHARACTERS[1]);
+    promptInput.value = 'Draft for second hero';
+    secondRec.onresult({ results: [[{ transcript: 'Late dictation for first hero' }]] });
+    assert.equal(promptInput.value, 'Draft for second hero');
+    assert.equal(states.length, 2);
+    assert.equal(states[1].draftsBySlug[CHARACTERS[0].slug], 'Late dictation for first hero');
+
+    controller.setCharacter(CHARACTERS[0]);
+    assert.equal(promptInput.value, 'Late dictation for first hero');
+  } finally {
+    if (prevDoc === undefined) {
+      delete (globalThis as { document?: Document }).document;
+    } else {
+      Object.defineProperty(globalThis, 'document', { value: prevDoc, configurable: true });
+    }
+    if (prevWin) {
+      Object.defineProperty(globalThis, 'window', prevWin);
+    } else {
+      delete (globalThis as { window?: Window }).window;
+    }
+  }
+});
+
 test('Brand v5.10.0 lock, Hero Agents copy, and sunlit Mount Olympus light-only theme enforce Decisions 68, 69 & 147', () => {
   const brandLock = JSON.parse(readFileSync(join(ROOT, 'brand.lock.json'), 'utf8'));
   assert.equal(brandLock.repo, 'Colorado-Startups/brand');
