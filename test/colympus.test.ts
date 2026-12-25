@@ -1874,3 +1874,50 @@ test('wizard Antigravity recipe matches agy mcp add CLI syntax and @colorado-sta
     }
   }
 });
+
+test('desktop-linux build.rs declares explicit wire_hermes_config ACL and capabilities/default.json trims unused permissions', () => {
+  const buildRs = readFileSync(join(ROOT, 'desktop-linux', 'src-tauri', 'build.rs'), 'utf8');
+  assert.ok(buildRs.includes('tauri_build::try_build'));
+  assert.ok(buildRs.includes('AppManifest::new()'));
+  assert.ok(buildRs.includes('.commands(&["wire_hermes_config"])'));
+  assert.equal(buildRs.includes('tauri_build::build()'), false);
+
+  const defaultCap = JSON.parse(
+    readFileSync(join(ROOT, 'desktop-linux', 'src-tauri', 'capabilities', 'default.json'), 'utf8'),
+  ) as {
+    windows: string[];
+    permissions: Array<string | { identifier: string }>;
+  };
+  assert.deepEqual(defaultCap.windows, ['main']);
+  const permIds = defaultCap.permissions.map((p) => (typeof p === 'string' ? p : p.identifier));
+  assert.equal(permIds.includes('allow-wire-hermes-config'), true);
+  assert.equal(permIds.includes('character-kit:allow-iap-entitlements'), true);
+
+  const forbiddenPrefixes = [
+    'character-kit:allow-cf-',
+    'character-kit:allow-gh-',
+    'character-kit:allow-oauth-loopback-',
+    'character-kit:allow-approve-',
+  ];
+  const forbiddenExact = new Set([
+    'character-kit:allow-iap-catalog',
+    'character-kit:allow-iap-purchase',
+    'character-kit:allow-iap-restore',
+  ]);
+  for (const id of permIds) {
+    for (const prefix of forbiddenPrefixes) {
+      assert.equal(id.startsWith(prefix), false, `capabilities/default.json must omit unused ${id}`);
+    }
+    assert.equal(forbiddenExact.has(id), false, `capabilities/default.json must omit unused ${id}`);
+  }
+
+  const approveCap = JSON.parse(
+    readFileSync(join(ROOT, 'desktop-linux', 'src-tauri', 'capabilities', 'approve.json'), 'utf8'),
+  ) as {
+    windows: string[];
+    permissions: Array<string | { identifier: string }>;
+  };
+  assert.deepEqual(approveCap.windows, ['approve-*']);
+  const approveIds = approveCap.permissions.map((p) => (typeof p === 'string' ? p : p.identifier));
+  assert.equal(approveIds.includes('allow-wire-hermes-config'), false);
+});
