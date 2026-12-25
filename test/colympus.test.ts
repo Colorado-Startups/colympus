@@ -2057,3 +2057,289 @@ test('desktop-linux build.rs declares explicit wire_hermes_config ACL and capabi
   const approveIds = approveCap.permissions.map((p) => (typeof p === 'string' ? p : p.identifier));
   assert.equal(approveIds.includes('allow-wire-hermes-config'), false);
 });
+
+test('probeHeroEndpoint enforces HTTPS/private/PRC/loopback guards, zero unconfigured calls, and classifies Linken MCP + A2A responses', async () => {
+  const { formatProbeSummary, probeHeroEndpoint, validateProbeEndpointUrl } = await import('../ui/src-ts/probe.ts');
+  const calls: Array<{ url: string; maxBytes: number | null | undefined }> = [];
+  const record = (handler: (url: string) => Promise<{ status?: number; bodyPrefix?: string }>) => {
+    return async (url: string, maxBytes?: number | null) => {
+      calls.push({ url, maxBytes });
+      return handler(url);
+    };
+  };
+
+  // Empty URL makes 0 network calls and stays in Sample Mode.
+  const emptyRes = await probeHeroEndpoint({
+    rawUrl: '   ',
+    fetchPublicHttps: record(async () => ({ status: 200 })),
+  });
+  assert.equal(emptyRes.state, 'sample');
+  assert.equal(emptyRes.label, 'Sample Mode');
+  assert.equal(calls.length, 0);
+
+  // Blocked URLs make 0 network calls.
+  const blockedUrls = [
+    'http://linken.coloradostartups.workers.dev/mcp',
+    'https://user:pass@linken.coloradostartups.workers.dev/mcp',
+    'https://example.com/mcp',
+    'https://demo.example./mcp',
+    'https://localhost/mcp',
+    'https://app.localhost/mcp',
+    'https://printer.local/mcp',
+    'https://secret.internal/mcp',
+    'https://127.0.0.1/mcp',
+    'https://10.0.0.1/mcp',
+    'https://172.16.0.5/mcp',
+    'https://192.168.1.10/mcp',
+    'https://169.254.169.254/latest/meta-data',
+    'https://100.64.0.1/mcp',
+    'https://[::1]/mcp',
+    'https://[fc00::1]/mcp',
+    'https://[fe80::1]/mcp',
+    'https://[::ffff:127.0.0.1]/mcp',
+    'https://api.deepseek.com/mcp',
+  ];
+  for (const bad of blockedUrls) {
+    const check = validateProbeEndpointUrl(bad);
+    assert.equal(check.ok, false, `Expected blocked probe URL: ${bad}`);
+    const res = await probeHeroEndpoint({
+      rawUrl: bad,
+      fetchPublicHttps: record(async () => ({ status: 200 })),
+    });
+    assert.equal(res.state, 'error', `Expected error state for ${bad}`);
+    assert.equal(res.label, 'Probe Blocked', `Expected Probe Blocked for ${bad}`);
+  }
+  assert.equal(calls.length, 0, 'Blocked URLs must never call fetchPublicHttps');
+
+  const linkenUrl = 'https://linken.coloradostartups.workers.dev/mcp';
+  const linkenCardUrl = 'https://linken.coloradostartups.workers.dev/.well-known/agent-card.json';
+
+  // Browser preview (no native IPC bridge) stays in Sample Mode with 0 network calls.
+  const noIpcRes = await probeHeroEndpoint({ rawUrl: linkenUrl, fetchPublicHttps: null });
+  assert.equal(noIpcRes.state, 'unavailable');
+  assert.equal(noIpcRes.label, 'Sample Mode');
+  assert.equal(calls.length, 0);
+
+  // 200 JSON /mcp + 200 A2A agent-card.json.
+  calls.length = 0;
+  const ok200 = await probeHeroEndpoint({
+    rawUrl: linkenUrl,
+    fetchPublicHttps: record(async (url) => {
+      if (url === linkenUrl) {
+        return {
+          status: 200,
+          bodyPrefix: JSON.stringify({ service: 'linken-mcp', mcp_protocol_version: '2025-11-25' }),
+        };
+      }
+      if (url === linkenCardUrl) {
+        return {
+          status: 200,
+          bodyPrefix: JSON.stringify({ name: 'Linken', protocolVersion: 'a2a/1.0', skills: [{ id: 'signal' }, { id: 'post' }] }),
+        };
+      }
+      return { status: 404 };
+    }),
+  });
+  assert.equal(ok200.state, 'connected');
+  assert.equal(ok200.label, 'Connected');
+  assert.equal(ok200.mcpStatus, 200);
+  assert.ok(ok200.mcpDetail.includes('linken-mcp'));
+  assert.equal(ok200.agentCard?.reachable, true);
+  assert.equal(ok200.agentCard?.name, 'Linken');
+  assert.equal(ok200.agentCard?.skillsCount, 2);
+  assert.equal(calls.length, 2);
+  assert.ok(formatProbeSummary(ok200).includes('A2A card: reachable (Linken, a2a/1.0, 2 skills)'));
+
+  // 405 POST-only Streamable HTTP /mcp + 200 A2A card.
+  const ok405 = await probeHeroEndpoint({
+    rawUrl: linkenUrl,
+    fetchPublicHttps: record(async (url) => (url === linkenUrl
+      ? { status: 405, bodyPrefix: '' }
+      : { status: 200, bodyPrefix: JSON.stringify({ name: 'Linken', version: '1.2.0', skills: [{ id: 's1' }] }) })),
+  });
+  assert.equal(ok405.state, 'connected');
+  assert.equal(ok405.label, 'Connected');
+  assert.ok(ok405.mcpDetail.includes('POST-only'));
+  assert.equal(ok405.agentCard?.reachable, true);
+
+  // 200 /mcp + 404 optional agent-card.json stays Connected.
+  const card404 = await probeHeroEndpoint({
+    rawUrl: linkenUrl,
+    fetchPublicHttps: record(async (url) => (url === linkenUrl ? { status: 200, bodyPrefix: '{}' } : { status: 404 })),
+  });
+  assert.equal(card404.state, 'connected');
+  assert.equal(card404.agentCard?.reachable, false);
+  assert.equal(card404.agentCard?.status, 404);
+
+  // 401 -> auth_required; 302 redirect -> error; 503 -> error.
+  const auth401 = await probeHeroEndpoint({
+    rawUrl: linkenUrl,
+    fetchPublicHttps: record(async () => ({ status: 401 })),
+  });
+  assert.equal(auth401.state, 'auth_required');
+  assert.equal(auth401.label, 'Auth Required');
+
+  const redir302 = await probeHeroEndpoint({
+    rawUrl: linkenUrl,
+    fetchPublicHttps: record(async () => ({ status: 302 })),
+  });
+  assert.equal(redir302.state, 'error');
+  assert.ok(redir302.mcpDetail.includes('redirects are disabled'));
+
+  const err503 = await probeHeroEndpoint({
+    rawUrl: linkenUrl,
+    fetchPublicHttps: record(async () => ({ status: 503 })),
+  });
+  assert.equal(err503.state, 'error');
+  assert.ok(err503.mcpDetail.includes('503'));
+
+  // Bounded timeout classifies as error without hanging.
+  calls.length = 0;
+  const timedOut = await probeHeroEndpoint({
+    rawUrl: linkenUrl,
+    timeoutMs: 25,
+    fetchPublicHttps: record(() => new Promise(() => {})),
+  });
+  assert.equal(timedOut.state, 'error');
+  assert.ok(timedOut.mcpDetail.includes('timed out'));
+  assert.equal(calls.length, 1, 'Timeout on /mcp must skip agent-card follow-up');
+});
+
+test('wizard probe button syncs Direct Desk connection badge, keeps strict CSP, and never persists probe state', async () => {
+  const { initDesk } = await import('../ui/src-ts/desk.ts');
+  const {
+    clearWizardProbeCache,
+    getWizardProbeResult,
+    renderWizardForCharacter,
+    seedWizardUrls,
+    setWizardNativeActions,
+  } = await import('../ui/src-ts/wizard.ts');
+  const { sanitizePersistedState } = await import('../ui/src-ts/state.ts');
+
+  const linken = CHARACTERS.find((c) => c.slug === 'linken')!;
+  const other = CHARACTERS.find((c) => c.slug !== 'linken')!;
+  const linkenUrl = 'https://linken.coloradostartups.workers.dev/mcp';
+  const linkenCardUrl = 'https://linken.coloradostartups.workers.dev/.well-known/agent-card.json';
+
+  const dom = createFakeDom([
+    'wizardMcpUrlInput',
+    'wizardUrlStatus',
+    'wizardProbeBtn',
+    'wizardConnectionBadge',
+    'wizardProbeStatus',
+    'featuredHostCard',
+    'otherHostsList',
+    'deskProviderSelect',
+    'deskModelInput',
+    'byokConsentBox',
+    'byokConsentCopy',
+    'cloudConsentCheck',
+    'byokConsentCheckLabel',
+    'byokKeyInput',
+    'saveKeyBtn',
+    'deskTranscript',
+    'deskForm',
+    'deskPromptInput',
+    'micBtn',
+    'voiceBtn',
+    'deskConnectionBadge',
+  ]);
+  const prevDoc = globalThis.document;
+  Object.defineProperty(globalThis, 'document', { value: dom.doc, configurable: true });
+
+  const ipcCalls: string[] = [];
+  try {
+    seedWizardUrls({});
+    const desk = initDesk({
+      ipc: null,
+      initialCharacter: linken,
+      initialUnlocked: true,
+    });
+    setWizardNativeActions({
+      fetchPublicHttps: async (url) => {
+        ipcCalls.push(url);
+        if (url === linkenUrl) {
+          return { status: 405, bodyPrefix: '' };
+        }
+        if (url === linkenCardUrl) {
+          return {
+            status: 200,
+            bodyPrefix: JSON.stringify({ name: 'Linken', protocolVersion: 'a2a/1.0', skills: [{ id: 'signal' }] }),
+          };
+        }
+        return { status: 404 };
+      },
+      onProbeResult: (slug, result) => {
+        if (slug === 'linken') {
+          desk.setConnectionStatus(result);
+        }
+      },
+    });
+
+    const urlInput = dom.byId.get('wizardMcpUrlInput')!;
+    const probeBtn = dom.byId.get('wizardProbeBtn')!;
+    const wizardBadge = dom.byId.get('wizardConnectionBadge')!;
+    const probeStatus = dom.byId.get('wizardProbeStatus')!;
+    const deskBadge = dom.byId.get('deskConnectionBadge')!;
+
+    renderWizardForCharacter(linken, 'hermes');
+    assert.equal(probeBtn.disabled, true);
+    assert.equal(wizardBadge.dataset.state, 'sample');
+    assert.equal(wizardBadge.textContent, 'Sample Mode');
+    desk.setConnectionStatus(getWizardProbeResult(linken.slug));
+    assert.equal(deskBadge.dataset.state, 'sample');
+    assert.equal(deskBadge.textContent, 'Sample Mode');
+    assert.equal(ipcCalls.length, 0, 'Unconfigured render must make 0 outbound calls');
+
+    // Typing a valid URL enables Test Connection without triggering network calls.
+    urlInput.value = linkenUrl;
+    urlInput.dispatch('input');
+    assert.equal(probeBtn.disabled, false);
+    assert.equal(ipcCalls.length, 0, 'Typing must make 0 outbound calls');
+
+    // Explicit click runs the probe and flips both badges to Connected.
+    probeBtn.dispatch('click');
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(ipcCalls, [linkenUrl, linkenCardUrl]);
+    assert.equal(wizardBadge.dataset.state, 'connected');
+    assert.equal(wizardBadge.textContent, 'Connected');
+    assert.equal(deskBadge.dataset.state, 'connected');
+    assert.equal(deskBadge.textContent, 'Connected');
+    assert.ok(probeStatus.textContent.includes('A2A card: reachable'));
+
+    // Switching to an unconfigured teammate resets badges to Sample Mode.
+    desk.setCharacter(other);
+    desk.setConnectionStatus(getWizardProbeResult(other.slug));
+    renderWizardForCharacter(other, 'hermes');
+    assert.equal(wizardBadge.dataset.state, 'sample');
+    assert.equal(wizardBadge.textContent, 'Sample Mode');
+    assert.equal(deskBadge.dataset.state, 'sample');
+    assert.equal(deskBadge.textContent, 'Sample Mode');
+    assert.equal(probeBtn.disabled, true);
+
+    // State allowlist stays exactly 10 fields with zero probe/secret keys.
+    const dirty = {
+      schemaVersion: 1,
+      activeSlug: 'linken',
+      probeResultsBySlug: { linken: { state: 'connected' } },
+      apiKey: 'not-allowed',
+    } as unknown as Parameters<typeof sanitizePersistedState>[0];
+    const clean = sanitizePersistedState(dirty);
+    assert.equal(Object.keys(clean).length, 10);
+    assert.equal('probeResultsBySlug' in clean, false);
+    assert.equal('apiKey' in clean, false);
+
+    // Strict CSP remains unchanged.
+    const html = readFileSync(join(ROOT, 'ui', 'index.html'), 'utf8');
+    assert.ok(html.includes("connect-src 'self' ipc: http://ipc.localhost;"));
+  } finally {
+    clearWizardProbeCache();
+    seedWizardUrls({});
+    setWizardNativeActions({});
+    if (prevDoc === undefined) {
+      delete (globalThis as { document?: Document }).document;
+    } else {
+      Object.defineProperty(globalThis, 'document', { value: prevDoc, configurable: true });
+    }
+  }
+});
