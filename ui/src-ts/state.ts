@@ -3,6 +3,7 @@ import {
   type CharacterKitIpc,
   type DeskProvider,
 } from '@colorado-startups/character-kit/app';
+import { isBlockedPrcHost } from '@colorado-startups/character-kit/registry';
 import type { DeskMode } from './desk.ts';
 import type { HandoffDraftEntry } from './handoff-state.ts';
 import type { RecalledHandoffDraft } from './handoffs.ts';
@@ -59,13 +60,30 @@ export const DEFAULT_PERSISTED_STATE: PersistedColympusState = {
 export function validatePersistedMcpUrl(rawUrl: string): string | null {
   const clean = rawUrl.trim();
   if (!clean) return null;
+  for (let i = 0; i < clean.length; i += 1) {
+    const code = clean.charCodeAt(i);
+    if (
+      code <= 32 ||
+      code === 127 ||
+      code === 34 ||
+      code === 39 ||
+      code === 92 ||
+      code === 96 ||
+      code === 36
+    ) {
+      return null;
+    }
+  }
   try {
     const parsed = new URL(clean);
     if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !parsed.hostname) {
       return null;
     }
-    const host = parsed.hostname.toLowerCase();
+    const host = parsed.hostname.toLowerCase().replace(/\.+$/, '');
     if (host === 'example.com' || host.endsWith('.example') || host.includes('.example.')) {
+      return null;
+    }
+    if (isBlockedPrcHost(host)) {
       return null;
     }
     return parsed.toString();
