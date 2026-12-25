@@ -881,6 +881,42 @@ test('state persistence saves validated URLs, explicit consent, models, and draf
   assert.equal(afterRecalledTrim.handoffDraftsBySlug.linken?.summary, 'Keep this handoff');
 });
 
+test('validatePersistedMcpUrl and sanitizePersistedState reject trailing-dot placeholders, PRC hosts, and unsafe characters', async () => {
+  const { sanitizePersistedState, validatePersistedMcpUrl } = await import('../ui/src-ts/state.ts');
+  const validUrl = 'https://legallas.coloradostartups.workers.dev/mcp';
+  assert.equal(validatePersistedMcpUrl(validUrl), validUrl);
+
+  const rejectedUrls = [
+    'https://example.com./mcp',
+    'https://demo.example./mcp',
+    'https://sub.example.org./mcp',
+    'https://api.deepseek.com/mcp',
+    'https://api.deepseek.com./mcp',
+    'https://mcp.example.cn/mcp',
+    'https://legallas.coloradostartups.workers.dev/mcp"evil',
+    "https://legallas.coloradostartups.workers.dev/mcp'evil",
+    'https://legallas.coloradostartups.workers.dev/mcp$evil',
+    'https://legallas.coloradostartups.workers.dev/mcp`evil',
+    'https://legallas.coloradostartups.workers.dev/mcp\\evil',
+    'https://legallas.coloradostartups.workers.dev/mcp\nevil',
+    'https://legallas.coloradostartups.workers.dev/mcp evil',
+    'https://legallas.coloradostartups.workers.dev/mcp\x7fevil',
+  ];
+  for (const bad of rejectedUrls) {
+    assert.equal(validatePersistedMcpUrl(bad), null, `Expected ${JSON.stringify(bad)} to be rejected`);
+  }
+
+  const sanitized = sanitizePersistedState({
+    wizardUrlsBySlug: {
+      legallas: validUrl,
+      trailing_dot: 'https://example.com./mcp',
+      prc_host: 'https://api.deepseek.com/mcp',
+      unsafe_char: 'https://legallas.coloradostartups.workers.dev/mcp$evil',
+    },
+  });
+  assert.deepEqual(sanitized.wizardUrlsBySlug, { legallas: validUrl });
+});
+
 test('bindHandoffDraftInputs persists recipient-only handoffSelect changes immediately via state_save', async () => {
   const { bindHandoffDraftInputs, createHandoffDraftState } = await import('../ui/src-ts/handoff-state.ts');
   const { createColympusStateStore } = await import('../ui/src-ts/state.ts');
