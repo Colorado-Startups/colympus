@@ -2,19 +2,16 @@
 // Sunlit Studio Terrace: Interactive Sample-Mode mini-games and GitHub + Crusoe l40s-48gb.1x onboarding.
 // Strict CSP: pure DOM APIs only (zero innerHTML, zero inline scripts, zero dark mode).
 
+import {
+  computeWorkspaceDiskGib,
+  CRUSOE_L40S_SPEC,
+  estimateCrusoeCosts,
+} from '../../runtime/crusoe.ts';
 import type { UiCharacter } from './types.ts';
 
-export const CRUSOE_HOURLY_USD = 1.5;
-export const CRUSOE_DISK_USD_PER_GIB_MONTH = 0.08;
-export const CRUSOE_OS_DISK_GB = 128;
-
-export const CREATIVE_MODEL_GIB: Readonly<Record<string, number>> = Object.freeze({
-  magelin: 16,
-  vidionys: 32,
-  foloki: 8,
-  songstrider: 16,
-  vocalrie: 8,
-});
+export const CRUSOE_HOURLY_USD = CRUSOE_L40S_SPEC.hourlyUsd;
+export const CRUSOE_DISK_USD_PER_GIB_MONTH = CRUSOE_L40S_SPEC.diskMonthlyUsdPerGib;
+export const CRUSOE_OS_DISK_GB = CRUSOE_L40S_SPEC.osDiskGb;
 
 export interface CrusoeStepDef {
   readonly id: number;
@@ -77,8 +74,7 @@ export const ONBOARDING_STEPS: readonly CrusoeStepDef[] = Object.freeze([
 ]);
 
 export function computeCrusoeWorkspaceGib(modelGib: number): number {
-  const safe = Number.isFinite(modelGib) && modelGib > 0 ? modelGib : 0;
-  return Math.max(150, Math.ceil((safe * 1.2 + 80) / 50) * 50);
+  return computeWorkspaceDiskGib(modelGib);
 }
 
 export function computeCrusoeMonthlyDiskUsd(workspaceGib: number): number {
@@ -160,12 +156,17 @@ function makeEl<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
+let previewAudioCtx: AudioContext | null = null;
+
 function playPreviewTone(freq: number, dur = 0.14): void {
   try {
     const Ctor = (globalThis as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }).AudioContext
       ?? (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return;
-    const ctx = new Ctor();
+    if (!previewAudioCtx) {
+      previewAudioCtx = new Ctor();
+    }
+    const ctx = previewAudioCtx;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'triangle';
@@ -439,7 +440,7 @@ function buildCrusoeOnboardingCard(character: UiCharacter): HTMLElement {
   const estBox = makeEl('div', 'terrace-estimator');
   const estModelGib = character.creative?.estModelGib ?? 16;
   const workspaceGib = computeCrusoeWorkspaceGib(estModelGib);
-  const monthlyUsd = computeCrusoeMonthlyDiskUsd(workspaceGib);
+  const monthlyUsd = estimateCrusoeCosts(estModelGib, 'running').monthlyDiskUsd;
   estBox.appendChild(
     makeEl(
       'p',

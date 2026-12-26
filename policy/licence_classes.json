@@ -1,6 +1,6 @@
 {
   "schema": "licence-classes/1",
-  "about": "The licence classes a licences.json entry may declare. Rules live here as data; policy/licence_policy.py reads this file and decides default, opt-in or refuse. Each class lists example licences for people to read; the self-test in licence_policy.py seeds its own cases. Named approvals under use-restricted follow decision 28 (read 2026-10-18). Named approvals under revenue-capped follow decision 36 Pragmatic Open-Source Standard (verified 2026-12-25). Sources: each example's own licence page, read 2026-10-18 by the orchestrator's research pass, and decision 36 verified 2026-12-25.",
+  "about": "The licence classes a licences.json entry may declare. Rules live here as data; policy/licence-policy.ts (and character-kit policy/licence_policy.py) read this file and decide default, opt-in or refuse. Each class lists example licences for people to read; the self-test verifies the cases. Named approvals under use-restricted follow decision 28 (read 2026-10-18). Named approvals under revenue-capped follow decision 36 Pragmatic Open-Source Standard (verified 2026-12-25). Sources: each example's own licence page, read 2026-10-18, and decision 36 verified 2026-12-25.",
   "classes": {
     "unrestricted": {
       "meaning": "Commercial use of the model and its outputs with no revenue cap and no territory limit. Attribution or notice duties may apply.",
@@ -23,7 +23,7 @@
       "approved_defaults": {
         "dinov3-license": {
           "version": "Last Updated: August 19, 2025",
-          "by": "Paul Foley, in the founder-packages orchestrator session",
+          "by": "Colorado Startups maintainer (decision 28)",
           "date": "2026-10-18"
         }
       }
@@ -42,21 +42,21 @@
         "flux-kommunity-1.0": {
           "version": "1.0",
           "revenue_cap_usd": 5000000,
-          "by": "Paul Foley, in the founder-packages orchestrator session (decision 36)",
+          "by": "Colorado Startups maintainer (decision 36)",
           "date": "2026-12-25"
         },
         "ltx-2-community": {
           "version": "2.x",
           "revenue_cap_usd": 10000000,
           "ai_label_required": true,
-          "by": "Paul Foley, in the founder-packages orchestrator session (decision 36)",
+          "by": "Colorado Startups maintainer (decision 36)",
           "date": "2026-12-25"
         },
         "stability-community": {
           "version": "Stability AI Community License",
           "revenue_cap_usd": 1000000,
           "attribution_required": true,
-          "by": "Paul Foley, in the founder-packages orchestrator session (decision 36)",
+          "by": "Colorado Startups maintainer (decision 36)",
           "date": "2026-12-25"
         }
       }

@@ -184,7 +184,7 @@ async function withFakeDocumentAsync<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-test('all 10 bundled GLBs exist in ui/models and ui/dist/models, stay <= 1.5 MB, and pass glTF validation', () => {
+test('all 15 bundled GLBs exist in ui/models and ui/dist/models, stay <= 1.5 MB, and pass glTF validation', () => {
   assert.equal(CHARACTERS.length, 15);
   const propSet = new Set<string>(NPC_PROP_IDS);
 
