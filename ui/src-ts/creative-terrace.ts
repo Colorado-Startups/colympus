@@ -48,28 +48,28 @@ export const ONBOARDING_STEPS: readonly CrusoeStepDef[] = Object.freeze([
     label: '3. Provision',
     title: 'Step 3: Wax Seal & Provision VM',
     detail: 'Confirm the SHA-256 plan digest before creating the blank-checked ext4 disk and l40s-48gb.1x VM (60m auto-shutdown).',
-    command: 'bash crusoe/create-vm.sh # curated ubuntu22.04-nvidia-pcie-docker:latest',
+    command: '# Preview template (run from character-kit runtime/crusoe/): bash create-vm.sh',
   },
   {
     id: 4,
     label: '4. Licences',
     title: 'Step 4: Fail-Closed Licence Gate',
     detail: 'Read every model licence over ssh -t and type accept before downloading a single byte. Optional HF_TOKEN uses mode 0600.',
-    command: 'ssh -t ubuntu@<public_ip> sudo bash /var/tmp/fp-incoming/startup.sh accept',
+    command: '# Preview template: ssh -t ubuntu@<public_ip> sudo bash /var/tmp/crusoe-incoming/startup.sh accept',
   },
   {
     id: 5,
     label: '5. Tunnel',
     title: 'Step 5: Loopback SSH Tunnel',
     detail: 'ComfyUI binds strictly to 127.0.0.1:8188 with no CORS header and ComfyUI-Manager security_level = strong.',
-    command: 'ssh -N -L 8188:127.0.0.1:8188 -o UserKnownHostsFile=launcher/.known_hosts-<vm> ubuntu@<public_ip>',
+    command: '# Preview template: ssh -N -L 8188:127.0.0.1:8188 -o UserKnownHostsFile=~/.ssh/known_hosts-<vm> ubuntu@<public_ip>',
   },
   {
     id: 6,
     label: '6. Operate',
     title: 'Step 6: Pause, Resume & Delete',
     detail: 'Stop halts GPU billing ($1.50/hr); OS (128 GB) + /workspace disks keep billing ($0.08/GiB-mo) until deleted.',
-    command: 'bash crusoe/stop-vm.sh <vm>  |  bash crusoe/delete-vm.sh <vm>',
+    command: '# Preview template (character-kit runtime/crusoe/): bash stop-vm.sh <vm> | bash delete-vm.sh <vm>',
   },
 ]);
 
@@ -167,6 +167,9 @@ function playPreviewTone(freq: number, dur = 0.14): void {
       previewAudioCtx = new Ctor();
     }
     const ctx = previewAudioCtx;
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'triangle';

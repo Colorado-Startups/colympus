@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { decideLicence, loadLicenceClasses } from '../policy/licence-policy.ts';
 import { computeWorkspaceDiskGib, CRUSOE_L40S_SPEC, estimateCrusoeCosts } from '../runtime/crusoe.ts';
 import { CHARACTERS, ROSTER_MANIFEST } from '../roster/index.ts';
@@ -54,7 +57,7 @@ test('all 5 Creative Hero Agents pass Pragmatic OSS decideLicence() === default 
   assert.equal(decideLicence({ id: 'mmaudio', class: 'noncommercial' }, classes), 'refuse');
 });
 
-test('Crusoe l40s-48gb.1x disk sizing and billing formulas match launcher/launch.sh', () => {
+test('Crusoe l40s-48gb.1x disk sizing and billing formulas match runtime spec', () => {
   assert.equal(computeWorkspaceDiskGib(16), 150);
   assert.equal(computeWorkspaceDiskGib(80), 200);
   assert.equal(computeCrusoeWorkspaceGib(80), 200);
@@ -66,6 +69,12 @@ test('Crusoe l40s-48gb.1x disk sizing and billing formulas match launcher/launch
     monthlyDiskUsd: 26.24,
   });
   assert.equal(estimateCrusoeCosts(80, 'deleted').monthlyDiskUsd, 0);
+
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  const hermesRs = readFileSync(join(root, 'desktop-linux', 'src-tauri', 'src', 'hermes.rs'), 'utf8');
+  for (const c of CHARACTERS) {
+    assert.ok(hermesRs.includes(`"${c.slug}"`), `hermes.rs missing ALLOWED_TEAMMATE_SLUGS entry for ${c.slug}`);
+  }
 });
 
 test('Vidionys Clause 5 gate and Vocalrie Decision 30 voice-cloning consent gate fail closed', () => {

@@ -22,6 +22,11 @@ pub const ALLOWED_TEAMMATE_SLUGS: &[&str] = &[
     "perkules",
     "resourzeus",
     "webseidon",
+    "magelin",
+    "vidionys",
+    "foloki",
+    "songstrider",
+    "vocalrie",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
