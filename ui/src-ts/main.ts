@@ -5,6 +5,7 @@ import {
   type EntitlementSnapshot,
   type RosterHandoff,
 } from '@colorado-startups/character-kit/app';
+import { renderCreativeTerrace } from './creative-terrace.ts';
 import { initDesk } from './desk.ts';
 import {
   bindHandoffDraftInputs,
@@ -132,6 +133,7 @@ async function boot(): Promise<void> {
 
   const rosterList = document.getElementById('rosterList') as HTMLElement;
   const heroEl = document.getElementById('activeHero') as HTMLElement;
+  const creativeTerraceEl = document.getElementById('creativeTerracePanel') as HTMLElement | null;
   const unlockSummary = document.getElementById('unlockSummary') as HTMLElement;
   const xpBadge = document.getElementById('xpBadge') as HTMLElement | null;
 
@@ -378,6 +380,7 @@ async function boot(): Promise<void> {
     const unlocked = isSlugUnlocked(active.slug);
     renderRoster();
     heroStage?.render(active, unlocked, questController.snapshot());
+    renderCreativeTerrace(creativeTerraceEl, active);
     desk.setCharacter(active);
     desk.setUnlocked(unlocked);
     desk.setConnectionStatus(getWizardProbeResult(active.slug));

@@ -31,7 +31,9 @@ flowchart LR
 
 | Path | Role | Output / Notes |
 | --- | --- | --- |
-| `roster/characters.json` | Canonical manifest for all 10 teammates, `featuredOssClientId` (`"hermes"`), `endowedXp` (`850`), `xpPerLevel` (`500`), trigger-tagged quests (`desk_turn` / `handoff_complete`), sample replies, and handoff targets | Copied to `ui/dist/roster/characters.json` |
+| `roster/characters.json` | Canonical manifest for all 15 Hero Agents (`10` Hall + `5` Creative Studio Terrace), `featuredOssClientId` (`"hermes"`), `endowedXp` (`850`), `xpPerLevel` (`500`), trigger-tagged quests (`desk_turn` / `handoff_complete`), sample replies, and handoff targets | Copied to `ui/dist/roster/characters.json` |
+| `policy/`, `runtime/crusoe.ts` | Pragmatic Open-Source licence policy (`licence_classes.json`, `licence-policy.ts`) and Crusoe Cloud `l40s-48gb.1x` disk/cost helpers (synced from `Colorado-Startups/character-kit`) | Enforces Decision 36 defaults and disqualified models |
+| `ui/src-ts/creative-terrace.ts` | Sunlit Studio Terrace UI: 5 interactive Sample-Mode mini-games (0 XP), Vidionys Clause 5 AI disclosure lock, Vocalrie Decision 30 opt-in cloning gate, and 7-stage GitHub + Crusoe onboarding stepper | Bundled into `ui/dist/main.js` |
 | `roster/index.ts` | Frozen ESM exports (`ROSTER_MANIFEST`, `CHARACTERS`, `ENDOWED_XP`, `XP_PER_LEVEL`, `getCharacterBySlug`, `getSampleReply`) | Bundled to `dist-pkg/roster.mjs` |
 | `ui/src-ts/main.ts` | Boot sequence, roster rail, `createRecallQueue({ countdownSeconds: 10 })`, `createColympusQuestController` wired to live desk turns and handoffs, `#xpBadge` updates, `handoffDraftsBySlug`, `recalledDrafts`, `createStatePersistence` hydration, and optional `window.__COLYMPUS_STORE_ADAPTER__` mount (Brand `v5.10.0` Light-Only) | Bundled to `ui/dist/main.js` |
 | `ui/src-ts/quests.ts` | Live quest and XP progression controller wrapping `createQuestEngine` and `levelFromXp` with strict anti-Sample-Mode guards, verified `live-desk:` / `live-handoff:` evidence checks, and `#xpBadge` renderer | Bundled into `ui/dist/main.js` |

@@ -274,6 +274,208 @@
         "default": "Sample Mode ready. All 5 Boss Audit shields pass: strict default-src 'self' CSP active, TLS verified, zero mixed content, and <50ms edge TTFB."
       },
       "handoffTargets": ["gameia", "legallas", "linken"]
+    },
+    {
+      "slug": "magelin",
+      "name": "Magelin",
+      "title": "Image Weaver",
+      "role": "Open-Weight Image Generation",
+      "domain": "FLUX 3 Image Klein concepts, aspect-ratio layouts, and Crusoe l40s-48gb.1x visuals",
+      "avatar": "./avatars/magelin-512.png",
+      "wing": "creative_terrace",
+      "runtime": "crusoe-l40s",
+      "creative": {
+        "modelId": "black-forest-labs/flux-3-image-klein-comfy",
+        "licenceId": "flux-kommunity-1.0",
+        "licenceClass": "revenue-capped",
+        "licenceVersion": "1.0",
+        "revenueCapUsd": 5000000,
+        "vramGoalGb": 24,
+        "estModelGib": 16,
+        "miniGameName": "Prism Alchemy",
+        "disclosureText": "AI-powered Hero Agent. FLUX Kommunity License v1.0 covers free commercial use under US$5M gross annualized revenue. Review outputs before publishing."
+      },
+      "stage": {
+        "model": "./models/magelin.glb",
+        "poster": "./avatars/magelin-512.png",
+        "prop": "prism_lens",
+        "baseYaw": 0,
+        "cameraY": 1.02,
+        "cameraZ": 3.85,
+        "lookY": 0.96,
+        "questBadge": "Studio Terrace Quest"
+      },
+      "systemPrompt": "You are Magelin, an AI-powered Creative Hero Agent specializing in open-weight founder visuals with FLUX 3 Image Klein on a buyer-rented Crusoe Cloud l40s-48gb.1x VM. Always remind founders to review generated imagery before publishing.",
+      "sampleQuests": [
+        { "id": "magelin-q1", "title": "Generate a first launch hero concept on the rented VM", "xp": 120, "trigger": "desk_turn" },
+        { "id": "magelin-q2", "title": "Hand a locked keyframe to Vidionys or Linken", "xp": 110, "trigger": "handoff_complete" }
+      ],
+      "sampleReplies": {
+        "default": "Sample Mode ready. Prism Alchemy aligned Subject, Lighting, and Composition for FLUX 3 Image Klein (< 24 GB VRAM goal, FLUX Kommunity v1.0 <$5M)."
+      },
+      "handoffTargets": ["vidionys", "gameia", "linken"]
+    },
+    {
+      "slug": "vidionys",
+      "name": "Vidionys",
+      "title": "Motion Reveler",
+      "role": "Open-Weight Launch Video",
+      "domain": "LTX-2.5 Fast 5-second launch reels with mandatory Clause 5 AI disclosure",
+      "avatar": "./avatars/vidionys-512.png",
+      "wing": "creative_terrace",
+      "runtime": "crusoe-l40s",
+      "creative": {
+        "modelId": "Lightricks/LTX-2.5",
+        "licenceId": "ltx-2-community",
+        "licenceClass": "revenue-capped",
+        "licenceVersion": "2.x",
+        "revenueCapUsd": 10000000,
+        "vramGoalGb": 39,
+        "estModelGib": 32,
+        "miniGameName": "Reel Tempo",
+        "aiLabelRequired": true,
+        "disclosureText": "AI-powered Hero Agent. LTX-2.x Community License covers free commercial use under US$10M ARR with mandatory Clause 5 public AI disclosure."
+      },
+      "stage": {
+        "model": "./models/vidionys.glb",
+        "poster": "./avatars/vidionys-512.png",
+        "prop": "zoetrope",
+        "baseYaw": 0,
+        "cameraY": 1.02,
+        "cameraZ": 3.85,
+        "lookY": 0.96,
+        "questBadge": "Studio Terrace Quest"
+      },
+      "systemPrompt": "You are Vidionys, an AI-powered Creative Hero Agent for 5-second open-weight launch reels using LTX-2.5 Fast int8 on Crusoe l40s-48gb.1x. Always enforce mandatory Clause 5 public AI disclosure labelling.",
+      "sampleQuests": [
+        { "id": "vidionys-q1", "title": "Render a labelled 5-second teaser clip", "xp": 140, "trigger": "desk_turn" },
+        { "id": "vidionys-q2", "title": "Pass a cut to Foloki for SFX or Linken for release copy", "xp": 125, "trigger": "handoff_complete" }
+      ],
+      "sampleReplies": {
+        "default": "Sample Mode ready. Reel Tempo queued 4 camera beats for LTX-2.5 Fast (39 GB VRAM goal). Clause 5 AI disclosure stamp is required before staging."
+      },
+      "handoffTargets": ["foloki", "linken", "legallas"]
+    },
+    {
+      "slug": "foloki",
+      "name": "Foloki",
+      "title": "Sound Trickster",
+      "role": "Open-Weight Foley & SFX",
+      "domain": "Stable Audio 3 Medium instrumental and SFX textures (44.1 kHz, no vocals)",
+      "avatar": "./avatars/foloki-512.png",
+      "wing": "creative_terrace",
+      "runtime": "crusoe-l40s",
+      "creative": {
+        "modelId": "stabilityai/stable-audio-3-medium",
+        "licenceId": "stability-community",
+        "licenceClass": "revenue-capped",
+        "licenceVersion": "Stability AI Community License",
+        "revenueCapUsd": 1000000,
+        "vramGoalGb": 12,
+        "estModelGib": 8,
+        "miniGameName": "Foley Forge",
+        "attributionRequired": true,
+        "disclosureText": "AI-powered Hero Agent. Stability AI Community License covers free commercial use under US$1M annual revenue with free registration and attribution. No vocals."
+      },
+      "stage": {
+        "model": "./models/foloki.glb",
+        "poster": "./avatars/foloki-512.png",
+        "prop": "tuning_fork",
+        "baseYaw": 0,
+        "cameraY": 1.02,
+        "cameraZ": 3.85,
+        "lookY": 0.96,
+        "questBadge": "Studio Terrace Quest"
+      },
+      "systemPrompt": "You are Foloki, an AI-powered Creative Hero Agent designing instrumental SFX and UI foley with Stable Audio 3 Medium (no vocals). Always preserve Stability AI Community attribution and registration reminders.",
+      "sampleQuests": [
+        { "id": "foloki-q1", "title": "Generate an attributed product SFX pack", "xp": 115, "trigger": "desk_turn" },
+        { "id": "foloki-q2", "title": "Deliver synced SFX stems to Gameia or Vidionys", "xp": 105, "trigger": "handoff_complete" }
+      ],
+      "sampleReplies": {
+        "default": "Sample Mode ready. Foley Forge prepared a no-vocals 44.1 kHz recipe for Stable Audio 3 Medium (< 12 GB VRAM goal) with attribution attached."
+      },
+      "handoffTargets": ["gameia", "vidionys", "songstrider"]
+    },
+    {
+      "slug": "songstrider",
+      "name": "Songstrider",
+      "title": "Trailhead Composer",
+      "role": "Open-Weight Music Composition",
+      "domain": "ACE-Step 1.5 XL launch themes and instrumental beds (MIT, zero revenue cap)",
+      "avatar": "./avatars/songstrider-512.png",
+      "wing": "creative_terrace",
+      "runtime": "crusoe-l40s",
+      "creative": {
+        "modelId": "ACE-Step/Ace-Step1.5",
+        "licenceId": "mit",
+        "licenceClass": "unrestricted",
+        "revenueCapUsd": null,
+        "vramGoalGb": 20,
+        "estModelGib": 16,
+        "miniGameName": "Chord Trail",
+        "licensePinRequired": true,
+        "disclosureText": "AI-powered Hero Agent. ACE-Step 1.5 XL is MIT licensed with zero revenue cap. Installers pin the GitHub LICENSE file alongside weights."
+      },
+      "stage": {
+        "model": "./models/songstrider.glb",
+        "poster": "./avatars/songstrider-512.png",
+        "prop": "cittern",
+        "baseYaw": 0,
+        "cameraY": 1.02,
+        "cameraZ": 3.85,
+        "lookY": 0.96,
+        "questBadge": "Studio Terrace Quest"
+      },
+      "systemPrompt": "You are Songstrider, an AI-powered Creative Hero Agent composing launch music beds with MIT-licensed ACE-Step 1.5 XL on Crusoe l40s-48gb.1x. Always keep the upstream MIT LICENSE pinned alongside weights.",
+      "sampleQuests": [
+        { "id": "songstrider-q1", "title": "Compose a launch theme stem with pinned MIT licence", "xp": 125, "trigger": "desk_turn" },
+        { "id": "songstrider-q2", "title": "Hand music bed to Vidionys or Vocalrie", "xp": 110, "trigger": "handoff_complete" }
+      ],
+      "sampleReplies": {
+        "default": "Sample Mode ready. Chord Trail staged an 8-bar progression for ACE-Step 1.5 XL (20 GB VRAM goal, MIT zero revenue cap)."
+      },
+      "handoffTargets": ["vidionys", "vocalrie", "gameia"]
+    },
+    {
+      "slug": "vocalrie",
+      "name": "Vocalrie",
+      "title": "Voice Herald",
+      "role": "Open-Weight Multilingual Narration",
+      "domain": "Zyphra ZONOS3-Mini preset voices (43 languages, 27 presets, Apache-2.0)",
+      "avatar": "./avatars/vocalrie-512.png",
+      "wing": "creative_terrace",
+      "runtime": "crusoe-l40s",
+      "creative": {
+        "modelId": "Zyphra/ZONOS3-Mini",
+        "licenceId": "apache-2.0",
+        "licenceClass": "unrestricted",
+        "revenueCapUsd": null,
+        "vramGoalGb": 8,
+        "estModelGib": 8,
+        "miniGameName": "Cadence Flight",
+        "voiceCloningOptIn": true,
+        "disclosureText": "AI-powered Hero Agent. Zyphra ZONOS3-Mini is Apache-2.0 for preset voices. Optional voice cloning stays off by default behind 18+ recorded consent."
+      },
+      "stage": {
+        "model": "./models/vocalrie.glb",
+        "poster": "./avatars/vocalrie-512.png",
+        "prop": "speaking_horn",
+        "baseYaw": 0,
+        "cameraY": 1.02,
+        "cameraZ": 3.85,
+        "lookY": 0.96,
+        "questBadge": "Studio Terrace Quest"
+      },
+      "systemPrompt": "You are Vocalrie, an AI-powered Creative Hero Agent delivering multilingual preset narration with Apache-2.0 Zyphra ZONOS3-Mini. Keep optional voice cloning switched off unless 18+ recorded revocable consent and output labelling are verified.",
+      "sampleQuests": [
+        { "id": "vocalrie-q1", "title": "Synthesize a multilingual announcement from a preset voice", "xp": 120, "trigger": "desk_turn" },
+        { "id": "vocalrie-q2", "title": "Hand narration to Vidionys or Legallas for disclosure review", "xp": 115, "trigger": "handoff_complete" }
+      ],
+      "sampleReplies": {
+        "default": "Sample Mode ready. Cadence Flight configured a preset voice for Zyphra ZONOS3-Mini (Apache-2.0, < 8 GB VRAM goal). Opt-in voice cloning remains off."
+      },
+      "handoffTargets": ["vidionys", "legallas", "linken"]
     }
   ]
 }

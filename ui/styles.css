@@ -1115,3 +1115,95 @@ button:disabled {
     padding: 0 12px 20px;
   }
 }
+
+/* Sunlit Studio Terrace (Decision 36 Creative Hero Agents, light-only Brand v5.10.0) */
+.terrace-panel {
+  background: linear-gradient(180deg, var(--c-ground) 0%, var(--c-surface) 100%);
+  border-color: var(--c-text);
+}
+
+.terrace-card {
+  background: var(--c-ground);
+  border: var(--line-edge) solid var(--c-stone-edge);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.terrace-subtitle {
+  margin: 0;
+  font-size: 14px;
+  color: var(--c-text);
+}
+
+.terrace-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.terrace-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--c-text);
+}
+
+.terrace-status {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--c-pine);
+}
+
+.terrace-status[data-state="locked"] {
+  color: var(--c-danger);
+}
+
+.terrace-bars {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
+}
+
+.terrace-bar-btn {
+  padding: 6px 4px;
+  font-size: 12px;
+}
+
+.terrace-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.terrace-step-btn {
+  padding: 5px 9px;
+  font-size: 11px;
+}
+
+.terrace-step-btn[aria-pressed="true"] {
+  background: var(--c-accent);
+  color: var(--c-on-accent);
+  border-color: var(--c-text);
+  box-shadow: var(--shadow-ledge-gold);
+}
+
+.terrace-step-detail {
+  background: var(--c-surface);
+  border: var(--line-edge) solid var(--c-stone-edge);
+  border-radius: 8px;
+  padding: 10px;
+  font-size: 12px;
+}
+
+.terrace-estimator {
+  background: var(--c-molten);
+  border: 1px solid var(--c-accent-ledge);
+  border-radius: 8px;
+  padding: 8px 10px;
+}

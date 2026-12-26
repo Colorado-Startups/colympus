@@ -23,6 +23,11 @@ export const NPC_PROP_IDS = [
   'prism',
   'scales',
   'coin',
+  'prism_lens',
+  'zoetrope',
+  'tuning_fork',
+  'cittern',
+  'speaking_horn',
 ] as const;
 
 export type NpcPropId = (typeof NPC_PROP_IDS)[number];
@@ -38,6 +43,22 @@ export interface CharacterStageConfig {
   readonly questBadge?: string;
 }
 
+export interface CreativeHeroConfig {
+  readonly modelId: string;
+  readonly licenceId: string;
+  readonly licenceClass: 'unrestricted' | 'revenue-capped' | 'use-restricted';
+  readonly licenceVersion?: string;
+  readonly revenueCapUsd: number | null;
+  readonly vramGoalGb: number;
+  readonly estModelGib: number;
+  readonly miniGameName: string;
+  readonly aiLabelRequired?: boolean;
+  readonly attributionRequired?: boolean;
+  readonly licensePinRequired?: boolean;
+  readonly voiceCloningOptIn?: boolean;
+  readonly disclosureText: string;
+}
+
 export interface CharacterDefinition {
   readonly slug: string;
   readonly name: string;
@@ -45,6 +66,9 @@ export interface CharacterDefinition {
   readonly role: string;
   readonly domain: string;
   readonly avatar: string;
+  readonly wing?: 'hall' | 'creative_terrace';
+  readonly runtime?: 'cloudflare' | 'crusoe-l40s';
+  readonly creative?: CreativeHeroConfig;
   readonly stage: CharacterStageConfig;
   readonly systemPrompt: string;
   readonly sampleQuests: readonly SampleQuest[];

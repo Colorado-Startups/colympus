@@ -1,6 +1,6 @@
 # Colympus Wiki
 
-> Open-source (`Apache-2.0`) desktop coworking space uniting all 10 Colorado Startups Hero Agents powered by AI ([Board #48](https://github.com/orgs/Colorado-Startups/projects/48)).
+> Open-source (`Apache-2.0`) desktop coworking space uniting all 15 Colorado Startups Hero Agents powered by AI (`10` Hall + `5` Creative Studio Terrace on buyer-rented Crusoe Cloud `l40s-48gb.1x`, [Board #48](https://github.com/orgs/Colorado-Startups/projects/48)).
 
 ```mermaid
 flowchart TB
@@ -16,10 +16,15 @@ flowchart TB
 | Coworking UI, Roster, CLI & Linux Shell | [`Colorado-Startups/colympus`](https://github.com/Colorado-Startups/colympus) | Public (`Apache-2.0`) | Shared coworking UI, Hermes-first setup wizard, `colympus-connect` CLI auto-wirer, and `$0` Free Linux `x64`/`arm64` desktop bundles ([`v1.2.0`](https://github.com/Colorado-Startups/colympus/releases/tag/v1.2.0)) |
 | Shared Platform Base | [`Colorado-Startups/character-kit`](https://github.com/Colorado-Startups/character-kit) | Public (`Apache-2.0`) | Core Tauri plugin (`tauri-plugin-character-kit`), Worker MCP base, `19` non-PRC AI connectors, and Linux build workflows |
 
-## 10 Hero Agents
+## 15 Hero Agents (10 Hall + 5 Creative Studio Terrace)
 
 | Slug | Name | Title | Domain | Default Handoffs |
 | --- | --- | --- | --- | --- |
+| `magelin` | Magelin | Image Weaver | Open-weight image generation (`FLUX 3 Image Klein`, `flux-kommunity-1.0` `<$5M`) | `vidionys`, `gameia`, `linken` |
+| `vidionys` | Vidionys | Motion Reveler | Open-weight launch video (`LTX-2.5 Fast`, `ltx-2-community` `<$10M` + Clause 5) | `foloki`, `linken`, `legallas` |
+| `foloki` | Foloki | Sound Trickster | Open-weight foley & SFX (`Stable Audio 3 Medium`, `stability-community` `<$1M`) | `gameia`, `vidionys`, `songstrider` |
+| `songstrider` | Songstrider | Trailhead Composer | Open-weight music (`ACE-Step 1.5 XL`, `MIT`, zero cap) | `vidionys`, `vocalrie`, `gameia` |
+| `vocalrie` | Vocalrie | Voice Herald | Open-weight narration (`Zyphra ZONOS3-Mini`, `Apache-2.0`, opt-in cloning gated) | `vidionys`, `legallas`, `linken` |
 | `assistwen` | Assistwen | Chief of Staff | Email triage, calendar defense, travel & follow-up queues | `calendriel`, `linken`, `legallas` |
 | `calendriel` | Calendriel | Keeper of Time | Community events, RSVPs, ICS feeds, and time-zone sync | `assistwen`, `perkules`, `guildalf` |
 | `gameia` | Gameia | World Builder | WebGL stages, playtest loops, SFX, and interactive launches | `webseidon`, `perkules`, `linken` |

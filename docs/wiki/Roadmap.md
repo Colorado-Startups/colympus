@@ -7,6 +7,7 @@ Live roadmap mirror matching exact priority and card order on [Project Board #48
 | Order | Priority | Status | Card ID | Mini-Plan |
 | ---: | --- | --- | --- | --- |
 | `1` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhVDT0o` | `[Done]` Cut [`v1.2.0`](https://github.com/Colorado-Startups/colympus/releases/tag/v1.2.0) Free Linux Release (`PR #53` / `2eb16c0`, `linux-build.yml` run `51819796746`, `6/6` assets verified) |
+| `1b` | `P1` | `Done` | (pending Board sync) | `[Done]` Register 5 Creative Hero Agents (`Magelin`, `Vidionys`, `Foloki`, `Songstrider`, `Vocalrie`), Sunlit Studio Terrace mini-games, Pragmatic OSS policy, and Crusoe `l40s-48gb.1x` onboarding (Decisions 36 & 37) |
 | `2` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhUdCpw` | `[Done]` Live MCP & A2A Endpoint Health Probe in Wizard & Direct Desk (`ui/src-ts/probe.ts`, `wizard.ts`, `desk.ts`, `main.ts`) |
 | `3` | `P2` | `Todo` | `PVTI_lADOE8y6T84BwP-RzhVDT1s` | `[P2]` Direct Desk Keychain Status Indicator, Key Removal & Clear-All Controls |
 | `4` | `P2` | `Todo` | `PVTI_lADOE8y6T84BwP-RzhVDT2k` | `[P2]` Direct Desk Conversation Reset & Markdown Transcript Export |

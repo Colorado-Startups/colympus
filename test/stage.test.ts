@@ -29,6 +29,11 @@ const EXPECTED_PROPS: Record<string, string> = {
   perkules: 'coin',
   resourzeus: 'scroll',
   webseidon: 'trident',
+  magelin: 'prism_lens',
+  vidionys: 'zoetrope',
+  foloki: 'tuning_fork',
+  songstrider: 'cittern',
+  vocalrie: 'speaking_horn',
 };
 
 const EMPTY_QUEST_SNAPSHOT: QuestProgressSnapshot = {
@@ -38,7 +43,7 @@ const EMPTY_QUEST_SNAPSHOT: QuestProgressSnapshot = {
   level: 2,
   xpPerLevel: 500,
   completedCount: 0,
-  totalQuests: 20,
+  totalQuests: 30,
   completed: {},
 };
 
@@ -179,8 +184,8 @@ async function withFakeDocumentAsync<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-test('all 10 bundled GLBs exist in ui/models and ui/dist/models, stay <= 1.5 MB, and pass glTF validation', () => {
-  assert.equal(CHARACTERS.length, 10);
+test('all 15 bundled GLBs exist in ui/models and ui/dist/models, stay <= 1.5 MB, and pass glTF validation', () => {
+  assert.equal(CHARACTERS.length, 15);
   const propSet = new Set<string>(NPC_PROP_IDS);
 
   for (const character of CHARACTERS) {

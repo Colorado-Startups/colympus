@@ -1,7 +1,7 @@
 {
   "name": "@colorado-startups/colympus",
   "version": "1.2.0",
-  "description": "Open-source coworking space for your 10 Hero Agents powered by AI (Hermes-first, Free Linux app, CLI auto-wirer).",
+  "description": "Open-source coworking space for your 15 Hero Agents powered by AI (10 Hall + 5 Creative Studio Terrace on Crusoe l40s-48gb.1x, Hermes-first, Free Linux app, CLI auto-wirer).",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {

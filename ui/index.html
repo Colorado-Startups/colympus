@@ -14,11 +14,11 @@
       <div class="crest" aria-hidden="true">C</div>
       <div>
         <h1 class="brand-title">Colympus</h1>
-        <p class="brand-subtitle">10 Hero Agents · Powered by AI</p>
+        <p class="brand-subtitle">15 Hero Agents · Powered by AI</p>
       </div>
     </div>
     <div class="status-pills">
-      <span class="pill pill-xp" id="xpBadge">850 XP · Level 2 · 0/20 Quests</span>
+      <span class="pill pill-xp" id="xpBadge">850 XP · Level 2 · 0/30 Quests</span>
       <span class="pill pill-shields" id="shieldsBadge">5/5 Boss Shields Active</span>
     </div>
   </header>
@@ -26,7 +26,7 @@
   <main class="workspace">
     <aside class="roster-rail" aria-label="Colympus Teammates">
       <div class="rail-header">
-        <h2>Team Roster (10)</h2>
+        <h2>Team Roster (15)</h2>
         <span class="hint" id="unlockSummary">All desks open</span>
       </div>
       <div id="rosterList" class="roster-list"></div>
@@ -35,6 +35,8 @@
 
     <section class="desk-stage">
       <article class="hero-card" id="activeHero"></article>
+
+      <section id="creativeTerracePanel" class="panel terrace-panel" aria-labelledby="creativeTerraceHeading" hidden></section>
 
       <div id="recallBanner" class="recall-banner" hidden>
         <span id="recallText">External draft queued</span>
