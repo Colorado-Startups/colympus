@@ -24,8 +24,8 @@ import { CHARACTERS, ENDOWED_XP, FEATURED_OSS_CLIENT_ID, getSampleReply, ROSTER_
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-test('roster defines all 10 Hero Agents, Hermes #1, and 512px portraits', () => {
-  assert.equal(CHARACTERS.length, 10);
+test('roster defines all 15 Hero Agents, Hermes #1, and 512px portraits', () => {
+  assert.equal(CHARACTERS.length, 15);
   assert.equal(FEATURED_OSS_CLIENT_ID, 'hermes');
   assert.equal(ENDOWED_XP, 850);
   assert.equal(XP_PER_LEVEL, 500);
@@ -41,6 +41,11 @@ test('roster defines all 10 Hero Agents, Hermes #1, and 512px portraits', () => 
     'perkules',
     'resourzeus',
     'webseidon',
+    'magelin',
+    'vidionys',
+    'foloki',
+    'songstrider',
+    'vocalrie',
   ];
   assert.deepEqual(
     CHARACTERS.map((c) => c.slug),
@@ -152,7 +157,7 @@ test('Tier 5 CLI auto-wirer writes and removes Hermes YAML config and exports Te
   }
 });
 
-test('compiled dist-pkg binary works via symlink and dist-pkg/roster.mjs loads all 10 teammates', async () => {
+test('compiled dist-pkg binary works via symlink and dist-pkg/roster.mjs loads all 15 teammates', async () => {
   const dir = mkdtempSync(join(os.tmpdir(), 'colympus-bin-'));
   try {
     const binPath = join(ROOT, 'dist-pkg', 'colympus-connect.mjs');
@@ -180,7 +185,7 @@ test('compiled dist-pkg binary works via symlink and dist-pkg/roster.mjs loads a
     assert.match(readFileSync(cfgPath, 'utf8'), /^\s+url:\s+"https:\/\/legallas\.coloradostartups\.workers\.dev\/mcp"$/m);
 
     const rosterMod = await import(pathToFileURL(join(ROOT, 'dist-pkg', 'roster.mjs')).href);
-    assert.equal(rosterMod.CHARACTERS.length, 10);
+    assert.equal(rosterMod.CHARACTERS.length, 15);
     assert.equal(rosterMod.FEATURED_OSS_CLIENT_ID, 'hermes');
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -864,7 +869,7 @@ test('Brand v5.10.0 lock, Hero Agents copy, and sunlit Mount Olympus light-only 
 
   for (const rel of ['ui/index.html', 'ui/dist/index.html']) {
     const html = readFileSync(join(ROOT, rel), 'utf8');
-    assert.ok(html.includes('10 Hero Agents · Powered by AI'), `${rel} missing Hero Agents subtitle`);
+    assert.ok(html.includes('15 Hero Agents · Powered by AI'), `${rel} missing Hero Agents subtitle`);
   }
   const npcStage = readFileSync(join(ROOT, 'ui/src-ts/npc-stage.ts'), 'utf8');
   assert.ok(npcStage.includes('Hero Agent powered by AI'), 'ui/src-ts/npc-stage.ts missing Hero Agent AI disclosure');
@@ -1267,9 +1272,9 @@ test('createColympusQuestController advances quests on live desk turns and compl
   assert.equal(initial.earnedXp, 0);
   assert.equal(initial.level, 2);
   assert.equal(initial.completedCount, 0);
-  assert.equal(initial.totalQuests, 20);
+  assert.equal(initial.totalQuests, 30);
   renderXpBadge(badge as unknown as HTMLElement, initial);
-  assert.equal(badge.textContent, '850 XP · Level 2 · 0/20 Quests');
+  assert.equal(badge.textContent, '850 XP · Level 2 · 0/30 Quests');
 
   // Rejected live desk turn cases: sample mode, missing IPC, locked desk, blank reply.
   assert.equal(
@@ -1420,7 +1425,7 @@ test('createColympusQuestController advances quests on live desk turns and compl
   assert.equal(firstDesk.xpDelta, 120);
   assert.equal(firstDesk.snapshot.totalXp, 970);
   assert.equal(firstDesk.snapshot.level, 2);
-  assert.equal(badge.textContent, '970 XP · Level 2 · 1/20 Quests');
+  assert.equal(badge.textContent, '970 XP · Level 2 · 1/30 Quests');
 
   // Repeat live desk turn on assistwen is idempotent.
   const repeatDesk = controller.recordLiveDeskTurn({
@@ -1453,7 +1458,7 @@ test('createColympusQuestController advances quests on live desk turns and compl
   assert.equal(handoffRes.snapshot.totalXp, 1065);
   assert.equal(handoffRes.snapshot.level, 3);
   assert.equal(handoffRes.snapshot.completedCount, 2);
-  assert.equal(badge.textContent, '1065 XP · Level 3 · 2/20 Quests');
+  assert.equal(badge.textContent, '1065 XP · Level 3 · 2/30 Quests');
   assert.equal(badge.dataset.xp, '1065');
   assert.equal(badge.dataset.level, '3');
   assert.equal(badge.dataset.completedQuests, '2');
@@ -1558,7 +1563,7 @@ test('initDesk and renderHandoffQueue drive live quest progression and never awa
     form.dispatch('submit', { preventDefault: () => {} });
     await new Promise((r) => setTimeout(r, 10));
     assert.equal(questController.snapshot().totalXp, 970);
-    assert.equal(xpBadge.textContent, '970 XP · Level 2 · 1/20 Quests');
+    assert.equal(xpBadge.textContent, '970 XP · Level 2 · 1/30 Quests');
 
     // Handoff queue: sample-origin handoff awards 0 XP; live-origin awards webseidon-q2 (+125 XP).
     const roster = createColympusRoster(CHARACTERS, true);
@@ -1606,7 +1611,7 @@ test('initDesk and renderHandoffQueue drive live quest progression and never awa
     assert.equal(completeCalls, 2);
     assert.equal(questController.snapshot().totalXp, 1095);
     assert.equal(questController.snapshot().level, 3);
-    assert.equal(xpBadge.textContent, '1095 XP · Level 3 · 2/20 Quests');
+    assert.equal(xpBadge.textContent, '1095 XP · Level 3 · 2/30 Quests');
 
     // Second click on completed button is a no-op.
     const doneBtn = queueEl.children[1].findAll((el) => el.tagName === 'BUTTON' && el.textContent === 'Done')[0];
@@ -1852,7 +1857,7 @@ test('colympus-connect --character linken --client antigravity writes mode 0600,
     const allTen = JSON.parse(readFileSync(allTenPath, 'utf8')) as {
       mcpServers: Record<string, { url: string }>;
     };
-    assert.equal(Object.keys(allTen.mcpServers).length, 10);
+    assert.equal(Object.keys(allTen.mcpServers).length, 15);
     for (const character of CHARACTERS) {
       assert.equal(
         allTen.mcpServers[character.slug]?.url,
@@ -1869,7 +1874,7 @@ test('colympus-connect --character linken --client antigravity writes mode 0600,
       mcpServers: Record<string, { url: string }>;
     };
     assert.equal(Object.hasOwn(afterTenRm.mcpServers, 'linken'), false);
-    assert.equal(Object.keys(afterTenRm.mcpServers).length, 9);
+    assert.equal(Object.keys(afterTenRm.mcpServers).length, 14);
 
     // Compiled CLI binary end-to-end with isolated temp HOME (never touching real user ~/.gemini).
     const cliHome = join(dir, 'home');

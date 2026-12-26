@@ -1,6 +1,6 @@
 # Colympus
 
-Open-source coworking space uniting all 10 Colorado Startups Hero Agents (powered by AI) in one Linux desktop app (`Apache-2.0`). Tracked on [Board #48](https://github.com/orgs/Colorado-Startups/projects/48) and documented on the [GitHub Wiki](https://github.com/Colorado-Startups/colympus/wiki).
+Open-source coworking space uniting all 15 Colorado Startups Hero Agents (10 Hall + 5 Creative Studio Terrace powered by AI) in one Linux desktop app (`Apache-2.0`). Tracked on [Board #48](https://github.com/orgs/Colorado-Startups/projects/48) and documented on the [GitHub Wiki](https://github.com/Colorado-Startups/colympus/wiki).
 
 ```mermaid
 flowchart LR
@@ -13,7 +13,7 @@ flowchart LR
 
 | Capability | Included in Colympus OSS |
 |---|---|
-| Teammate Roster | `Assistwen`, `Calendriel`, `Gameia`, `Guildalf`, `Leaderbeard`, `Legallas`, `Linken`, `Perkules`, `Resourzeus`, `Webseidon` |
+| Teammate Roster | 10 Hall Hero Agents (`Assistwen`, `Calendriel`, `Gameia`, `Guildalf`, `Leaderbeard`, `Legallas`, `Linken`, `Perkules`, `Resourzeus`, `Webseidon`) + 5 Creative Studio Terrace Hero Agents (`Magelin`, `Vidionys`, `Foloki`, `Songstrider`, `Vocalrie` on buyer-rented Crusoe Cloud `l40s-48gb.1x`) |
 | Direct Character Desk | Instant Sample Mode, local Ollama (`127.0.0.1:11434`, any open-weight model), and Keychain-backed BYOK with explicit consent |
 | Featured AI Host | **Hermes Desktop (MIT)** first, with 18 additional non-PRC hosts inside a clean expandable drawer, in-app `Connect Hermes` auto-wire (Linux OSS only, Wax Seal approval), and portable A2A Teammate Pack ZIP export (`save_download`) |
 | Cross-Character Handoffs | Pass work between teammates (`Open in Desk`), isolated SHA-256 Wax Seal approvals, and 10-second Recall |

@@ -36,6 +36,11 @@ export const NPC_PROP_IDS = [
   "prism",
   "scales",
   "coin",
+  "prism_lens",
+  "zoetrope",
+  "tuning_fork",
+  "cittern",
+  "speaking_horn",
 ] as const;
 
 export type NpcPropId = (typeof NPC_PROP_IDS)[number];
@@ -2150,6 +2155,34 @@ function createCoinRig(): NpcPropRig {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Creative Hero Agent Studio Terrace props (Decision 36, reuse base rigs cleanly)
+// ---------------------------------------------------------------------------
+function createPrismLensRig(): NpcPropRig {
+  const inner = createPrismRig();
+  return { ...inner, id: "prism_lens" };
+}
+
+function createZoetropeRig(): NpcPropRig {
+  const inner = createAstrolabeRig();
+  return { ...inner, id: "zoetrope" };
+}
+
+function createTuningForkRig(): NpcPropRig {
+  const inner = createTridentRig();
+  return { ...inner, id: "tuning_fork" };
+}
+
+function createCitternRig(): NpcPropRig {
+  const inner = createOcarinaRig();
+  return { ...inner, id: "cittern" };
+}
+
+function createSpeakingHornRig(): NpcPropRig {
+  const inner = createSpyglassRig();
+  return { ...inner, id: "speaking_horn" };
+}
+
 export const NPC_PROP_REGISTRY: Readonly<Record<NpcPropId, () => NpcPropRig>> = {
   ocarina: createOcarinaRig,
   ledger: createLedgerRig,
@@ -2161,6 +2194,11 @@ export const NPC_PROP_REGISTRY: Readonly<Record<NpcPropId, () => NpcPropRig>> = 
   prism: createPrismRig,
   scales: createScalesRig,
   coin: createCoinRig,
+  prism_lens: createPrismLensRig,
+  zoetrope: createZoetropeRig,
+  tuning_fork: createTuningForkRig,
+  cittern: createCitternRig,
+  speaking_horn: createSpeakingHornRig,
 };
 
 export function createNpcPropRig(id: NpcPropId): NpcPropRig {
