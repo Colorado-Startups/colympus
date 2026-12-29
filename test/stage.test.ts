@@ -36,7 +36,7 @@ const EXPECTED_PROPS: Record<string, string> = {
   legallas: 'scales',
   linken: 'ocarina',
   perkules: 'coin',
-  resourzeus: 'scroll',
+  knowstor: 'scroll',
   webseidon: 'trident',
   magelin: 'prism_lens',
   vidionys: 'zoetrope',

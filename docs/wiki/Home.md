@@ -29,11 +29,11 @@ flowchart TB
 | `calendriel` | Calendriel | Keeper of Time | Community events, RSVPs, ICS feeds, and time-zone sync | `assistwen`, `perkules`, `guildalf` |
 | `gameia` | Gameia | World Builder | WebGL stages, playtest loops, SFX, and interactive launches | `webseidon`, `perkules`, `linken` |
 | `guildalf` | Guildalf | Community Wizard | Peer circles, mentor matching, and community health | `calendriel`, `leaderbeard`, `perkules` |
-| `leaderbeard` | Leaderbeard | Chronicler of Reach | Ecosystem directories, milestone rankings, and transparent KPIs | `linken`, `resourzeus`, `guildalf` |
-| `legallas` | Legallas | Shield of Counsel | NDA triage, privacy disclosures, OSS license audits, and risk tables | `assistwen`, `webseidon`, `resourzeus` |
+| `leaderbeard` | Leaderbeard | Chronicler of Reach | Ecosystem directories, milestone rankings, and transparent KPIs | `linken`, `knowstor`, `guildalf` |
+| `legallas` | Legallas | Shield of Counsel | NDA triage, privacy disclosures, OSS license audits, and risk tables | `assistwen`, `webseidon`, `knowstor` |
 | `linken` | Linken | Herald of Signal | Release notes, founder stories, and human-clicked publishing | `webseidon`, `calendriel`, `leaderbeard` |
-| `perkules` | Perkules | Champion of Runway | Cloud credits, free tiers, and zero-overage tooling | `resourzeus`, `calendriel`, `gameia` |
-| `resourzeus` | Resourzeus | Architect of Systems | Operational playbooks, grant packets, and canonical docs | `perkules`, `legallas`, `leaderbeard` |
+| `perkules` | Perkules | Champion of Runway | Cloud credits, free tiers, and zero-overage tooling | `knowstor`, `calendriel`, `gameia` |
+| `knowstor` | Knowstor | Keeper of Guides & Resources | Verified resource directories, community guides, and Atlas coverage | `perkules`, `legallas`, `leaderbeard` |
 | `webseidon` | Webseidon | Sovereign of Edge | Cloudflare Workers, CSP hardening, Boss Audits, and live checks | `gameia`, `legallas`, `linken` |
 
 ## Documentation Map

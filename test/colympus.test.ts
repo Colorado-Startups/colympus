@@ -39,7 +39,7 @@ test('roster defines all 15 Hero Agents, Hermes #1, and 512px portraits', () => 
     'legallas',
     'linken',
     'perkules',
-    'resourzeus',
+    'knowstor',
     'webseidon',
     'magelin',
     'vidionys',

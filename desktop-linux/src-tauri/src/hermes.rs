@@ -20,7 +20,7 @@ pub const ALLOWED_TEAMMATE_SLUGS: &[&str] = &[
     "legallas",
     "linken",
     "perkules",
-    "resourzeus",
+    "knowstor",
     "webseidon",
     "magelin",
     "vidionys",
