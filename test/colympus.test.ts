@@ -2389,6 +2389,26 @@ test('migrates legacy resourzeus state, quest completions, and CLI removal clean
   assert.ok(migrated.questProgress.completed['knowstor-q2']);
   assert.equal(migrated.questProgress.completed['resourzeus-q1'], undefined);
 
+  // Prototype keys stay untouched and canonical knowstor wins even when listed before legacy resourzeus
+  const protoCheck = sanitizePersistedState({
+    schemaVersion: 1,
+    activeSlug: '__proto__',
+    wizardUrlsBySlug: {
+      knowstor: 'https://knowstor.coloradostartups.org/mcp',
+      resourzeus: 'https://resourzeus.coloradostartups.org/mcp',
+    },
+    questProgress: {
+      completed: {
+        'knowstor-q1': { completedAt: '2026-12-21T00:00:00Z', evidence: 'live-desk:knowstor:ollama_local:new1' },
+        'resourzeus-q1': { completedAt: '2026-12-20T00:00:00Z', evidence: 'live-desk:resourzeus:ollama_local:old1' },
+        __proto__: { completedAt: '2026-12-20T00:00:00Z', evidence: 'live-desk:x:ollama_local:bad' },
+      } as unknown as Record<string, { completedAt: string; evidence: string }>,
+    },
+  });
+  assert.equal(protoCheck.activeSlug, '__proto__');
+  assert.equal(protoCheck.wizardUrlsBySlug.knowstor, 'https://knowstor.coloradostartups.org/mcp');
+  assert.equal(protoCheck.questProgress.completed['knowstor-q1']?.evidence, 'live-desk:knowstor:ollama_local:new1');
+
   const rosterManifest = JSON.parse(readFileSync(join(ROOT, 'roster', 'characters.json'), 'utf8'));
   const questCtrl = createColympusQuestController({
     manifest: rosterManifest,

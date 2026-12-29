@@ -9,6 +9,7 @@ import type { HandoffDraftEntry } from './handoff-state.ts';
 import type { RecalledHandoffDraft } from './handoffs.ts';
 import {
   isVerifiedQuestEvidence,
+  LEGACY_QUEST_ID_MAP,
   MAX_PERSISTED_QUEST_ENTRIES,
   MAX_QUEST_EVIDENCE_LEN,
   type PersistedQuestCompletion,
@@ -96,13 +97,8 @@ const LEGACY_SLUG_MAP: Readonly<Record<string, string>> = {
   resourzeus: 'knowstor',
 };
 
-const LEGACY_QUEST_ID_MAP: Readonly<Record<string, string>> = {
-  'resourzeus-q1': 'knowstor-q1',
-  'resourzeus-q2': 'knowstor-q2',
-};
-
 function normalizeLegacySlug(slug: string): string {
-  return LEGACY_SLUG_MAP[slug] ?? slug;
+  return Object.hasOwn(LEGACY_SLUG_MAP, slug) ? LEGACY_SLUG_MAP[slug]! : slug;
 }
 
 export function sanitizePersistedState(
@@ -217,15 +213,16 @@ export function sanitizePersistedState(
         typeof rawCompletedAt === 'string' && rawCompletedAt.trim()
           ? rawCompletedAt.trim().slice(0, 64)
           : new Date(0).toISOString();
-      const targetQuestId = LEGACY_QUEST_ID_MAP[questId] ?? questId;
+      const targetQuestId = Object.hasOwn(LEGACY_QUEST_ID_MAP, questId) ? LEGACY_QUEST_ID_MAP[questId]! : questId;
       if (targetQuestId !== questId && Object.hasOwn(completedQuests, targetQuestId)) {
         continue;
       }
+      const isNewEntry = !Object.hasOwn(completedQuests, targetQuestId);
       completedQuests[targetQuestId] = {
         completedAt,
         evidence: trimmedEvidence,
       };
-      count += 1;
+      if (isNewEntry) count += 1;
     }
   }
 
