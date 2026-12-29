@@ -25,28 +25,16 @@ import {
   Vector3,
 } from "three";
 
-export const NPC_PROP_IDS = [
-  "ocarina",
-  "ledger",
-  "astrolabe",
-  "staff",
-  "spyglass",
-  "scroll",
-  "trident",
-  "prism",
-  "scales",
-  "coin",
-  "prism_lens",
-  "zoetrope",
-  "tuning_fork",
-  "cittern",
-  "speaking_horn",
-] as const;
+import {
+  isNpcPropId as sharedIsNpcPropId,
+  NPC_PROP_IDS,
+  type NpcPropId,
+} from "../../roster/character-npc/character-npc.mjs";
 
-export type NpcPropId = (typeof NPC_PROP_IDS)[number];
+export { NPC_PROP_IDS, type NpcPropId };
 
 export function isNpcPropId(value: string | undefined): value is NpcPropId {
-  return value !== undefined && (NPC_PROP_IDS as readonly string[]).includes(value);
+  return sharedIsNpcPropId(value);
 }
 
 export interface NpcBones {

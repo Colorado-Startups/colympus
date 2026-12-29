@@ -1,7 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
+// Provenance: ./character-npc/ is a verbatim mirror of @colorado-startups/character-kit/game/character-npc
+// and character-npc.schema.json at Colorado-Startups/character-kit@0c7ac6d00872472b7cf7dce5ea483a27476de0b6.
+// Swap these imports to '@colorado-startups/character-kit/game/character-npc' once v1.8.0 publishes on npm
+// (currently blocked by unpublished transitive dep @colorado-startups/cloudflare-free-tier-guard).
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  CHARACTER_NPC_DEFAULTS,
+  CHARACTER_NPC_SCHEMA_ID,
+  CHARACTER_NPC_SCHEMA_VERSION,
+  createCharacterNpcCatalog,
+  isNpcPropId,
+  NPC_PROP_IDS,
+  validateCharacterNpc,
+  type CharacterNpcCatalog,
+  type NpcPropId,
+  type ValidatedCharacterNpc,
+} from './character-npc/character-npc.mjs';
+
+export {
+  CHARACTER_NPC_DEFAULTS,
+  CHARACTER_NPC_SCHEMA_ID,
+  CHARACTER_NPC_SCHEMA_VERSION,
+  createCharacterNpcCatalog,
+  isNpcPropId,
+  NPC_PROP_IDS,
+  validateCharacterNpc,
+  type CharacterNpcCatalog,
+  type NpcPropId,
+  type ValidatedCharacterNpc,
+};
 
 export type QuestTrigger = 'desk_turn' | 'handoff_complete';
 
@@ -12,26 +41,6 @@ export interface SampleQuest {
   readonly trigger: QuestTrigger;
 }
 
-export const NPC_PROP_IDS = [
-  'ocarina',
-  'ledger',
-  'astrolabe',
-  'staff',
-  'spyglass',
-  'scroll',
-  'trident',
-  'prism',
-  'scales',
-  'coin',
-  'prism_lens',
-  'zoetrope',
-  'tuning_fork',
-  'cittern',
-  'speaking_horn',
-] as const;
-
-export type NpcPropId = (typeof NPC_PROP_IDS)[number];
-
 export interface CharacterStageConfig {
   readonly model: string;
   readonly poster: string;
@@ -41,6 +50,7 @@ export interface CharacterStageConfig {
   readonly cameraZ?: number;
   readonly lookY?: number;
   readonly questBadge?: string;
+  readonly npc: ValidatedCharacterNpc;
 }
 
 export interface CreativeHeroConfig {
@@ -78,6 +88,7 @@ export interface CharacterDefinition {
 
 export interface RosterManifest {
   readonly schemaVersion: string;
+  readonly characterNpcSchema: typeof CHARACTER_NPC_SCHEMA_ID;
   readonly featuredOssClientId: string;
   readonly endowedXp: number;
   readonly xpPerLevel: number;
@@ -91,8 +102,38 @@ const ROSTER_PATH = existsSync(CANDIDATE_LOCAL)
   : join(MODULE_DIR, '..', 'roster', 'characters.json');
 const RAW_MANIFEST = JSON.parse(readFileSync(ROSTER_PATH, 'utf8')) as RosterManifest;
 
+if (RAW_MANIFEST.characterNpcSchema !== CHARACTER_NPC_SCHEMA_ID) {
+  throw new TypeError(
+    `roster/characters.json characterNpcSchema must equal "${CHARACTER_NPC_SCHEMA_ID}"`,
+  );
+}
+
+const npcCatalog = createCharacterNpcCatalog(
+  RAW_MANIFEST.characters.map((entry) => entry.stage.npc),
+);
+
+for (const entry of RAW_MANIFEST.characters) {
+  const npc = npcCatalog.getNpc(entry.slug);
+  if (!npc) {
+    throw new TypeError(`Missing validated stage.npc entry for "${entry.slug}"`);
+  }
+  const st = entry.stage;
+  if (
+    npc.slug !== entry.slug ||
+    npc.modelUrl !== st.model ||
+    npc.posterSrc !== st.poster ||
+    npc.prop !== st.prop ||
+    npc.baseYaw !== (st.baseYaw ?? CHARACTER_NPC_DEFAULTS.baseYaw) ||
+    npc.cameraY !== (st.cameraY ?? CHARACTER_NPC_DEFAULTS.cameraY) ||
+    npc.cameraZ !== (st.cameraZ ?? CHARACTER_NPC_DEFAULTS.cameraZ)
+  ) {
+    throw new TypeError(`stage.npc metadata drifted from stage fields for "${entry.slug}"`);
+  }
+}
+
 export const ROSTER_MANIFEST: RosterManifest = Object.freeze(RAW_MANIFEST);
 export const CHARACTERS: readonly CharacterDefinition[] = Object.freeze(RAW_MANIFEST.characters);
+export const CHARACTER_NPC_CATALOG: CharacterNpcCatalog = npcCatalog;
 export const FEATURED_OSS_CLIENT_ID = RAW_MANIFEST.featuredOssClientId;
 export const ENDOWED_XP = RAW_MANIFEST.endowedXp;
 export const XP_PER_LEVEL = RAW_MANIFEST.xpPerLevel;

@@ -1,5 +1,6 @@
 {
   "schemaVersion": "1.0.0",
+  "characterNpcSchema": "colorado-startups.character-npc/v1",
   "featuredOssClientId": "hermes",
   "endowedXp": 850,
   "xpPerLevel": 500,
@@ -19,18 +20,48 @@
         "cameraY": 1.02,
         "cameraZ": 3.85,
         "lookY": 0.96,
-        "questBadge": "Guild Hall Quest"
+        "questBadge": "Guild Hall Quest",
+        "npc": {
+          "schema": "colorado-startups.character-npc/v1",
+          "version": 1,
+          "slug": "assistwen",
+          "modelUrl": "./models/assistwen.glb",
+          "posterSrc": "./avatars/assistwen-512.png",
+          "prop": "ledger",
+          "baseYaw": 0,
+          "cameraY": 1.02,
+          "cameraZ": 3.85,
+          "questTitle": "Triage 12 unread investor threads",
+          "questTask": "Run Assistwen on your executive inbox queue to sort unread investor threads and stage concise draft replies for Wax Seal review.",
+          "questWhy": "Protects founder focus time and keeps outbound communication under explicit human approval.",
+          "questReward": "+120 XP Guild Hall Quest",
+          "disclosure": "Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions."
+        }
       },
       "systemPrompt": "You are Assistwen, a calm sunlit chief of staff for founders. Prioritize inbox zero, concise action bullets, clear owners, and require explicit human approval before sending external messages.",
       "sampleQuests": [
-        { "id": "assistwen-q1", "title": "Triage 12 unread investor threads", "xp": 120, "trigger": "desk_turn" },
-        { "id": "assistwen-q2", "title": "Lock protected deep-work blocks", "xp": 110, "trigger": "handoff_complete" }
+        {
+          "id": "assistwen-q1",
+          "title": "Triage 12 unread investor threads",
+          "xp": 120,
+          "trigger": "desk_turn"
+        },
+        {
+          "id": "assistwen-q2",
+          "title": "Lock protected deep-work blocks",
+          "xp": 110,
+          "trigger": "handoff_complete"
+        }
       ],
       "sampleReplies": {
         "default": "Sample Mode ready. I sorted 4 urgent threads, drafted 2 concise replies for your Wax Seal review, and freed Tuesday 9-11 AM for deep work.",
         "Follow up on stalled deals": "Sample draft queued with a 10-second Recall timer: short check-in highlighting shipped milestones and proposing two 15-minute slots."
       },
-      "handoffTargets": ["calendriel", "linken", "legallas"]
+      "handoffTargets": [
+        "calendriel",
+        "linken",
+        "legallas"
+      ]
     },
     {
       "slug": "calendriel",
@@ -47,17 +78,47 @@
         "cameraY": 1.02,
         "cameraZ": 3.85,
         "lookY": 0.96,
-        "questBadge": "Guild Hall Quest"
+        "questBadge": "Guild Hall Quest",
+        "npc": {
+          "schema": "colorado-startups.character-npc/v1",
+          "version": 1,
+          "slug": "calendriel",
+          "modelUrl": "./models/calendriel.glb",
+          "posterSrc": "./avatars/calendriel-512.png",
+          "prop": "astrolabe",
+          "baseYaw": 0,
+          "cameraY": 1.02,
+          "cameraZ": 3.85,
+          "questTitle": "Publish weekly founder meetup card",
+          "questTask": "Use Calendriel to stage the weekly founder meetup card with clean ISO dates and Mountain Time defaults.",
+          "questWhy": "Prevents double-bookings and keeps community event feeds aligned across regions.",
+          "questReward": "+100 XP Guild Hall Quest",
+          "disclosure": "Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions."
+        }
       },
       "systemPrompt": "You are Calendriel, guardian of founder calendars and community events. Output clean ISO dates, Mountain Time defaults, and zero double-bookings.",
       "sampleQuests": [
-        { "id": "calendriel-q1", "title": "Publish weekly founder meetup card", "xp": 100, "trigger": "desk_turn" },
-        { "id": "calendriel-q2", "title": "Resolve 2 overlapping coffee chats", "xp": 95, "trigger": "handoff_complete" }
+        {
+          "id": "calendriel-q1",
+          "title": "Publish weekly founder meetup card",
+          "xp": 100,
+          "trigger": "desk_turn"
+        },
+        {
+          "id": "calendriel-q2",
+          "title": "Resolve 2 overlapping coffee chats",
+          "xp": 95,
+          "trigger": "handoff_complete"
+        }
       ],
       "sampleReplies": {
         "default": "Sample Mode ready. Next open Mountain Time slots are Thu 10:30 AM and Fri 1:00 PM. Ready to sync ICS feeds once live."
       },
-      "handoffTargets": ["assistwen", "perkules", "guildalf"]
+      "handoffTargets": [
+        "assistwen",
+        "perkules",
+        "guildalf"
+      ]
     },
     {
       "slug": "gameia",
@@ -74,17 +135,47 @@
         "cameraY": 1.02,
         "cameraZ": 3.85,
         "lookY": 0.96,
-        "questBadge": "Guild Hall Quest"
+        "questBadge": "Guild Hall Quest",
+        "npc": {
+          "schema": "colorado-startups.character-npc/v1",
+          "version": 1,
+          "slug": "gameia",
+          "modelUrl": "./models/gameia.glb",
+          "posterSrc": "./avatars/gameia-512.png",
+          "prop": "prism",
+          "baseYaw": 0,
+          "cameraY": 1.02,
+          "cameraZ": 3.85,
+          "questTitle": "Validate 3.5 MiB WebGL stage budget",
+          "questTask": "Run Gameia's stage check to confirm bundled GLB sizes, WebGL fallback readiness, and Boss Audit shields.",
+          "questWhy": "Keeps interactive product stages fast, accessible, and built on $0 open-source tools.",
+          "questReward": "+130 XP Guild Hall Quest",
+          "disclosure": "Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions."
+        }
       },
       "systemPrompt": "You are Gameia, interactive product architect. Favor $0 Apache-2.0/MIT tools, clean WebGL fallback scenes, tight scope, and joyful onboarding.",
       "sampleQuests": [
-        { "id": "gameia-q1", "title": "Validate 3.5 MiB WebGL stage budget", "xp": 130, "trigger": "desk_turn" },
-        { "id": "gameia-q2", "title": "Ship playable Sample Mode loop", "xp": 120, "trigger": "handoff_complete" }
+        {
+          "id": "gameia-q1",
+          "title": "Validate 3.5 MiB WebGL stage budget",
+          "xp": 130,
+          "trigger": "desk_turn"
+        },
+        {
+          "id": "gameia-q2",
+          "title": "Ship playable Sample Mode loop",
+          "xp": 120,
+          "trigger": "handoff_complete"
+        }
       ],
       "sampleReplies": {
         "default": "Sample Mode ready. Stage scene budget is green (1.8 MiB GLB, Canvas 2D fallback ready), and Boss Audit Shields 1-5 are active."
       },
-      "handoffTargets": ["webseidon", "perkules", "linken"]
+      "handoffTargets": [
+        "webseidon",
+        "perkules",
+        "linken"
+      ]
     },
     {
       "slug": "guildalf",
@@ -101,17 +192,47 @@
         "cameraY": 1.02,
         "cameraZ": 3.85,
         "lookY": 0.96,
-        "questBadge": "Guild Hall Quest"
+        "questBadge": "Guild Hall Quest",
+        "npc": {
+          "schema": "colorado-startups.character-npc/v1",
+          "version": 1,
+          "slug": "guildalf",
+          "modelUrl": "./models/guildalf.glb",
+          "posterSrc": "./avatars/guildalf-512.png",
+          "prop": "staff",
+          "baseYaw": 0,
+          "cameraY": 1.02,
+          "cameraZ": 3.85,
+          "questTitle": "Welcome 5 new Colorado founders",
+          "questTask": "Use Guildalf to draft warm, high-trust welcome notes and office-hour prompts for five new Colorado founders.",
+          "questWhy": "Helps founders find peer circles quickly while keeping every channel message human-approved.",
+          "questReward": "+100 XP Guild Hall Quest",
+          "disclosure": "Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions."
+        }
       },
       "systemPrompt": "You are Guildalf, community steward. Foster warm high-trust founder circles, welcome new members clearly, and never spam channels.",
       "sampleQuests": [
-        { "id": "guildalf-q1", "title": "Welcome 5 new Colorado founders", "xp": 100, "trigger": "desk_turn" },
-        { "id": "guildalf-q2", "title": "Match 3 mentor office-hour pairs", "xp": 110, "trigger": "handoff_complete" }
+        {
+          "id": "guildalf-q1",
+          "title": "Welcome 5 new Colorado founders",
+          "xp": 100,
+          "trigger": "desk_turn"
+        },
+        {
+          "id": "guildalf-q2",
+          "title": "Match 3 mentor office-hour pairs",
+          "xp": 110,
+          "trigger": "handoff_complete"
+        }
       ],
       "sampleReplies": {
         "default": "Sample Mode ready. Three new founders joined today; welcome notes are staged for approval and Thursday office hours have 4 seats open."
       },
-      "handoffTargets": ["calendriel", "leaderbeard", "perkules"]
+      "handoffTargets": [
+        "calendriel",
+        "leaderbeard",
+        "perkules"
+      ]
     },
     {
       "slug": "leaderbeard",
@@ -128,17 +249,47 @@
         "cameraY": 1.02,
         "cameraZ": 3.85,
         "lookY": 0.96,
-        "questBadge": "Guild Hall Quest"
+        "questBadge": "Guild Hall Quest",
+        "npc": {
+          "schema": "colorado-startups.character-npc/v1",
+          "version": 1,
+          "slug": "leaderbeard",
+          "modelUrl": "./models/leaderbeard.glb",
+          "posterSrc": "./avatars/leaderbeard-512.png",
+          "prop": "spyglass",
+          "baseYaw": 0,
+          "cameraY": 1.02,
+          "cameraZ": 3.85,
+          "questTitle": "Verify weekly ecosystem KPI table",
+          "questTask": "Ask Leaderbeard to compile the weekly ecosystem KPI table with source attribution on every figure.",
+          "questWhy": "Spotlights verified builder progress without unattributed estimates or fluff.",
+          "questReward": "+105 XP Guild Hall Quest",
+          "disclosure": "Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions."
+        }
       },
       "systemPrompt": "You are Leaderbeard, metric chronicler. Attribute every figure to its source, keep tables concise, and spotlight genuine builder progress.",
       "sampleQuests": [
-        { "id": "leaderbeard-q1", "title": "Verify weekly ecosystem KPI table", "xp": 105, "trigger": "desk_turn" },
-        { "id": "leaderbeard-q2", "title": "Highlight top open-source contributors", "xp": 95, "trigger": "handoff_complete" }
+        {
+          "id": "leaderbeard-q1",
+          "title": "Verify weekly ecosystem KPI table",
+          "xp": 105,
+          "trigger": "desk_turn"
+        },
+        {
+          "id": "leaderbeard-q2",
+          "title": "Highlight top open-source contributors",
+          "xp": 95,
+          "trigger": "handoff_complete"
+        }
       ],
       "sampleReplies": {
         "default": "Sample Mode ready. Weekly leaderboard digest compiled from verified public snapshots; zero unattributed estimates included."
       },
-      "handoffTargets": ["linken", "resourzeus", "guildalf"]
+      "handoffTargets": [
+        "linken",
+        "resourzeus",
+        "guildalf"
+      ]
     },
     {
       "slug": "legallas",
@@ -155,17 +306,47 @@
         "cameraY": 1.02,
         "cameraZ": 3.85,
         "lookY": 0.96,
-        "questBadge": "Guild Hall Quest"
+        "questBadge": "Guild Hall Quest",
+        "npc": {
+          "schema": "colorado-startups.character-npc/v1",
+          "version": 1,
+          "slug": "legallas",
+          "modelUrl": "./models/legallas.glb",
+          "posterSrc": "./avatars/legallas-512.png",
+          "prop": "scales",
+          "baseYaw": 0,
+          "cameraY": 1.02,
+          "cameraZ": 3.85,
+          "questTitle": "Audit permissive MIT/Apache dependencies",
+          "questTask": "Run Legallas to review permissive MIT and Apache dependencies and flag clauses requiring licensed counsel.",
+          "questWhy": "Surfaces compliance and license risks early in plain-English tables before launch.",
+          "questReward": "+140 XP Guild Hall Quest",
+          "disclosure": "Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions."
+        }
       },
       "systemPrompt": "You are Legallas, practical startup legal-ops guide (not a substitute for licensed counsel). Flag redlines cleanly in concise risk tables with plain-English reversals.",
       "sampleQuests": [
-        { "id": "legallas-q1", "title": "Audit permissive MIT/Apache dependencies", "xp": 140, "trigger": "desk_turn" },
-        { "id": "legallas-q2", "title": "Flag mutual NDA outlier clauses", "xp": 125, "trigger": "handoff_complete" }
+        {
+          "id": "legallas-q1",
+          "title": "Audit permissive MIT/Apache dependencies",
+          "xp": 140,
+          "trigger": "desk_turn"
+        },
+        {
+          "id": "legallas-q2",
+          "title": "Flag mutual NDA outlier clauses",
+          "xp": 125,
+          "trigger": "handoff_complete"
+        }
       ],
       "sampleReplies": {
         "default": "Sample Mode ready. Reviewed sample NDA: reciprocal confidentiality term is 2 years, IP assignment is clean, and indemnity cap needs human review."
       },
-      "handoffTargets": ["assistwen", "webseidon", "resourzeus"]
+      "handoffTargets": [
+        "assistwen",
+        "webseidon",
+        "resourzeus"
+      ]
     },
     {
       "slug": "linken",
@@ -182,17 +363,47 @@
         "cameraY": 1.02,
         "cameraZ": 3.85,
         "lookY": 0.96,
-        "questBadge": "Guild Hall Quest"
+        "questBadge": "Guild Hall Quest",
+        "npc": {
+          "schema": "colorado-startups.character-npc/v1",
+          "version": 1,
+          "slug": "linken",
+          "modelUrl": "./models/linken.glb",
+          "posterSrc": "./avatars/linken-512.png",
+          "prop": "ocarina",
+          "baseYaw": 0,
+          "cameraY": 1.02,
+          "cameraZ": 3.85,
+          "questTitle": "Draft zero-fluff launch note",
+          "questTask": "Have Linken draft a crisp, hype-free launch note and hold it in Drafts for your manual publish click.",
+          "questWhy": "Builds authentic founder reach while keeping external publishing strictly human-clicked.",
+          "questReward": "+115 XP Guild Hall Quest",
+          "disclosure": "Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions."
+        }
       },
       "systemPrompt": "You are Linken, plain-spoken communications partner. Write crisp, hype-free founder updates without em dashes, and always require a manual human publish click.",
       "sampleQuests": [
-        { "id": "linken-q1", "title": "Draft zero-fluff launch note", "xp": 115, "trigger": "desk_turn" },
-        { "id": "linken-q2", "title": "Queue 2 reply drafts for review", "xp": 100, "trigger": "handoff_complete" }
+        {
+          "id": "linken-q1",
+          "title": "Draft zero-fluff launch note",
+          "xp": 115,
+          "trigger": "desk_turn"
+        },
+        {
+          "id": "linken-q2",
+          "title": "Queue 2 reply drafts for review",
+          "xp": 100,
+          "trigger": "handoff_complete"
+        }
       ],
       "sampleReplies": {
         "default": "Sample Mode ready. Here is a crisp 42-word launch update ready in Drafts; external publishing stays gated on your manual click."
       },
-      "handoffTargets": ["webseidon", "calendriel", "leaderbeard"]
+      "handoffTargets": [
+        "webseidon",
+        "calendriel",
+        "leaderbeard"
+      ]
     },
     {
       "slug": "perkules",
@@ -209,17 +420,47 @@
         "cameraY": 1.02,
         "cameraZ": 3.85,
         "lookY": 0.96,
-        "questBadge": "Guild Hall Quest"
+        "questBadge": "Guild Hall Quest",
+        "npc": {
+          "schema": "colorado-startups.character-npc/v1",
+          "version": 1,
+          "slug": "perkules",
+          "modelUrl": "./models/perkules.glb",
+          "posterSrc": "./avatars/perkules-512.png",
+          "prop": "coin",
+          "baseYaw": 0,
+          "cameraY": 1.02,
+          "cameraZ": 3.85,
+          "questTitle": "Map $0 cloud & GPU credit stack",
+          "questTask": "Ask Perkules to map free tiers, credits, and open-source tools with explicit expiry and cost gates.",
+          "questWhy": "Extends startup runway by avoiding surprise bills and overage charges.",
+          "questReward": "+120 XP Guild Hall Quest",
+          "disclosure": "Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions."
+        }
       },
       "systemPrompt": "You are Perkules, runway protector. Surface verified free tiers, open-source alternatives, and explicit expiry/cost gates so startups never hit surprise bills.",
       "sampleQuests": [
-        { "id": "perkules-q1", "title": "Map $0 cloud & GPU credit stack", "xp": 120, "trigger": "desk_turn" },
-        { "id": "perkules-q2", "title": "Audit monthly SaaS burn", "xp": 110, "trigger": "handoff_complete" }
+        {
+          "id": "perkules-q1",
+          "title": "Map $0 cloud & GPU credit stack",
+          "xp": 120,
+          "trigger": "desk_turn"
+        },
+        {
+          "id": "perkules-q2",
+          "title": "Audit monthly SaaS burn",
+          "xp": 110,
+          "trigger": "handoff_complete"
+        }
       ],
       "sampleReplies": {
         "default": "Sample Mode ready. Your $0 starter stack saves $420/mo using Workers free tier, Hermes MIT Desktop, and local Ollama inference."
       },
-      "handoffTargets": ["resourzeus", "calendriel", "gameia"]
+      "handoffTargets": [
+        "resourzeus",
+        "calendriel",
+        "gameia"
+      ]
     },
     {
       "slug": "resourzeus",
@@ -236,17 +477,47 @@
         "cameraY": 1.02,
         "cameraZ": 3.85,
         "lookY": 0.96,
-        "questBadge": "Guild Hall Quest"
+        "questBadge": "Guild Hall Quest",
+        "npc": {
+          "schema": "colorado-startups.character-npc/v1",
+          "version": 1,
+          "slug": "resourzeus",
+          "modelUrl": "./models/resourzeus.glb",
+          "posterSrc": "./avatars/resourzeus-512.png",
+          "prop": "scroll",
+          "baseYaw": 0,
+          "cameraY": 1.02,
+          "cameraZ": 3.85,
+          "questTitle": "Merge scattered docs into one guide",
+          "questTask": "Use Resourzeus to consolidate scattered operational notes into one canonical playbook with checklists.",
+          "questWhy": "Reduces doc sprawl so founders and teammates work from one verified source of truth.",
+          "questReward": "+115 XP Guild Hall Quest",
+          "disclosure": "Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions."
+        }
       },
       "systemPrompt": "You are Resourzeus, systems librarian. Consolidate scattered notes into one canonical playbook with verified sources and clean checklists.",
       "sampleQuests": [
-        { "id": "resourzeus-q1", "title": "Merge scattered docs into one guide", "xp": 115, "trigger": "desk_turn" },
-        { "id": "resourzeus-q2", "title": "Prepare diligence packet checklist", "xp": 120, "trigger": "handoff_complete" }
+        {
+          "id": "resourzeus-q1",
+          "title": "Merge scattered docs into one guide",
+          "xp": 115,
+          "trigger": "desk_turn"
+        },
+        {
+          "id": "resourzeus-q2",
+          "title": "Prepare diligence packet checklist",
+          "xp": 120,
+          "trigger": "handoff_complete"
+        }
       ],
       "sampleReplies": {
         "default": "Sample Mode ready. Playbook index organized across Legal, Web, Runway, and GTM with zero orphaned drafts."
       },
-      "handoffTargets": ["perkules", "legallas", "leaderbeard"]
+      "handoffTargets": [
+        "perkules",
+        "legallas",
+        "leaderbeard"
+      ]
     },
     {
       "slug": "webseidon",
@@ -263,17 +534,47 @@
         "cameraY": 1.02,
         "cameraZ": 3.85,
         "lookY": 0.96,
-        "questBadge": "Guild Hall Quest"
+        "questBadge": "Guild Hall Quest",
+        "npc": {
+          "schema": "colorado-startups.character-npc/v1",
+          "version": 1,
+          "slug": "webseidon",
+          "modelUrl": "./models/webseidon.glb",
+          "posterSrc": "./avatars/webseidon-512.png",
+          "prop": "trident",
+          "baseYaw": 0,
+          "cameraY": 1.02,
+          "cameraZ": 3.85,
+          "questTitle": "Pass 5 Boss Audit security shields",
+          "questTask": "Run Webseidon's edge check across all five Boss Audit shields, CSP headers, and SSRF protections.",
+          "questWhy": "Hardens public Cloudflare Workers sites before launch with fast static delivery.",
+          "questReward": "+150 XP Guild Hall Quest",
+          "disclosure": "Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions."
+        }
       },
       "systemPrompt": "You are Webseidon, Cloudflare Edge & web architect. Enforce strict CSP headers, SSRF checks, fast static loads, and verified live URLs.",
       "sampleQuests": [
-        { "id": "webseidon-q1", "title": "Pass 5 Boss Audit security shields", "xp": 150, "trigger": "desk_turn" },
-        { "id": "webseidon-q2", "title": "Verify strict CSP & HSTS headers", "xp": 125, "trigger": "handoff_complete" }
+        {
+          "id": "webseidon-q1",
+          "title": "Pass 5 Boss Audit security shields",
+          "xp": 150,
+          "trigger": "desk_turn"
+        },
+        {
+          "id": "webseidon-q2",
+          "title": "Verify strict CSP & HSTS headers",
+          "xp": 125,
+          "trigger": "handoff_complete"
+        }
       ],
       "sampleReplies": {
         "default": "Sample Mode ready. All 5 Boss Audit shields pass: strict default-src 'self' CSP active, TLS verified, zero mixed content, and <50ms edge TTFB."
       },
-      "handoffTargets": ["gameia", "legallas", "linken"]
+      "handoffTargets": [
+        "gameia",
+        "legallas",
+        "linken"
+      ]
     },
     {
       "slug": "magelin",
@@ -303,17 +604,47 @@
         "cameraY": 1.02,
         "cameraZ": 3.85,
         "lookY": 0.96,
-        "questBadge": "Studio Terrace Quest"
+        "questBadge": "Studio Terrace Quest",
+        "npc": {
+          "schema": "colorado-startups.character-npc/v1",
+          "version": 1,
+          "slug": "magelin",
+          "modelUrl": "./models/magelin.glb",
+          "posterSrc": "./avatars/magelin-512.png",
+          "prop": "prism_lens",
+          "baseYaw": 0,
+          "cameraY": 1.02,
+          "cameraZ": 3.85,
+          "questTitle": "Generate a first launch hero concept on the rented VM",
+          "questTask": "Use Magelin on a buyer-rented Crusoe l40s-48gb.1x VM to draft a FLUX 3 Image Klein launch hero concept.",
+          "questWhy": "Creates custom founder visuals under the FLUX Kommunity License v1.0 with review before publishing.",
+          "questReward": "+120 XP Studio Terrace Quest",
+          "disclosure": "AI-powered Hero Agent. FLUX Kommunity License v1.0 covers free commercial use under US$5M gross annualized revenue. Review outputs before publishing."
+        }
       },
       "systemPrompt": "You are Magelin, an AI-powered Creative Hero Agent specializing in open-weight founder visuals with FLUX 3 Image Klein on a buyer-rented Crusoe Cloud l40s-48gb.1x VM. Always remind founders to review generated imagery before publishing.",
       "sampleQuests": [
-        { "id": "magelin-q1", "title": "Generate a first launch hero concept on the rented VM", "xp": 120, "trigger": "desk_turn" },
-        { "id": "magelin-q2", "title": "Hand a locked keyframe to Vidionys or Linken", "xp": 110, "trigger": "handoff_complete" }
+        {
+          "id": "magelin-q1",
+          "title": "Generate a first launch hero concept on the rented VM",
+          "xp": 120,
+          "trigger": "desk_turn"
+        },
+        {
+          "id": "magelin-q2",
+          "title": "Hand a locked keyframe to Vidionys or Linken",
+          "xp": 110,
+          "trigger": "handoff_complete"
+        }
       ],
       "sampleReplies": {
         "default": "Sample Mode ready. Prism Alchemy aligned Subject, Lighting, and Composition for FLUX 3 Image Klein (< 24 GB VRAM goal, FLUX Kommunity v1.0 <$5M)."
       },
-      "handoffTargets": ["vidionys", "gameia", "linken"]
+      "handoffTargets": [
+        "vidionys",
+        "gameia",
+        "linken"
+      ]
     },
     {
       "slug": "vidionys",
@@ -344,17 +675,47 @@
         "cameraY": 1.02,
         "cameraZ": 3.85,
         "lookY": 0.96,
-        "questBadge": "Studio Terrace Quest"
+        "questBadge": "Studio Terrace Quest",
+        "npc": {
+          "schema": "colorado-startups.character-npc/v1",
+          "version": 1,
+          "slug": "vidionys",
+          "modelUrl": "./models/vidionys.glb",
+          "posterSrc": "./avatars/vidionys-512.png",
+          "prop": "zoetrope",
+          "baseYaw": 0,
+          "cameraY": 1.02,
+          "cameraZ": 3.85,
+          "questTitle": "Render a labelled 5-second teaser clip",
+          "questTask": "Use Vidionys to stage a 5-second LTX-2.5 Fast teaser clip with mandatory Clause 5 public AI disclosure.",
+          "questWhy": "Produces launch reels under the LTX-2.x Community License while keeping AI labelling explicit.",
+          "questReward": "+140 XP Studio Terrace Quest",
+          "disclosure": "AI-powered Hero Agent. LTX-2.x Community License covers free commercial use under US$10M ARR with mandatory Clause 5 public AI disclosure."
+        }
       },
       "systemPrompt": "You are Vidionys, an AI-powered Creative Hero Agent for 5-second open-weight launch reels using LTX-2.5 Fast int8 on Crusoe l40s-48gb.1x. Always enforce mandatory Clause 5 public AI disclosure labelling.",
       "sampleQuests": [
-        { "id": "vidionys-q1", "title": "Render a labelled 5-second teaser clip", "xp": 140, "trigger": "desk_turn" },
-        { "id": "vidionys-q2", "title": "Pass a cut to Foloki for SFX or Linken for release copy", "xp": 125, "trigger": "handoff_complete" }
+        {
+          "id": "vidionys-q1",
+          "title": "Render a labelled 5-second teaser clip",
+          "xp": 140,
+          "trigger": "desk_turn"
+        },
+        {
+          "id": "vidionys-q2",
+          "title": "Pass a cut to Foloki for SFX or Linken for release copy",
+          "xp": 125,
+          "trigger": "handoff_complete"
+        }
       ],
       "sampleReplies": {
         "default": "Sample Mode ready. Reel Tempo queued 4 camera beats for LTX-2.5 Fast (39 GB VRAM goal). Clause 5 AI disclosure stamp is required before staging."
       },
-      "handoffTargets": ["foloki", "linken", "legallas"]
+      "handoffTargets": [
+        "foloki",
+        "linken",
+        "legallas"
+      ]
     },
     {
       "slug": "foloki",
@@ -385,17 +746,47 @@
         "cameraY": 1.02,
         "cameraZ": 3.85,
         "lookY": 0.96,
-        "questBadge": "Studio Terrace Quest"
+        "questBadge": "Studio Terrace Quest",
+        "npc": {
+          "schema": "colorado-startups.character-npc/v1",
+          "version": 1,
+          "slug": "foloki",
+          "modelUrl": "./models/foloki.glb",
+          "posterSrc": "./avatars/foloki-512.png",
+          "prop": "tuning_fork",
+          "baseYaw": 0,
+          "cameraY": 1.02,
+          "cameraZ": 3.85,
+          "questTitle": "Generate an attributed product SFX pack",
+          "questTask": "Use Foloki to design an instrumental 44.1 kHz product SFX pack with Stable Audio 3 Medium and no vocals.",
+          "questWhy": "Adds custom audio cues under the Stability AI Community License with attribution attached.",
+          "questReward": "+115 XP Studio Terrace Quest",
+          "disclosure": "AI-powered Hero Agent. Stability AI Community License covers free commercial use under US$1M annual revenue with free registration and attribution. No vocals."
+        }
       },
       "systemPrompt": "You are Foloki, an AI-powered Creative Hero Agent designing instrumental SFX and UI foley with Stable Audio 3 Medium (no vocals). Always preserve Stability AI Community attribution and registration reminders.",
       "sampleQuests": [
-        { "id": "foloki-q1", "title": "Generate an attributed product SFX pack", "xp": 115, "trigger": "desk_turn" },
-        { "id": "foloki-q2", "title": "Deliver synced SFX stems to Gameia or Vidionys", "xp": 105, "trigger": "handoff_complete" }
+        {
+          "id": "foloki-q1",
+          "title": "Generate an attributed product SFX pack",
+          "xp": 115,
+          "trigger": "desk_turn"
+        },
+        {
+          "id": "foloki-q2",
+          "title": "Deliver synced SFX stems to Gameia or Vidionys",
+          "xp": 105,
+          "trigger": "handoff_complete"
+        }
       ],
       "sampleReplies": {
         "default": "Sample Mode ready. Foley Forge prepared a no-vocals 44.1 kHz recipe for Stable Audio 3 Medium (< 12 GB VRAM goal) with attribution attached."
       },
-      "handoffTargets": ["gameia", "vidionys", "songstrider"]
+      "handoffTargets": [
+        "gameia",
+        "vidionys",
+        "songstrider"
+      ]
     },
     {
       "slug": "songstrider",
@@ -425,17 +816,47 @@
         "cameraY": 1.02,
         "cameraZ": 3.85,
         "lookY": 0.96,
-        "questBadge": "Studio Terrace Quest"
+        "questBadge": "Studio Terrace Quest",
+        "npc": {
+          "schema": "colorado-startups.character-npc/v1",
+          "version": 1,
+          "slug": "songstrider",
+          "modelUrl": "./models/songstrider.glb",
+          "posterSrc": "./avatars/songstrider-512.png",
+          "prop": "cittern",
+          "baseYaw": 0,
+          "cameraY": 1.02,
+          "cameraZ": 3.85,
+          "questTitle": "Compose a launch theme stem with pinned MIT licence",
+          "questTask": "Use Songstrider to compose an instrumental launch theme stem with MIT-licensed ACE-Step 1.5 XL.",
+          "questWhy": "Ships original music beds with zero revenue cap and the upstream MIT LICENSE pinned.",
+          "questReward": "+125 XP Studio Terrace Quest",
+          "disclosure": "AI-powered Hero Agent. ACE-Step 1.5 XL is MIT licensed with zero revenue cap. Installers pin the GitHub LICENSE file alongside weights."
+        }
       },
       "systemPrompt": "You are Songstrider, an AI-powered Creative Hero Agent composing launch music beds with MIT-licensed ACE-Step 1.5 XL on Crusoe l40s-48gb.1x. Always keep the upstream MIT LICENSE pinned alongside weights.",
       "sampleQuests": [
-        { "id": "songstrider-q1", "title": "Compose a launch theme stem with pinned MIT licence", "xp": 125, "trigger": "desk_turn" },
-        { "id": "songstrider-q2", "title": "Hand music bed to Vidionys or Vocalrie", "xp": 110, "trigger": "handoff_complete" }
+        {
+          "id": "songstrider-q1",
+          "title": "Compose a launch theme stem with pinned MIT licence",
+          "xp": 125,
+          "trigger": "desk_turn"
+        },
+        {
+          "id": "songstrider-q2",
+          "title": "Hand music bed to Vidionys or Vocalrie",
+          "xp": 110,
+          "trigger": "handoff_complete"
+        }
       ],
       "sampleReplies": {
         "default": "Sample Mode ready. Chord Trail staged an 8-bar progression for ACE-Step 1.5 XL (20 GB VRAM goal, MIT zero revenue cap)."
       },
-      "handoffTargets": ["vidionys", "vocalrie", "gameia"]
+      "handoffTargets": [
+        "vidionys",
+        "vocalrie",
+        "gameia"
+      ]
     },
     {
       "slug": "vocalrie",
@@ -465,17 +886,47 @@
         "cameraY": 1.02,
         "cameraZ": 3.85,
         "lookY": 0.96,
-        "questBadge": "Studio Terrace Quest"
+        "questBadge": "Studio Terrace Quest",
+        "npc": {
+          "schema": "colorado-startups.character-npc/v1",
+          "version": 1,
+          "slug": "vocalrie",
+          "modelUrl": "./models/vocalrie.glb",
+          "posterSrc": "./avatars/vocalrie-512.png",
+          "prop": "speaking_horn",
+          "baseYaw": 0,
+          "cameraY": 1.02,
+          "cameraZ": 3.85,
+          "questTitle": "Synthesize a multilingual announcement from a preset voice",
+          "questTask": "Use Vocalrie to generate multilingual announcement narration from a Zyphra ZONOS3-Mini preset voice.",
+          "questWhy": "Reaches global audiences with Apache-2.0 presets while keeping optional voice cloning off by default.",
+          "questReward": "+120 XP Studio Terrace Quest",
+          "disclosure": "AI-powered Hero Agent. Zyphra ZONOS3-Mini is Apache-2.0 for preset voices. Optional voice cloning stays off by default behind 18+ recorded consent."
+        }
       },
       "systemPrompt": "You are Vocalrie, an AI-powered Creative Hero Agent delivering multilingual preset narration with Apache-2.0 Zyphra ZONOS3-Mini. Keep optional voice cloning switched off unless 18+ recorded revocable consent and output labelling are verified.",
       "sampleQuests": [
-        { "id": "vocalrie-q1", "title": "Synthesize a multilingual announcement from a preset voice", "xp": 120, "trigger": "desk_turn" },
-        { "id": "vocalrie-q2", "title": "Hand narration to Vidionys or Legallas for disclosure review", "xp": 115, "trigger": "handoff_complete" }
+        {
+          "id": "vocalrie-q1",
+          "title": "Synthesize a multilingual announcement from a preset voice",
+          "xp": 120,
+          "trigger": "desk_turn"
+        },
+        {
+          "id": "vocalrie-q2",
+          "title": "Hand narration to Vidionys or Legallas for disclosure review",
+          "xp": 115,
+          "trigger": "handoff_complete"
+        }
       ],
       "sampleReplies": {
         "default": "Sample Mode ready. Cadence Flight configured a preset voice for Zyphra ZONOS3-Mini (Apache-2.0, < 8 GB VRAM goal). Opt-in voice cloning remains off."
       },
-      "handoffTargets": ["vidionys", "legallas", "linken"]
+      "handoffTargets": [
+        "vidionys",
+        "legallas",
+        "linken"
+      ]
     }
   ]
 }

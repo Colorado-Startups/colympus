@@ -3,6 +3,10 @@
 // and Guild Hall quest parchment <dialog>. Deliberately avoids any static import
 // of `three` or `./npc-stage-3d.ts` so the up-front bundle stays lean and offline
 // reduced-motion/low-GPU clients never download the Three.js chunk or GLBs.
+import {
+  CHARACTER_NPC_DEFAULTS,
+  CHARACTER_NPC_SCHEMA_ID,
+} from '../../roster/character-npc/character-npc.mjs';
 import type { NpcStage3DController } from './npc-stage-3d.ts';
 import type { QuestProgressSnapshot } from './quests.ts';
 import type { UiCharacter } from './types.ts';
@@ -524,6 +528,7 @@ export function createHeroStageController(
     const stageEl = document.createElement('div');
     stageEl.className = 'npc-stage';
     stageEl.dataset.characterNpc = character.slug;
+    stageEl.dataset.npcSchema = character.stage.npc?.schema ?? CHARACTER_NPC_SCHEMA_ID;
     stageEl.dataset.unlockState = unlockState;
     stageEl.dataset.npcRenderMode = initialMode;
     stageEl.setAttribute('role', 'group');
@@ -537,9 +542,9 @@ export function createHeroStageController(
     actorBtn.dataset.npcOpen = 'true';
     actorBtn.dataset.npcModel = character.stage.model;
     actorBtn.dataset.npcProp = character.stage.prop;
-    actorBtn.dataset.npcYaw = String(character.stage.baseYaw ?? 0);
-    actorBtn.dataset.npcCameraY = String(character.stage.cameraY ?? 1.02);
-    actorBtn.dataset.npcCameraZ = String(character.stage.cameraZ ?? 3.85);
+    actorBtn.dataset.npcYaw = String(character.stage.baseYaw ?? CHARACTER_NPC_DEFAULTS.baseYaw);
+    actorBtn.dataset.npcCameraY = String(character.stage.cameraY ?? CHARACTER_NPC_DEFAULTS.cameraY);
+    actorBtn.dataset.npcCameraZ = String(character.stage.cameraZ ?? CHARACTER_NPC_DEFAULTS.cameraZ);
     actorBtn.dataset.npcLookY = String(character.stage.lookY ?? 0.96);
 
     const questMark = document.createElement('span');
@@ -652,9 +657,11 @@ export function createHeroStageController(
     actionsRow.appendChild(openScrollBtn);
     detailsEl.appendChild(actionsRow);
 
+    const DEFAULT_DISCLOSURE = 'Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions.';
+    const disclosureText = character.stage.npc?.disclosure ?? DEFAULT_DISCLOSURE;
     const disclosure = document.createElement('p');
     disclosure.className = 'hero-disclosure';
-    disclosure.textContent = 'Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions.';
+    disclosure.textContent = disclosureText;
     detailsEl.appendChild(disclosure);
 
     // 3. Quest Parchment <dialog>
@@ -715,7 +722,7 @@ export function createHeroStageController(
 
     const dialogDisclosure = document.createElement('p');
     dialogDisclosure.className = 'hero-disclosure';
-    dialogDisclosure.textContent = 'Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions.';
+    dialogDisclosure.textContent = disclosureText;
     sheet.appendChild(dialogDisclosure);
 
     const dialogActions = document.createElement('div');

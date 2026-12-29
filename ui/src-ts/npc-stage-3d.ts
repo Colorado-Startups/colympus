@@ -25,6 +25,7 @@ import {
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
+import { CHARACTER_NPC_DEFAULTS } from "../../roster/character-npc/character-npc.mjs";
 import {
   createNpcPropRig,
   isNpcPropId,
@@ -186,9 +187,9 @@ export async function mountNpcStage3D(
   renderer.toneMappingExposure = 1.12;
 
   const scene = new Scene();
-  const baseYaw = parseFiniteAttr(container.dataset.npcYaw, 0);
-  const cameraY = parseFiniteAttr(container.dataset.npcCameraY, 1.02);
-  const cameraZ = parseFiniteAttr(container.dataset.npcCameraZ, 3.85);
+  const baseYaw = parseFiniteAttr(container.dataset.npcYaw, CHARACTER_NPC_DEFAULTS.baseYaw);
+  const cameraY = parseFiniteAttr(container.dataset.npcCameraY, CHARACTER_NPC_DEFAULTS.cameraY);
+  const cameraZ = parseFiniteAttr(container.dataset.npcCameraZ, CHARACTER_NPC_DEFAULTS.cameraZ);
   const lookY = parseFiniteAttr(container.dataset.npcLookY, 0.96);
 
   const camera = new PerspectiveCamera(CAMERA_FOV, width / height, 0.1, 25);
