@@ -215,6 +215,16 @@ export function createLegallasRoomWizardController(opts: {
     ? 'Review the non-lawyer notice and connect Cloudflare to begin.'
     : 'Browser preview mode: full LG-3 plan, free-tier checks, and controls active; desktop app required for native OAuth, Keychain, and deploy.';
 
+  const clearSessionState = (): void => {
+    pqSessionAuthenticated = false;
+    pqMemberLabel = '';
+    passkeyVerified = false;
+    totpVerified = false;
+    mfaEnforced = false;
+    invitesList = null;
+    lastInviteCreated = null;
+  };
+
   const setStatus = (kind: 'info' | 'ok' | 'warn' | 'danger', message: string): void => {
     statusKind = kind;
     statusMessage = message;
@@ -945,6 +955,9 @@ export function createLegallasRoomWizardController(opts: {
           const snap = await ipc.pqAuthSessionStatus();
           pqSessionAuthenticated = Boolean(snap.authenticated);
           pqMemberLabel = snap.display_name ?? snap.member_id ?? '';
+          if (!pqSessionAuthenticated) {
+            clearSessionState();
+          }
           setStatus(
             pqSessionAuthenticated ? 'ok' : 'info',
             pqSessionAuthenticated ? 'Room PQ session is active.' : 'No active room PQ session.',
@@ -968,8 +981,7 @@ export function createLegallasRoomWizardController(opts: {
         busy = true;
         try {
           await ipc.pqAuthLogout();
-          pqSessionAuthenticated = false;
-          pqMemberLabel = '';
+          clearSessionState();
           setStatus('ok', 'Signed out of room PQ Auth session.');
         } catch (err) {
           setStatus('danger', `Sign out failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -1073,13 +1085,16 @@ export function createLegallasRoomWizardController(opts: {
           const hasTotp = Boolean(doc?.totp_enrolled);
           const hasPasskey = Number(doc?.passkey_count ?? 0) > 0;
           totpVerified = hasTotp;
-          if (hasPasskey) passkeyVerified = true;
-          setStatus(
-            hasTotp || hasPasskey ? 'ok' : 'info',
-            hasTotp
-              ? 'Verified ML-KEM-768 TOTP enrollment on room.'
-              : 'Complete TOTP setup at your room /security/ page, then re-verify.',
-          );
+          passkeyVerified = hasPasskey;
+          if (hasTotp && hasPasskey) {
+            setStatus('ok', 'Verified both Hardware Passkey and ML-KEM-768 TOTP on room.');
+          } else if (hasTotp) {
+            setStatus('ok', 'Verified ML-KEM-768 TOTP enrollment on room.');
+          } else if (hasPasskey) {
+            setStatus('ok', 'Verified Hardware Passkey on room (TOTP optional fallback not enrolled).');
+          } else {
+            setStatus('info', 'No strong factor enrolled yet. Register a Passkey here or complete TOTP at /security/, then re-verify.');
+          }
         } catch (err) {
           setStatus('danger', `TOTP check failed: ${err instanceof Error ? err.message : String(err)}`);
         } finally {
@@ -1369,7 +1384,9 @@ export function createLegallasRoomWizardController(opts: {
                       entry.id === room.id
                         ? {
                             ...entry,
-                            invites: entry.invites.filter((item) => item.email !== inv.email),
+                            invites: entry.invites.filter(
+                              (item) => item.email.toLowerCase() !== inv.email.toLowerCase(),
+                            ),
                           }
                         : entry,
                     ),

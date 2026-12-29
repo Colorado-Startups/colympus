@@ -612,8 +612,11 @@ test('wizard DOM controller walks full end-to-end flow with zero secrets leaked 
         return {
           status: 200,
           headers: {},
-          body: JSON.stringify({ totp_enrolled: false, passkey_count: 1 }),
+          body: JSON.stringify({ totp_enrolled: false, passkey_count: 0 }),
         };
+      }
+      if (req.url.endsWith('/api/invites/revoke') && req.method === 'POST') {
+        return { status: 200, headers: {}, body: JSON.stringify({ ok: true }) };
       }
       if (req.url.endsWith('/api/invites') && req.method === 'POST') {
         return {
@@ -638,7 +641,16 @@ test('wizard DOM controller walks full end-to-end flow with zero secrets leaked 
           schema: LEGALLAS_INVITES_SCHEMA,
           roomsEnabled: true,
           members: [],
-          rooms: [],
+          rooms: [
+            {
+              id: 'series-seed-deal',
+              name: 'Series Seed Deal',
+              kind: 'deal',
+              invites: [
+                { email: 'Angel@Example.org', role: 'investor', expiresAt: '2027-04-01' },
+              ],
+            },
+          ],
         }),
       };
     },
@@ -670,12 +682,16 @@ test('wizard DOM controller walks full end-to-end flow with zero secrets leaked 
     await flushMicrotasks();
     assert.equal(wizard.getState().cfTokenState, 'active');
 
-    // Step 2: save RESEND_API_KEY write-only and verify input cleared immediately.
+    // Step 2: save RESEND_API_KEY write-only and verify input cleared and busy locked synchronously.
     container.find((el) => el.dataset.stepBtn === '1')!.dispatch('click');
     const resendInput = container.find((el) => el.dataset.secretInput === 'RESEND_API_KEY')!;
     resendInput.value = 're_test_placeholder_value';
     container.find((el) => el.dataset.secretSave === 'RESEND_API_KEY')!.dispatch('click');
     assert.equal(resendInput.value, '');
+    assert.equal(
+      container.find((el) => el.dataset.secretSave === 'RESEND_API_KEY')!.disabled,
+      true,
+    );
     await flushMicrotasks();
     assert.ok(wizard.getState().savedSecretKeys.includes('RESEND_API_KEY'));
 
@@ -702,9 +718,12 @@ test('wizard DOM controller walks full end-to-end flow with zero secrets leaked 
     assert.equal(container.findById('lwEnforceMfaBtn')!.disabled, true);
     container.findById('lwPqLoginBtn')!.dispatch('click');
     await flushMicrotasks();
+    // /api/auth/status returns passkey_count: 0, so MFA gate stays locked until passkey enrollment.
     container.findById('lwTotpVerifyBtn')!.dispatch('click');
     await flushMicrotasks();
     assert.ok(events.includes('pqFetch:GET:/api/auth/status'));
+    assert.equal(wizard.getState().passkeyVerified, false);
+    assert.equal(container.findById('lwEnforceMfaBtn')!.disabled, true);
     container.findById('lwPasskeyEnrollBtn')!.dispatch('click');
     await flushMicrotasks();
     assert.ok(events.includes('pqFetch:POST:/api/auth/passkey/register/options'));
@@ -713,16 +732,38 @@ test('wizard DOM controller walks full end-to-end flow with zero secrets leaked 
     assert.equal(container.findById('lwEnforceMfaBtn')!.disabled, false);
     container.findById('lwEnforceMfaBtn')!.dispatch('click');
     assert.equal(wizard.getState().mfaEnforced, true);
-    assert.ok(container.findById('lwPqLogoutBtn'));
 
-    // Step 5: create role-scoped investor invite.
+    // Step 5: reject empty/non-numeric days, create investor invite, refresh list, and revoke.
     container.find((el) => el.dataset.stepBtn === '4')!.dispatch('click');
     const emailInput = container.findById('lwInviteEmailInput')!;
     emailInput.value = 'angel@example.org';
     emailInput.dispatch('input');
+    const daysInput = container.findById('lwInviteDaysInput')!;
+    daysInput.value = '';
+    daysInput.dispatch('input');
+    container.find((el) => el.tagName === 'FORM')!.dispatch('submit', { preventDefault: () => {} });
+    assert.equal(wizard.getState().lastInviteCreated, null);
+    assert.ok(wizard.getState().lastStatusMessage.includes('days'));
+
+    const daysInputValid = container.findById('lwInviteDaysInput')!;
+    daysInputValid.value = '90';
+    daysInputValid.dispatch('input');
+    const emailInputValid = container.findById('lwInviteEmailInput')!;
+    emailInputValid.value = 'angel@example.org';
+    emailInputValid.dispatch('input');
     container.find((el) => el.tagName === 'FORM')!.dispatch('submit', { preventDefault: () => {} });
     await flushMicrotasks();
     assert.equal(wizard.getState().lastInviteCreated?.role, 'investor');
+
+    container.findById('lwInvitesRefreshBtn')!.dispatch('click');
+    await flushMicrotasks();
+    assert.equal(wizard.getState().invitesList?.rooms[0]?.invites.length, 1);
+    const revokeInviteBtn = container.find(
+      (el) => el.tagName === 'BUTTON' && el.textContent === 'Revoke',
+    )!;
+    revokeInviteBtn.dispatch('click');
+    await flushMicrotasks();
+    assert.equal(wizard.getState().invitesList?.rooms[0]?.invites.length, 0);
 
     // Step 6: Legal Hold blocks teardown unconditionally even after re-auth and prefix match.
     container.find((el) => el.dataset.stepBtn === '5')!.dispatch('click');
@@ -730,6 +771,17 @@ test('wizard DOM controller walks full end-to-end flow with zero secrets leaked 
     confirmInput.value = 'legallas-room';
     confirmInput.dispatch('input');
     assert.equal(container.findById('lwRemoveWorkersBtn')!.disabled, true);
+
+    // Sign out clears session-scoped strong-factor and invite state.
+    container.find((el) => el.dataset.stepBtn === '3')!.dispatch('click');
+    container.findById('lwPqLogoutBtn')!.dispatch('click');
+    await flushMicrotasks();
+    assert.ok(events.includes('pqAuthLogout'));
+    assert.equal(wizard.getState().pqSessionAuthenticated, false);
+    assert.equal(wizard.getState().passkeyVerified, false);
+    assert.equal(wizard.getState().mfaEnforced, false);
+    assert.equal(wizard.getState().invitesList, null);
+    assert.equal(wizard.getState().lastInviteCreated, null);
 
     // State allowlist stays strictly 10 fields with zero secrets.
     const sanitized = sanitizePersistedState({

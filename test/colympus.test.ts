@@ -2158,7 +2158,7 @@ test('desktop-linux build.rs declares explicit wire_hermes_config ACL and capabi
   const buildRs = readFileSync(join(ROOT, 'desktop-linux', 'src-tauri', 'build.rs'), 'utf8');
   assert.ok(buildRs.includes('tauri_build::try_build'));
   assert.ok(buildRs.includes('AppManifest::new()'));
-  assert.ok(buildRs.includes('.commands(&["wire_hermes_config"])'));
+  assert.ok(buildRs.includes('.commands(&["wire_hermes_config", "legallas_bundle_status"])'));
   assert.equal(buildRs.includes('tauri_build::build()'), false);
 
   const defaultCap = JSON.parse(
@@ -2170,6 +2170,7 @@ test('desktop-linux build.rs declares explicit wire_hermes_config ACL and capabi
   assert.deepEqual(defaultCap.windows, ['main']);
   const permIds = defaultCap.permissions.map((p) => (typeof p === 'string' ? p : p.identifier));
   assert.equal(permIds.includes('allow-wire-hermes-config'), true);
+  assert.equal(permIds.includes('allow-legallas-bundle-status'), true);
   assert.equal(permIds.includes('character-kit:allow-iap-entitlements'), true);
 
   const requiredWizardPerms = [
@@ -2177,7 +2178,6 @@ test('desktop-linux build.rs declares explicit wire_hermes_config ACL and capabi
     'character-kit:allow-cf-disconnect',
     'character-kit:allow-cf-accounts',
     'character-kit:allow-cf-deploy-room',
-    'character-kit:allow-cf-set-secrets',
     'character-kit:allow-cf-remove',
     'character-kit:allow-pq-auth-start-login',
     'character-kit:allow-pq-auth-session-status',
@@ -2185,7 +2185,6 @@ test('desktop-linux build.rs declares explicit wire_hermes_config ACL and capabi
     'character-kit:allow-pq-auth-fetch-authenticated',
     'character-kit:allow-pq-passkey-available',
     'character-kit:allow-pq-passkey-register',
-    'character-kit:allow-pq-passkey-authenticate',
   ];
   for (const required of requiredWizardPerms) {
     assert.equal(permIds.includes(required), true, `capabilities/default.json must allow ${required}`);
@@ -2199,6 +2198,8 @@ test('desktop-linux build.rs declares explicit wire_hermes_config ACL and capabi
   ];
   const forbiddenExact = new Set([
     'character-kit:allow-cf-deploy',
+    'character-kit:allow-cf-set-secrets',
+    'character-kit:allow-pq-passkey-authenticate',
     'character-kit:allow-secret-get',
     'character-kit:allow-iap-catalog',
     'character-kit:allow-iap-purchase',
@@ -2220,6 +2221,7 @@ test('desktop-linux build.rs declares explicit wire_hermes_config ACL and capabi
   assert.deepEqual(approveCap.windows, ['approve-*']);
   const approveIds = approveCap.permissions.map((p) => (typeof p === 'string' ? p : p.identifier));
   assert.equal(approveIds.includes('allow-wire-hermes-config'), false);
+  assert.equal(approveIds.includes('allow-legallas-bundle-status'), false);
   for (const required of requiredWizardPerms) {
     assert.equal(approveIds.includes(required), false, `capabilities/approve.json must exclude ${required}`);
   }

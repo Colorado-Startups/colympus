@@ -23,7 +23,6 @@
     "character-kit:allow-cf-disconnect",
     "character-kit:allow-cf-accounts",
     "character-kit:allow-cf-deploy-room",
-    "character-kit:allow-cf-set-secrets",
     "character-kit:allow-cf-remove",
     "character-kit:allow-http-request",
     "character-kit:allow-fetch-public-https",
@@ -38,7 +37,7 @@
     "character-kit:allow-pq-auth-fetch-authenticated",
     "character-kit:allow-pq-passkey-available",
     "character-kit:allow-pq-passkey-register",
-    "character-kit:allow-pq-passkey-authenticate",
-    "allow-wire-hermes-config"
+    "allow-wire-hermes-config",
+    "allow-legallas-bundle-status"
   ]
 }

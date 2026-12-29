@@ -138,9 +138,24 @@ async function boot(): Promise<void> {
   const unlockSummary = document.getElementById('unlockSummary') as HTMLElement;
   const xpBadge = document.getElementById('xpBadge') as HTMLElement | null;
 
+  let legallasBundlesConfigured = false;
+  if (typeof rawInvoke === 'function' && !window.__COLYMPUS_STORE_ADAPTER__) {
+    try {
+      const bStatus = (await rawInvoke('legallas_bundle_status')) as {
+        web?: boolean;
+        mcp?: boolean;
+        backup?: boolean;
+      };
+      legallasBundlesConfigured = Boolean(bStatus?.web && bStatus?.mcp);
+    } catch {
+      legallasBundlesConfigured = false;
+    }
+  }
+
   const legallasRoomWizard = createLegallasRoomWizardController({
     container: legallasWizardEl,
     ipc,
+    bundlesConfigured: legallasBundlesConfigured,
     onMcpUrlReady: (mcpUrl) => {
       const valid = validatePersistedMcpUrl(mcpUrl);
       if (!valid) return;

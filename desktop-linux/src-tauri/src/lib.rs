@@ -44,6 +44,7 @@ pub fn configure_cf_provider_from_env(config: &mut PluginConfig, client_id: Opti
 
 /// Loads optional verified LG-3 Worker bundle JSON files (`web.bundle.json`, `mcp.bundle.json`,
 /// optional `backup.bundle.json`) from a configured local directory without hardcoding artifacts.
+/// Only files passing `character_kit_core::bundle::Bundle::from_json` are accepted.
 pub fn configure_legallas_bundles_from_dir(
     config: &mut PluginConfig,
     dir: Option<&std::path::Path>,
@@ -59,10 +60,25 @@ pub fn configure_legallas_bundles_from_dir(
         let path = base_dir.join(filename);
         if let Ok(raw) = std::fs::read_to_string(&path)
             && !raw.trim().is_empty()
+            && character_kit_core::bundle::Bundle::from_json(&raw).is_ok()
         {
             config.bundles.insert(bundle_key.to_owned(), raw);
         }
     }
+}
+
+/// Reports which optional LG-3 Worker bundles are loaded into native `PluginConfig.bundles` (booleans only).
+#[tauri::command]
+pub fn legallas_bundle_status<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
+    state: tauri::State<'_, tauri_plugin_character_kit::PluginState>,
+) -> Result<serde_json::Value, String> {
+    hermes::require_main_window_label(window.label())?;
+    Ok(serde_json::json!({
+        "web": state.config.bundles.contains_key("legallas_web"),
+        "mcp": state.config.bundles.contains_key("legallas_mcp"),
+        "backup": state.config.bundles.contains_key("legallas_backup"),
+    }))
 }
 
 /// Builds the OSS Linux `PluginConfig` with all characters unlocked and write-only secrets.
@@ -94,7 +110,10 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(plugin)
-        .invoke_handler(tauri::generate_handler![hermes::wire_hermes_config])
+        .invoke_handler(tauri::generate_handler![
+            hermes::wire_hermes_config,
+            legallas_bundle_status
+        ])
         .setup(|app| {
             let open = MenuItem::with_id(app, "open", "Open Colympus", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit Colympus", true, None::<&str>)?;
@@ -172,7 +191,7 @@ mod tests {
     }
 
     #[test]
-    fn bundles_loader_ignores_missing_dir_and_loads_present_files() {
+    fn bundles_loader_ignores_missing_or_invalid_files_and_accepts_valid_bundles() {
         let mut cfg = PluginConfig::new("Colympus", APP_IDENTIFIER);
         configure_legallas_bundles_from_dir(&mut cfg, None);
         assert!(cfg.bundles.is_empty());
@@ -185,8 +204,23 @@ mod tests {
                 .as_nanos()
         ));
         std::fs::create_dir_all(&tmp).unwrap();
+        // Invalid stub JSON must be rejected at load time.
         std::fs::write(tmp.join("web.bundle.json"), "{}").unwrap();
-        std::fs::write(tmp.join("mcp.bundle.json"), "{}").unwrap();
+        std::fs::write(tmp.join("mcp.bundle.json"), "not-json").unwrap();
+        configure_legallas_bundles_from_dir(&mut cfg, Some(&tmp));
+        assert!(cfg.bundles.is_empty());
+
+        let sample_js = b"export default { fetch() { return new Response('ok'); } };";
+        let valid_bundle = character_kit_core::bundle::Bundle::build(
+            "index.mjs",
+            &[("index.mjs", "application/javascript+module", sample_js)],
+            serde_json::json!({ "main_module": "index.mjs", "compatibility_date": "2026-01-01" }),
+            &[],
+        )
+        .unwrap();
+        let valid_json = serde_json::to_string(&valid_bundle).unwrap();
+        std::fs::write(tmp.join("web.bundle.json"), &valid_json).unwrap();
+        std::fs::write(tmp.join("mcp.bundle.json"), &valid_json).unwrap();
         configure_legallas_bundles_from_dir(&mut cfg, Some(&tmp));
         assert_eq!(cfg.bundles.len(), 2);
         assert!(cfg.bundles.contains_key("legallas_web"));
