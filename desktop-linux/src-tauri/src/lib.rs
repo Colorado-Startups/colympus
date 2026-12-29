@@ -17,13 +17,45 @@ pub const BYOK_KEY_NAMES: &[&str] = &[
     "gemini_api_key",
     "openrouter_api_key",
 ];
+pub const LEGALLAS_ROOM_SECRET_KEYS: &[&str] = &[
+    "RESEND_API_KEY",
+    "OAUTH_STATE_SECRET",
+    "GOOGLE_OAUTH_CLIENT_ID",
+    "GOOGLE_OAUTH_CLIENT_SECRET",
+    "MICROSOFT_OAUTH_CLIENT_ID",
+    "MICROSOFT_OAUTH_CLIENT_SECRET",
+    "APPLE_CLIENT_ID",
+    "APPLE_TEAM_ID",
+    "APPLE_KEY_ID",
+    "APPLE_PRIVATE_KEY",
+    "GITHUB_OAUTH_CLIENT_ID",
+    "GITHUB_OAUTH_CLIENT_SECRET",
+    "LINKEDIN_OAUTH_CLIENT_ID",
+    "LINKEDIN_OAUTH_CLIENT_SECRET",
+];
+pub const LEGALLAS_BUNDLE_KEYS: &[&str] = &["legallas_web", "legallas_mcp", "legallas_backup"];
 
-/// Builds the OSS Linux `PluginConfig` with all characters unlocked and write-only BYOK keys.
+/// Attaches the Cloudflare PKCE OAuth provider only when a non-empty public client ID is provided.
+pub fn configure_cf_provider_from_env(config: &mut PluginConfig, client_id: Option<&str>) {
+    if let Some(clean) = client_id.map(str::trim).filter(|s| !s.is_empty()) {
+        config.cf_provider = Some(character_kit_core::oauth::Provider::cloudflare(clean));
+    }
+}
+
+/// Builds the OSS Linux `PluginConfig` with all characters unlocked and write-only secrets.
 pub fn build_plugin_config() -> PluginConfig {
     let mut config = PluginConfig::new("Colympus", APP_IDENTIFIER);
     config.entitlements_mode = EntitlementsMode::AlwaysUnlocked;
-    config.writable_secrets = BYOK_KEY_NAMES.iter().map(|s| (*s).to_owned()).collect();
+    config.writable_secrets = BYOK_KEY_NAMES
+        .iter()
+        .chain(LEGALLAS_ROOM_SECRET_KEYS.iter())
+        .map(|s| (*s).to_owned())
+        .collect();
     config.readable_secrets = Vec::new();
+    let cf_client_id = std::env::var("COLYMPUS_CLOUDFLARE_OAUTH_CLIENT_ID")
+        .ok()
+        .or_else(|| option_env!("COLYMPUS_CLOUDFLARE_OAUTH_CLIENT_ID").map(str::to_owned));
+    configure_cf_provider_from_env(&mut config, cf_client_id.as_deref());
     config.approval_path = String::from("approve.html");
     config.user_agent = String::from("colympus-oss/1.3.0");
     config
@@ -82,13 +114,35 @@ mod tests {
     use tauri_plugin_character_kit::PluginState;
 
     #[test]
-    fn oss_plugin_config_unlocks_all_and_keeps_byok_keys_write_only() {
+    fn oss_plugin_config_unlocks_all_and_keeps_secrets_write_only() {
         let cfg = build_plugin_config();
         assert_eq!(cfg.entitlements_mode, EntitlementsMode::AlwaysUnlocked);
         assert!(cfg.readable_secrets.is_empty());
-        assert_eq!(cfg.writable_secrets.len(), 4);
+        assert_eq!(cfg.writable_secrets.len(), 18);
+        for generated in [
+            "PQ_SIGNING_SEED_V2",
+            "PQ_KEM_PRIVATE_SEED_V1",
+            "PASSWORD_PEPPER",
+            "PQ_VERIFY_KEYS_V2",
+        ] {
+            assert!(!cfg.writable_secrets.iter().any(|k| k == generated));
+            assert!(!cfg.readable_secrets.iter().any(|k| k == generated));
+        }
+        assert_eq!(LEGALLAS_BUNDLE_KEYS.len(), 3);
         let state = PluginState::with_shared_store(cfg, Arc::new(MemoryStore::new())).unwrap();
         let snap = state.current_entitlements().unwrap();
         assert!(snap.full_team);
+    }
+
+    #[test]
+    fn cf_provider_is_configured_only_for_non_empty_client_id() {
+        let mut cfg = PluginConfig::new("Colympus", APP_IDENTIFIER);
+        configure_cf_provider_from_env(&mut cfg, None);
+        assert!(cfg.cf_provider.is_none());
+        configure_cf_provider_from_env(&mut cfg, Some("   "));
+        assert!(cfg.cf_provider.is_none());
+        configure_cf_provider_from_env(&mut cfg, Some("example-public-client-id"));
+        let provider = cfg.cf_provider.expect("cf_provider must be set for non-empty ID");
+        assert_eq!(provider.client_id, "example-public-client-id");
     }
 }

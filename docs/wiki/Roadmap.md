@@ -6,7 +6,7 @@ Live roadmap mirror matching exact priority and card order on [Project Board #48
 
 | Order | Priority | Status | Card ID | Mini-Plan |
 | ---: | --- | --- | --- | --- |
-| `1` | `P0` | `Todo` | `PVTI_lADOE8y6T84BwP-RzhWOTWg` | `[P0]` Legallas Data Room Setup Wizard in Colympus (Cloudflare Deploy, PQ Auth & Share) |
+| `1` | `P0` | `In Progress` | `PVTI_lADOE8y6T84BwP-RzhWOTWg` | `[P0]` Legallas Data Room Setup Wizard in Colympus (Cloudflare Deploy, PQ Auth & Share; `feat/legallas-data-room-wizard`, `character-kit` `v1.8.1`, `cloudflare-free-tier-guard@^1.0.0`, `startup-legal-templates@^0.2.2`) |
 | `2` | `P1` | `Todo` | `PVTI_lADOE8y6T84BwP-RzhWOTaE` | `[P1]` Legallas 4-Act Character Game in Colympus (Setup, Incorporation, Fundraising & Litigation) |
 | `3` | `P1` | `Todo` | `PVTI_lADOE8y6T84BwP-RzhWOTeY` | `[P1]` Legallas PQ Native Auth, Local Folder Sync & AI Client Auto-Wiring in Colympus |
 | `4` | `P1` | `Done` | `PVTI_lADOE8y6T84BwP-RzhVNJJc` | `[Done]` Tier 0 Local-First Live Mode (Zero Cloud Accounts for Hermes & Desktop Hosts, [`PR #70`](https://github.com/Colorado-Startups/colympus/pull/70) / `35209bf`, `@colorado-startups/character-kit@^1.8.1`, `49/49` tests, Linux `cargo test` green) |

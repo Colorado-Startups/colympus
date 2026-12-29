@@ -2172,13 +2172,34 @@ test('desktop-linux build.rs declares explicit wire_hermes_config ACL and capabi
   assert.equal(permIds.includes('allow-wire-hermes-config'), true);
   assert.equal(permIds.includes('character-kit:allow-iap-entitlements'), true);
 
+  const requiredWizardPerms = [
+    'character-kit:allow-cf-connect',
+    'character-kit:allow-cf-disconnect',
+    'character-kit:allow-cf-accounts',
+    'character-kit:allow-cf-deploy-room',
+    'character-kit:allow-cf-set-secrets',
+    'character-kit:allow-cf-remove',
+    'character-kit:allow-pq-auth-start-login',
+    'character-kit:allow-pq-auth-session-status',
+    'character-kit:allow-pq-auth-logout',
+    'character-kit:allow-pq-auth-fetch-authenticated',
+    'character-kit:allow-pq-passkey-available',
+    'character-kit:allow-pq-passkey-register',
+    'character-kit:allow-pq-passkey-authenticate',
+  ];
+  for (const required of requiredWizardPerms) {
+    assert.equal(permIds.includes(required), true, `capabilities/default.json must allow ${required}`);
+  }
+
   const forbiddenPrefixes = [
-    'character-kit:allow-cf-',
+    'character-kit:allow-hf-',
     'character-kit:allow-gh-',
     'character-kit:allow-oauth-loopback-',
     'character-kit:allow-approve-',
   ];
   const forbiddenExact = new Set([
+    'character-kit:allow-cf-deploy',
+    'character-kit:allow-secret-get',
     'character-kit:allow-iap-catalog',
     'character-kit:allow-iap-purchase',
     'character-kit:allow-iap-restore',
@@ -2199,6 +2220,9 @@ test('desktop-linux build.rs declares explicit wire_hermes_config ACL and capabi
   assert.deepEqual(approveCap.windows, ['approve-*']);
   const approveIds = approveCap.permissions.map((p) => (typeof p === 'string' ? p : p.identifier));
   assert.equal(approveIds.includes('allow-wire-hermes-config'), false);
+  for (const required of requiredWizardPerms) {
+    assert.equal(approveIds.includes(required), false, `capabilities/approve.json must exclude ${required}`);
+  }
 });
 
 test('probeHeroEndpoint enforces HTTPS/private/PRC/loopback guards, zero unconfigured calls, and classifies Linken MCP + A2A responses', async () => {

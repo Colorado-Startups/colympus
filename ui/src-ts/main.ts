@@ -21,9 +21,10 @@ import {
   renderHandoffQueue,
   type RecalledHandoffDraft,
 } from './handoffs.ts';
+import { createLegallasRoomWizardController } from './legallas-room-wizard.ts';
 import { createHeroStageController } from './npc-stage.ts';
 import { createColympusQuestController, renderXpBadge } from './quests.ts';
-import { createColympusStateStore } from './state.ts';
+import { createColympusStateStore, validatePersistedMcpUrl } from './state.ts';
 import type { UiRosterManifest } from './types.ts';
 import {
   getWizardProbeResult,
@@ -133,8 +134,27 @@ async function boot(): Promise<void> {
   const rosterList = document.getElementById('rosterList') as HTMLElement;
   const heroEl = document.getElementById('activeHero') as HTMLElement;
   const creativeTerraceEl = document.getElementById('creativeTerracePanel') as HTMLElement | null;
+  const legallasWizardEl = document.getElementById('legallasRoomWizardPanel') as HTMLElement | null;
   const unlockSummary = document.getElementById('unlockSummary') as HTMLElement;
   const xpBadge = document.getElementById('xpBadge') as HTMLElement | null;
+
+  const legallasRoomWizard = createLegallasRoomWizardController({
+    container: legallasWizardEl,
+    ipc,
+    onMcpUrlReady: (mcpUrl) => {
+      const valid = validatePersistedMcpUrl(mcpUrl);
+      if (!valid) return;
+      persistedWizardUrls.legallas = valid;
+      seedWizardUrls(persistedWizardUrls);
+      stateStore.scheduleSave({ wizardUrlsBySlug: { ...persistedWizardUrls } });
+      if (activeSlug === 'legallas') {
+        const legallas = characters.find((c) => c.slug === 'legallas');
+        if (legallas) {
+          renderWizardForCharacter(legallas, manifest.featuredOssClientId);
+        }
+      }
+    },
+  });
 
   let heroStage: ReturnType<typeof createHeroStageController> | null = null;
 
@@ -380,6 +400,7 @@ async function boot(): Promise<void> {
     renderRoster();
     heroStage?.render(active, unlocked, questController.snapshot());
     renderCreativeTerrace(creativeTerraceEl, active);
+    legallasRoomWizard.render(active);
     desk.setCharacter(active);
     desk.setUnlocked(unlocked);
     desk.setConnectionStatus(getWizardProbeResult(active.slug));

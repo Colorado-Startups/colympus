@@ -19,6 +19,12 @@
     "character-kit:allow-secret-set",
     "character-kit:allow-secret-delete",
     "character-kit:allow-secret-clear-all",
+    "character-kit:allow-cf-connect",
+    "character-kit:allow-cf-disconnect",
+    "character-kit:allow-cf-accounts",
+    "character-kit:allow-cf-deploy-room",
+    "character-kit:allow-cf-set-secrets",
+    "character-kit:allow-cf-remove",
     "character-kit:allow-http-request",
     "character-kit:allow-fetch-public-https",
     "character-kit:allow-save-download",
@@ -26,6 +32,13 @@
     "character-kit:allow-state-save",
     "character-kit:allow-iap-entitlements",
     "character-kit:allow-character-desk-chat",
+    "character-kit:allow-pq-auth-start-login",
+    "character-kit:allow-pq-auth-session-status",
+    "character-kit:allow-pq-auth-logout",
+    "character-kit:allow-pq-auth-fetch-authenticated",
+    "character-kit:allow-pq-passkey-available",
+    "character-kit:allow-pq-passkey-register",
+    "character-kit:allow-pq-passkey-authenticate",
     "allow-wire-hermes-config"
   ]
 }
