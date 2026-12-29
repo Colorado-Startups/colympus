@@ -3,7 +3,7 @@ import {
   NPC_PROP_IDS,
   type NpcPropId,
   type ValidatedCharacterNpc,
-} from '../../roster/character-npc/character-npc.mjs';
+} from '@colorado-startups/character-kit/game/character-npc';
 
 export type QuestTrigger = 'desk_turn' | 'handoff_complete';
 

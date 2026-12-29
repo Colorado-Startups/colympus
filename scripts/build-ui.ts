@@ -62,7 +62,7 @@ await Promise.all([
     format: 'esm',
     target: ['node24'],
     platform: 'node',
-    external: ['node:*'],
+    external: ['@colorado-startups/character-kit', '@colorado-startups/character-kit/*', 'node:*'],
     sourcemap: false,
     logLevel: 'silent',
   }),

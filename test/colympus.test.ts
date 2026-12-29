@@ -366,7 +366,7 @@ test('wizard validates MCP endpoints, disables copy until valid, and copies exac
     );
     assert.equal(portalRows.length, 2);
     for (const row of portalRows) {
-      const btn = row.children[0].children[1];
+      const btn = row.children[0].children[2];
       assert.equal(btn.textContent, 'Copy URL');
       btn.dispatch('click');
     }
@@ -1755,11 +1755,13 @@ test('colympus-connect --character linken --client antigravity writes mode 0600,
   try {
     const antigravity = getClient('antigravity');
     const agyAlias = getClient('agy');
-    const geminiAlias = getClient('gemini');
-    assert.ok(antigravity && agyAlias && geminiAlias);
+    const windsurfAlias = getClient('windsurf');
+    const geminiClient = getClient('gemini');
+    assert.ok(antigravity && agyAlias && windsurfAlias && geminiClient);
     assert.equal(antigravity.id, 'antigravity');
     assert.equal(agyAlias.id, 'antigravity');
-    assert.equal(geminiAlias.id, 'gemini');
+    assert.equal(windsurfAlias.id, 'antigravity');
+    assert.equal(geminiClient.id, 'gemini');
     assert.equal(antigravity.configPath, '~/.gemini/antigravity/mcp_config.json');
 
     const cfgPath = resolveClientConfigPath(antigravity.configPath, dir);
@@ -1899,7 +1901,7 @@ test('colympus-connect --character linken --client antigravity writes mode 0600,
       remove: true,
     });
     const afterTenRm = JSON.parse(readFileSync(allTenPath, 'utf8')) as {
-      mcpServers: Record<string, { url: string }>;
+      mcpServers: Record<string, { serverUrl: string }>;
     };
     assert.equal(Object.hasOwn(afterTenRm.mcpServers, 'linken'), false);
     assert.equal(Object.keys(afterTenRm.mcpServers).length, 14);
@@ -1957,17 +1959,19 @@ test('colympus-connect --character linken --client antigravity writes mode 0600,
   }
 });
 
-test('wizard Antigravity recipe matches agy mcp add CLI syntax and @colorado-startups/character-kit v1.8.1', async () => {
-  const { buildValidatedRecipes, renderWizardForCharacter, seedWizardUrls } = await import('../ui/src-ts/wizard.ts');
+test('wizard Antigravity recipe, 23-host auth badges, and CK-1 client IDs match @colorado-startups/character-kit v1.8.1', async () => {
+  const { buildValidatedRecipes, formatAuthCapabilityBadge, renderWizardForCharacter, seedWizardUrls } = await import('../ui/src-ts/wizard.ts');
   const kitPkg = JSON.parse(
     readFileSync(join(ROOT, 'node_modules', '@colorado-startups', 'character-kit', 'package.json'), 'utf8'),
   ) as { version: string };
   assert.equal(kitPkg.version, '1.8.1');
+  assert.equal(AI_CLIENTS.length, 23);
 
   for (const character of CHARACTERS) {
     const url = `https://${character.slug}.coloradostartups.workers.dev/mcp`;
     const stdioPackage = `@colorado-startups/${character.slug}-mcp`;
     const validated = buildValidatedRecipes(character, url, 'hermes');
+    assert.equal(validated.otherRecipes.length, 22);
     const agy = validated.otherRecipes.find((r) => r.id === 'antigravity');
     assert.ok(agy, `Missing Antigravity recipe for ${character.slug}`);
     assert.equal(agy.name, 'Antigravity');
@@ -1997,6 +2001,10 @@ test('wizard Antigravity recipe matches agy mcp add CLI syntax and @colorado-sta
     'featuredHostCard',
     'otherHostsList',
   ]);
+  const summaryEl = { textContent: '' };
+  const origQuerySelector = dom.doc.querySelector.bind(dom.doc);
+  dom.doc.querySelector = ((sel: string) =>
+    sel === '#otherHostsDrawer summary' ? (summaryEl as unknown as Element) : origQuerySelector(sel)) as Document['querySelector'];
   const copied: string[] = [];
   const prevDoc = globalThis.document;
   const prevNav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
@@ -2015,18 +2023,48 @@ test('wizard Antigravity recipe matches agy mcp add CLI syntax and @colorado-sta
   try {
     seedWizardUrls({});
     renderWizardForCharacter(linken, 'hermes');
+    assert.equal(summaryEl.textContent, 'Already use another AI app? (22 supported hosts)');
+    const featuredCard = dom.byId.get('featuredHostCard')!;
+    const featuredBadge = featuredCard.children[0]?.children[1];
+    assert.equal(featuredBadge?.textContent, 'MCP-Guided / DCR');
+    assert.equal(featuredBadge?.dataset.authKind, 'mcp-dcr');
+
     const urlInput = dom.byId.get('wizardMcpUrlInput')!;
     urlInput.value = linkenUrl;
     urlInput.dispatch('input');
 
     const otherList = dom.byId.get('otherHostsList')!;
-    const agyRow = otherList.children.find(
-      (row) => row.children[0]?.children[0]?.textContent === 'Antigravity',
-    );
+    assert.equal(otherList.children.length, 22);
+    const findRow = (label: string) =>
+      otherList.children.find((row) => row.children[0]?.children[0]?.textContent === label);
+
+    const agyRow = findRow('Antigravity');
     assert.ok(agyRow, 'Antigravity row missing in #otherHostsList');
-    const copyBtn = agyRow.children[0].children[1];
+    assert.equal(agyRow.children[0].children[1]?.textContent, 'OAuth');
+    assert.equal(agyRow.children[0].children[1]?.dataset.authKind, 'oauth');
+    const copyBtn = agyRow.children[0].children[2];
     assert.equal(copyBtn.textContent, 'Copy CLI');
     assert.equal(agyRow.children[1]?.textContent, expectedCli);
+
+    assert.equal(findRow('Claude')?.children[0].children[1]?.textContent, 'OAuth');
+    assert.equal(findRow('Zed [OSS]')?.children[0].children[1]?.textContent, 'OAuth');
+    assert.equal(findRow('BoodleBox')?.children[0].children[1]?.textContent, 'MCP-Guided / DCR');
+    assert.equal(findRow('Devin')?.children[0].children[1]?.textContent, 'MCP-Guided / DCR');
+    assert.equal(findRow('Ollama [OSS]')?.children[0].children[1]?.textContent, 'MCP-Guided');
+    assert.equal(findRow('Mistral Vibe [OSS]')?.children[0].children[1]?.textContent, 'MCP-Guided');
+
+    assert.equal(
+      formatAuthCapabilityBadge({ authModes: ['oauth21_dcr', 'pairing_code'], recommendedOAuthProvider: 'github' }).kind,
+      'oauth',
+    );
+    assert.equal(
+      formatAuthCapabilityBadge({ authModes: ['oauth21_dcr', 'pairing_code'], recommendedOAuthProvider: null }).kind,
+      'mcp-dcr',
+    );
+    assert.equal(
+      formatAuthCapabilityBadge({ authModes: ['pairing_code'], recommendedOAuthProvider: null }).kind,
+      'mcp-guided',
+    );
 
     copyBtn.dispatch('click');
     await new Promise((r) => setTimeout(r, 10));
@@ -2041,6 +2079,78 @@ test('wizard Antigravity recipe matches agy mcp add CLI syntax and @colorado-sta
     if (prevNav) {
       Object.defineProperty(globalThis, 'navigator', prevNav);
     }
+  }
+
+  // Temp-dir CLI tests for newly added/reconciled CK-1 client IDs.
+  const tmpDir = mkdtempSync(join(os.tmpdir(), 'colympus-ck1-clients-'));
+  try {
+    const vibeCfg = join(tmpDir, 'vibe-config.toml');
+    const vibeRes = wireClientConfig({
+      clientId: 'mistral-vibe',
+      characterSlug: 'linken',
+      mcpUrl: linkenUrl,
+      filePath: vibeCfg,
+    });
+    assert.equal(vibeRes.changed, true);
+    assert.equal(statSync(vibeCfg).mode & 0o777, 0o600);
+    assert.ok(readFileSync(vibeCfg, 'utf8').includes('[[mcp_servers]]'));
+
+    const clineCfg = join(tmpDir, 'cline_mcp_settings.json');
+    wireClientConfig({
+      clientId: 'cline',
+      characterSlug: 'linken',
+      mcpUrl: linkenUrl,
+      filePath: clineCfg,
+    });
+    const clineJson = JSON.parse(readFileSync(clineCfg, 'utf8')) as { mcpServers: Record<string, { type?: string; url?: string }> };
+    assert.equal(clineJson.mcpServers.linken?.type, 'streamableHttp');
+    assert.equal(clineJson.mcpServers.linken?.url, linkenUrl);
+
+    const kiloCfg = join(tmpDir, 'kilo.json');
+    wireClientConfig({
+      clientId: 'kilo',
+      characterSlug: 'linken',
+      mcpUrl: linkenUrl,
+      filePath: kiloCfg,
+    });
+    const kiloJson = JSON.parse(readFileSync(kiloCfg, 'utf8')) as { mcp: Record<string, { url?: string }> };
+    assert.equal(kiloJson.mcp.linken?.url, linkenUrl);
+
+    const kiroCfg = join(tmpDir, 'kiro-mcp.json');
+    wireClientConfig({
+      clientId: 'kiro',
+      characterSlug: 'linken',
+      mcpUrl: linkenUrl,
+      filePath: kiroCfg,
+    });
+    const kiroJson = JSON.parse(readFileSync(kiroCfg, 'utf8')) as { mcpServers: Record<string, { url?: string }> };
+    assert.equal(kiroJson.mcpServers.linken?.url, linkenUrl);
+
+    const windsurfCfg = join(tmpDir, 'windsurf-alias.json');
+    wireClientConfig({
+      clientId: 'windsurf',
+      characterSlug: 'linken',
+      mcpUrl: linkenUrl,
+      filePath: windsurfCfg,
+    });
+    const windsurfJson = JSON.parse(readFileSync(windsurfCfg, 'utf8')) as { mcpServers: Record<string, { serverUrl?: string }> };
+    assert.equal(windsurfJson.mcpServers.linken?.serverUrl, linkenUrl);
+
+    const boodleClient = getClient('boodlebox');
+    assert.ok(boodleClient);
+    assert.equal(boodleClient.configFormat, 'portal');
+    assert.throws(
+      () =>
+        wireClientConfig({
+          clientId: 'boodlebox',
+          characterSlug: 'linken',
+          mcpUrl: linkenUrl,
+          filePath: join(tmpDir, 'boodle.json'),
+        }),
+      /portal|manual|no local config/i,
+    );
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
   }
 });
 

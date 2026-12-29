@@ -501,6 +501,30 @@ button:disabled {
   border-color: var(--c-community);
 }
 
+.badge-auth {
+  font-size: 10px;
+  padding: 2px 7px;
+  white-space: nowrap;
+}
+
+.badge-auth[data-auth-kind="oauth"] {
+  background: var(--c-pine-mist);
+  color: var(--c-pine);
+  border-color: var(--c-pine);
+}
+
+.badge-auth[data-auth-kind="mcp-dcr"] {
+  background: var(--c-link-mist);
+  color: var(--c-link);
+  border-color: var(--c-link);
+}
+
+.badge-auth[data-auth-kind="mcp-guided"] {
+  background: var(--c-surface-2);
+  color: var(--c-text);
+  border-color: var(--c-border);
+}
+
 .wizard-endpoint {
   display: flex;
   flex-direction: column;
@@ -625,6 +649,10 @@ button:disabled {
   gap: 8px;
   font-size: 12px;
   font-weight: 700;
+}
+
+.host-row-head .badge-auth {
+  margin-right: auto;
 }
 
 .copy-actions,
