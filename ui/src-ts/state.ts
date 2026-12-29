@@ -110,7 +110,7 @@ function migrateLegacyMcpUrl(slug: string, url: string): string {
     const parsed = new URL(url);
     const legacy = new URL(OFFICIAL_LEGACY_KNOWSTOR_URL);
     const normPath = parsed.pathname.replace(/\/+$/, '');
-    if (parsed.origin === legacy.origin && normPath === legacy.pathname) {
+    if (parsed.href === `${legacy.origin}${parsed.pathname}` && normPath === legacy.pathname) {
       return OFFICIAL_CANONICAL_KNOWSTOR_URL;
     }
   } catch {

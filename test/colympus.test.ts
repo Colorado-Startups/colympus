@@ -2454,6 +2454,15 @@ test('migrates legacy resourzeus state, quest completions, and CLI removal clean
   });
   assert.equal(legacyOnlyCustom.wizardUrlsBySlug.knowstor, 'https://custom-knowstor.coloradostartups.org/mcp');
 
+  // Query-bearing legacy URLs keep their options untouched
+  const legacyWithQuery = sanitizePersistedState({
+    schemaVersion: 1,
+    wizardUrlsBySlug: {
+      resourzeus: 'https://resourzeus.coloradostartups.org/mcp?mode=read',
+    },
+  });
+  assert.equal(legacyWithQuery.wizardUrlsBySlug.knowstor, 'https://resourzeus.coloradostartups.org/mcp?mode=read');
+
   const rosterManifest = JSON.parse(readFileSync(join(ROOT, 'roster', 'characters.json'), 'utf8'));
   const questCtrl = createColympusQuestController({
     manifest: rosterManifest,
