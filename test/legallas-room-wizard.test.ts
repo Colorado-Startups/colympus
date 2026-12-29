@@ -123,6 +123,7 @@ test('LG-3 setup contract defines least-privilege PQ secrets, OIDC callbacks, an
   assert.equal(LEGALLAS_SETUP_SCHEMA, 'colorado-startups.legallas-setup/v1');
   assert.equal(LEGALLAS_INVITES_SCHEMA, 'colorado-startups.legallas-invites/v1');
   assert.equal(LEGALLAS_MIGRATION_RANGE.count, 39);
+  assert.equal(LEGALLAS_MIGRATION_RANGE.first, '0001_init.sql');
   assert.equal(PQ_SECRET_SCHEMA.length, 4);
 
   const webOnly = PQ_SECRET_SCHEMA.filter((s) => !s.publicOnly);
@@ -165,6 +166,7 @@ test('buildLegallasRoomDeployRequest enforces non-destructive defaults, least pr
     domainMode: 'custom-domain',
     webCustomHostname: 'room.acme.org',
     mcpCustomHostname: 'mcp.acme.org',
+    rotatePqSecrets: true,
     configureNativePqSeam: true,
     selectedOAuthProviders: ['google'],
     savedSecretKeys: new Set([
@@ -172,6 +174,9 @@ test('buildLegallasRoomDeployRequest enforces non-destructive defaults, least pr
       'OAUTH_STATE_SECRET',
       'GOOGLE_OAUTH_CLIENT_ID',
       'GOOGLE_OAUTH_CLIENT_SECRET',
+      // Unchecked provider secret must NOT be forwarded.
+      'GITHUB_OAUTH_CLIENT_ID',
+      'GITHUB_OAUTH_CLIENT_SECRET',
       // Must be ignored if ever present; generated PQ secrets are minted natively only.
       'PQ_SIGNING_SEED_V2',
       'UNKNOWN_SECRET',
@@ -179,7 +184,7 @@ test('buildLegallasRoomDeployRequest enforces non-destructive defaults, least pr
   });
 
   assert.equal(req.mintPqSecrets, true);
-  assert.equal(req.rotatePqSecrets, false);
+  assert.equal(req.rotatePqSecrets, true);
   assert.equal(req.d1Name, 'acme-room-db');
   assert.deepEqual(req.r2Buckets, [
     'acme-room-docs',
@@ -227,6 +232,18 @@ test('buildLegallasRoomDeployRequest enforces non-destructive defaults, least pr
     }),
   );
 
+  // Default non-destructive mode keeps rotatePqSecrets false and rejects configureNativePqSeam without rotate.
+  assert.throws(() =>
+    buildLegallasRoomDeployRequest({
+      roomPrefix: 'starter-room',
+      includeBackupWorker: false,
+      domainMode: 'workers-dev',
+      configureNativePqSeam: true,
+      selectedOAuthProviders: [],
+      savedSecretKeys: new Set(['RESEND_API_KEY']),
+    }),
+  );
+
   // workers.dev mode omits backup cleanly when disabled.
   const devReq = buildLegallasRoomDeployRequest({
     roomPrefix: 'starter-room',
@@ -235,6 +252,7 @@ test('buildLegallasRoomDeployRequest enforces non-destructive defaults, least pr
     selectedOAuthProviders: [],
     savedSecretKeys: new Set(['RESEND_API_KEY']),
   });
+  assert.equal(devReq.rotatePqSecrets, false);
   assert.equal(devReq.backup, null);
   assert.equal(devReq.web.enableWorkersDev, true);
   assert.equal(devReq.mcp.enableWorkersDev, true);
@@ -415,7 +433,10 @@ test('/health parsers, strong-factor gate, legal-hold teardown, and /api/invites
     },
   });
   assert.ok(created);
-  assert.ok(formatInviteShareClipboard(created).includes('https://room.acme.org/'));
+  assert.equal(
+    formatInviteShareClipboard(created).split('\n').includes('Room URL: https://room.acme.org/'),
+    true,
+  );
 
   const list = parseInvitesListResponse({
     schema: LEGALLAS_INVITES_SCHEMA,
@@ -575,13 +596,24 @@ test('wizard DOM controller walks full end-to-end flow with zero secrets leaked 
         response: { clientDataJSON: 'e30', attestationObject: 'e30' },
       };
     },
+    pqAuthLogout: async () => {
+      events.push('pqAuthLogout');
+      return { logged_out: true };
+    },
     pqAuthFetchAuthenticated: async (req: { url: string; method: string }) => {
       events.push(`pqFetch:${req.method}:${new URL(req.url).pathname}`);
-      if (req.url.endsWith('/api/auth/passkeys/register/options')) {
+      if (req.url.endsWith('/api/auth/passkey/register/options')) {
         return { status: 200, headers: {}, body: JSON.stringify({ challenge: 'c1' }) };
       }
-      if (req.url.endsWith('/api/auth/passkeys/register/verify')) {
+      if (req.url.endsWith('/api/auth/passkey/register/verify')) {
         return { status: 200, headers: {}, body: JSON.stringify({ ok: true }) };
+      }
+      if (req.url.endsWith('/api/auth/status')) {
+        return {
+          status: 200,
+          headers: {},
+          body: JSON.stringify({ totp_enrolled: false, passkey_count: 1 }),
+        };
       }
       if (req.url.endsWith('/api/invites') && req.method === 'POST') {
         return {
@@ -618,6 +650,7 @@ test('wizard DOM controller walks full end-to-end flow with zero secrets leaked 
     const wizard = createLegallasRoomWizardController({
       container: container as unknown as HTMLElement,
       ipc: mockIpc,
+      bundlesConfigured: true,
       onMcpUrlReady: (url) => mcpUrlsReady.push(url),
     });
 
@@ -669,12 +702,18 @@ test('wizard DOM controller walks full end-to-end flow with zero secrets leaked 
     assert.equal(container.findById('lwEnforceMfaBtn')!.disabled, true);
     container.findById('lwPqLoginBtn')!.dispatch('click');
     await flushMicrotasks();
+    container.findById('lwTotpVerifyBtn')!.dispatch('click');
+    await flushMicrotasks();
+    assert.ok(events.includes('pqFetch:GET:/api/auth/status'));
     container.findById('lwPasskeyEnrollBtn')!.dispatch('click');
     await flushMicrotasks();
+    assert.ok(events.includes('pqFetch:POST:/api/auth/passkey/register/options'));
+    assert.ok(events.includes('pqFetch:POST:/api/auth/passkey/register/verify'));
     assert.equal(wizard.getState().passkeyVerified, true);
     assert.equal(container.findById('lwEnforceMfaBtn')!.disabled, false);
     container.findById('lwEnforceMfaBtn')!.dispatch('click');
     assert.equal(wizard.getState().mfaEnforced, true);
+    assert.ok(container.findById('lwPqLogoutBtn'));
 
     // Step 5: create role-scoped investor invite.
     container.find((el) => el.dataset.stepBtn === '4')!.dispatch('click');

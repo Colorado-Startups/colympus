@@ -39,7 +39,7 @@ export const LEGALLAS_BUNDLE_KEYS = Object.freeze({
 } as const);
 
 export const LEGALLAS_MIGRATION_RANGE = Object.freeze({
-  first: '0001_initial.sql',
+  first: '0001_init.sql',
   last: '0037_mcp_handoff_jti.sql',
   count: 39,
 } as const);
@@ -360,16 +360,44 @@ export function buildLegallasRoomDeployRequest(config: LegallasRoomWizardConfig)
     throw new TypeError('legallas-web and legallas-mcp require distinct custom hostnames.');
   }
 
-  // Only pass recognized optional key names saved in OS Keychain; never forward generated PQ secret names.
-  const webSecretKeys = ALL_OPTIONAL_ROOM_SECRET_KEYS.filter(
-    (key) =>
-      ALLOWED_OPTIONAL_SECRET_SET.has(key) &&
-      !GENERATED_PQ_SECRET_SET.has(key) &&
-      config.savedSecretKeys.has(key),
+  const authReadiness = validateRoomAuthReadiness(
+    config.selectedOAuthProviders,
+    config.savedSecretKeys,
   );
+  // Forward only RESEND_API_KEY (if saved) plus OAUTH_STATE_SECRET and required secrets
+  // for selected, completely configured OIDC providers. Never forward unchecked or partial keys
+  // or generated PQ secret names.
+  const webSecretKeySet = new Set<string>();
+  if (
+    config.savedSecretKeys.has(EMAIL_DELIVERY_CONTRACT.secretBinding) &&
+    !GENERATED_PQ_SECRET_SET.has(EMAIL_DELIVERY_CONTRACT.secretBinding)
+  ) {
+    webSecretKeySet.add(EMAIL_DELIVERY_CONTRACT.secretBinding);
+  }
+  if (authReadiness.configuredOAuthProviders.length > 0) {
+    webSecretKeySet.add(OAUTH_ENV_CONTRACT.sharedSecret);
+    for (const providerKey of authReadiness.configuredOAuthProviders) {
+      const spec = OAUTH_ENV_CONTRACT.providers.find((entry) => entry.provider === providerKey);
+      if (!spec) continue;
+      for (const secretName of spec.requiredSecrets) {
+        if (
+          ALLOWED_OPTIONAL_SECRET_SET.has(secretName) &&
+          !GENERATED_PQ_SECRET_SET.has(secretName)
+        ) {
+          webSecretKeySet.add(secretName);
+        }
+      }
+    }
+  }
+  const webSecretKeys = ALL_OPTIONAL_ROOM_SECRET_KEYS.filter((key) => webSecretKeySet.has(key));
 
   const rotatePqSecrets = Boolean(config.rotatePqSecrets);
   const configureSeam = Boolean(config.configureNativePqSeam);
+  if (configureSeam && !rotatePqSecrets) {
+    throw new TypeError(
+      'Native PQ Auth desktop seam requires rotatePqSecrets: true when deploying (preserving existing room PQ secrets cannot wire a new runtime).',
+    );
+  }
 
   const req: CfRoomDeployRequest = {
     accountId: config.accountId?.trim() || null,

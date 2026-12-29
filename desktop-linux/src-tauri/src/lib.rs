@@ -42,6 +42,29 @@ pub fn configure_cf_provider_from_env(config: &mut PluginConfig, client_id: Opti
     }
 }
 
+/// Loads optional verified LG-3 Worker bundle JSON files (`web.bundle.json`, `mcp.bundle.json`,
+/// optional `backup.bundle.json`) from a configured local directory without hardcoding artifacts.
+pub fn configure_legallas_bundles_from_dir(
+    config: &mut PluginConfig,
+    dir: Option<&std::path::Path>,
+) {
+    let Some(base_dir) = dir else {
+        return;
+    };
+    for (bundle_key, filename) in [
+        ("legallas_web", "web.bundle.json"),
+        ("legallas_mcp", "mcp.bundle.json"),
+        ("legallas_backup", "backup.bundle.json"),
+    ] {
+        let path = base_dir.join(filename);
+        if let Ok(raw) = std::fs::read_to_string(&path)
+            && !raw.trim().is_empty()
+        {
+            config.bundles.insert(bundle_key.to_owned(), raw);
+        }
+    }
+}
+
 /// Builds the OSS Linux `PluginConfig` with all characters unlocked and write-only secrets.
 pub fn build_plugin_config() -> PluginConfig {
     let mut config = PluginConfig::new("Colympus", APP_IDENTIFIER);
@@ -56,6 +79,8 @@ pub fn build_plugin_config() -> PluginConfig {
         .ok()
         .or_else(|| option_env!("COLYMPUS_CLOUDFLARE_OAUTH_CLIENT_ID").map(str::to_owned));
     configure_cf_provider_from_env(&mut config, cf_client_id.as_deref());
+    let bundle_dir = std::env::var_os("COLYMPUS_LEGALLAS_BUNDLE_DIR").map(std::path::PathBuf::from);
+    configure_legallas_bundles_from_dir(&mut config, bundle_dir.as_deref());
     config.approval_path = String::from("approve.html");
     config.user_agent = String::from("colympus-oss/1.3.0");
     config
@@ -144,5 +169,29 @@ mod tests {
         configure_cf_provider_from_env(&mut cfg, Some("example-public-client-id"));
         let provider = cfg.cf_provider.expect("cf_provider must be set for non-empty ID");
         assert_eq!(provider.client_id, "example-public-client-id");
+    }
+
+    #[test]
+    fn bundles_loader_ignores_missing_dir_and_loads_present_files() {
+        let mut cfg = PluginConfig::new("Colympus", APP_IDENTIFIER);
+        configure_legallas_bundles_from_dir(&mut cfg, None);
+        assert!(cfg.bundles.is_empty());
+
+        let tmp = std::env::temp_dir().join(format!(
+            "colympus-bundles-test-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&tmp).unwrap();
+        std::fs::write(tmp.join("web.bundle.json"), "{}").unwrap();
+        std::fs::write(tmp.join("mcp.bundle.json"), "{}").unwrap();
+        configure_legallas_bundles_from_dir(&mut cfg, Some(&tmp));
+        assert_eq!(cfg.bundles.len(), 2);
+        assert!(cfg.bundles.contains_key("legallas_web"));
+        assert!(cfg.bundles.contains_key("legallas_mcp"));
+        assert!(!cfg.bundles.contains_key("legallas_backup"));
+        std::fs::remove_dir_all(&tmp).unwrap();
     }
 }

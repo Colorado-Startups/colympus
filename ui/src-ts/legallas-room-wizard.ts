@@ -160,9 +160,11 @@ function normalizeCfAccounts(raw: Array<Record<string, unknown>>): CfAccountOpti
 export function createLegallasRoomWizardController(opts: {
   container: HTMLElement | null;
   ipc: CharacterKitIpc | null;
+  bundlesConfigured?: boolean;
   onMcpUrlReady?: (mcpUrl: string) => void;
 }): LegallasRoomWizardController {
   const { container, ipc, onMcpUrlReady } = opts;
+  const bundlesConfigured = Boolean(opts.bundlesConfigured);
   const legalCtx = getLegallasLegalContext();
 
   let activeCharacter: UiCharacter | null = null;
@@ -179,7 +181,7 @@ export function createLegallasRoomWizardController(opts: {
   let webCustomHostname = '';
   let mcpCustomHostname = '';
   let rotatePqSecrets = false;
-  let configureNativePqSeam = true;
+  let configureNativePqSeam = false;
   let selectedOAuthProviders: OAuthProviderKey[] = [];
   const savedSecretKeys = new Set<string>();
   let keychainHydrated = false;
@@ -201,7 +203,7 @@ export function createLegallasRoomWizardController(opts: {
   let inviteRole: GuestRole = ROOM_KIND_TO_ROLE.deal;
   let inviteEmail = '';
   let inviteName = '';
-  let inviteDays = 120;
+  let inviteDaysRaw = '120';
   let invitesList: InvitesListResponse | null = null;
   let lastInviteCreated: InviteCreateResponse | null = null;
 
@@ -288,6 +290,38 @@ export function createLegallasRoomWizardController(opts: {
     }
   };
 
+  const probeHealthInternal = async (): Promise<{ ready: boolean; detail: string }> => {
+    if (!ipc) {
+      return { ready: false, detail: 'Desktop app required to probe deployed /health endpoints.' };
+    }
+    const webBase = getWebBaseUrl();
+    const mcpBase = getMcpBaseUrl();
+    if (!webBase || !mcpBase) {
+      return {
+        ready: false,
+        detail: 'Deploy the room first so legallas-web and legallas-mcp URLs are available.',
+      };
+    }
+    try {
+      const [webResp, mcpResp] = await Promise.all([
+        ipc.fetchPublicHttps(`${webBase}/health`, 16_384),
+        ipc.fetchPublicHttps(`${mcpBase}/health`, 16_384),
+      ]);
+      webHealth = parseWebHealthPayload(parseJsonObject(webResp?.bodyPrefix));
+      mcpHealth = parseMcpHealthPayload(parseJsonObject(mcpResp?.bodyPrefix));
+      const readiness = evaluateHealthReadiness(webHealth, mcpHealth);
+      if (readiness.ready) {
+        return { ready: true, detail: 'Both /health probes are green and PQ auth bindings verified.' };
+      }
+      return { ready: false, detail: `Health issues: ${readiness.issues.join(' ')}` };
+    } catch (err) {
+      return {
+        ready: false,
+        detail: `Health probe failed: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+  };
+
   const runHealthProbes = async (): Promise<void> => {
     if (!ipc) {
       setStatus('warn', 'Desktop app required to probe deployed /health endpoints.');
@@ -305,20 +339,8 @@ export function createLegallasRoomWizardController(opts: {
     setStatus('info', 'Probing /health on legallas-web and legallas-mcp...');
     rerender();
     try {
-      const [webResp, mcpResp] = await Promise.all([
-        ipc.fetchPublicHttps(`${webBase}/health`, 16_384),
-        ipc.fetchPublicHttps(`${mcpBase}/health`, 16_384),
-      ]);
-      webHealth = parseWebHealthPayload(parseJsonObject(webResp?.bodyPrefix));
-      mcpHealth = parseMcpHealthPayload(parseJsonObject(mcpResp?.bodyPrefix));
-      const readiness = evaluateHealthReadiness(webHealth, mcpHealth);
-      if (readiness.ready) {
-        setStatus('ok', 'Both /health probes are green and PQ auth bindings verified.');
-      } else {
-        setStatus('warn', `Health issues: ${readiness.issues.join(' ')}`);
-      }
-    } catch (err) {
-      setStatus('danger', `Health probe failed: ${err instanceof Error ? err.message : String(err)}`);
+      const result = await probeHealthInternal();
+      setStatus(result.ready ? 'ok' : 'warn', result.detail);
     } finally {
       busy = false;
       rerender();
@@ -358,8 +380,9 @@ export function createLegallasRoomWizardController(opts: {
       }
       // Immediately clear the password field synchronously before async IPC so WebView JS retains no secret.
       input.value = '';
+      busy = true;
+      rerender();
       void (async () => {
-        busy = true;
         try {
           await ipc.secretSet(keyName, secretVal);
           savedSecretKeys.add(keyName);
@@ -579,7 +602,14 @@ export function createLegallasRoomWizardController(opts: {
       configureNativePqSeam = seamChk.checked;
       rerender();
     });
-    seamLbl.append(seamChk, makeEl('span', undefined, 'Wire native PQ Auth desktop session seam after minting room keys'));
+    seamLbl.append(
+      seamChk,
+      makeEl(
+        'span',
+        undefined,
+        'Wire native PQ Auth desktop session seam (requires Rotate existing PQ secrets and OAuth /authorize + /token issuer)',
+      ),
+    );
     toggles.appendChild(seamLbl);
 
     const rotateLbl = makeEl('label', 'checkbox-label');
@@ -739,6 +769,7 @@ export function createLegallasRoomWizardController(opts: {
     deployBtn.id = 'lwDeployBtn';
     const canDeploy = Boolean(
       ipc &&
+        bundlesConfigured &&
         !busy &&
         disclosureAccepted &&
         cfTokenState === 'active' &&
@@ -747,13 +778,15 @@ export function createLegallasRoomWizardController(opts: {
         !buildError,
     );
     deployBtn.disabled = !canDeploy;
-    deployBtn.title = !disclosureAccepted
-      ? 'Acknowledge the non-lawyer disclosure first.'
-      : cfTokenState !== 'active'
-        ? 'Connect Cloudflare PKCE OAuth first.'
-        : !authReadiness.ready
-          ? authReadiness.summary
-          : 'Launch multi-worker room deployment with SHA-256 Wax Seal approval.';
+    deployBtn.title = !bundlesConfigured
+      ? 'Load verified LG-3 Worker bundles (legallas_web, legallas_mcp, legallas_backup) into this desktop build first.'
+      : !disclosureAccepted
+        ? 'Acknowledge the non-lawyer disclosure first.'
+        : cfTokenState !== 'active'
+          ? 'Connect Cloudflare PKCE OAuth first.'
+          : !authReadiness.ready
+            ? authReadiness.summary
+            : 'Launch multi-worker room deployment with SHA-256 Wax Seal approval.';
     deployBtn.addEventListener('click', () => {
       if (!ipc || !deployReq) return;
       void (async () => {
@@ -767,19 +800,25 @@ export function createLegallasRoomWizardController(opts: {
           if (mcpBase) {
             onMcpUrlReady?.(`${mcpBase}/mcp`);
           }
-          await runHealthProbes();
+          const healthOutcome = await probeHealthInternal();
+          let revokeNote = '';
+          let revokeFailed = false;
           if (autoRevokeCfToken) {
             try {
               await ipc.cfDisconnect();
               cfTokenState = 'revoked';
-            } catch {
-              // Keep deployed result visible even if remote revoke needs retry.
+              revokeNote = ' Temporary Cloudflare token revoked.';
+            } catch (revokeErr) {
+              revokeFailed = true;
+              revokeNote = ` Warning: temporary Cloudflare token revocation failed (${revokeErr instanceof Error ? revokeErr.message : String(revokeErr)}); click Revoke Setup Token.`;
             }
           }
-          setStatus(
-            'ok',
-            `Deployed ${result.web.scriptName} + ${result.mcp.scriptName}${result.backup ? ` + ${result.backup.scriptName}` : ''}.${autoRevokeCfToken ? ' Temporary Cloudflare token revoked.' : ''}`,
-          );
+          const deployedMsg = `Deployed ${result.web.scriptName} + ${result.mcp.scriptName}${result.backup ? ` + ${result.backup.scriptName}` : ''}.`;
+          if (healthOutcome.ready && !revokeFailed) {
+            setStatus('ok', `${deployedMsg} ${healthOutcome.detail}${revokeNote}`);
+          } else {
+            setStatus('warn', `${deployedMsg} ${healthOutcome.detail}${revokeNote}`);
+          }
         } catch (err) {
           setStatus('danger', `Deploy failed: ${err instanceof Error ? err.message : String(err)}`);
         } finally {
@@ -801,6 +840,9 @@ export function createLegallasRoomWizardController(opts: {
     pane.appendChild(actions);
 
     const gates: string[] = [];
+    if (!bundlesConfigured) {
+      gates.push('Verified LG-3 Worker bundles (legallas_web, legallas_mcp, legallas_backup) are not loaded in this build (set COLYMPUS_LEGALLAS_BUNDLE_DIR).');
+    }
     if (!disclosureAccepted) gates.push('Tick the non-lawyer acknowledgement above.');
     if (cfTokenState !== 'active') gates.push('Connect Cloudflare in Step 1.');
     if (!authReadiness.ready) gates.push('Save RESEND_API_KEY or complete one OIDC provider in Step 2.');
@@ -916,7 +958,29 @@ export function createLegallasRoomWizardController(opts: {
       })();
     });
 
-    sessionRow.append(loginBtn, statusBtn);
+    const logoutBtn = makeEl('button', 'btn btn-secondary', 'Sign Out');
+    logoutBtn.type = 'button';
+    logoutBtn.id = 'lwPqLogoutBtn';
+    logoutBtn.disabled = !ipc || busy || !pqSessionAuthenticated;
+    logoutBtn.addEventListener('click', () => {
+      if (!ipc) return;
+      void (async () => {
+        busy = true;
+        try {
+          await ipc.pqAuthLogout();
+          pqSessionAuthenticated = false;
+          pqMemberLabel = '';
+          setStatus('ok', 'Signed out of room PQ Auth session.');
+        } catch (err) {
+          setStatus('danger', `Sign out failed: ${err instanceof Error ? err.message : String(err)}`);
+        } finally {
+          busy = false;
+          rerender();
+        }
+      })();
+    });
+
+    sessionRow.append(loginBtn, statusBtn, logoutBtn);
     pane.appendChild(sessionRow);
 
     const factorGrid = makeEl('div', 'lw-grid-2');
@@ -943,7 +1007,7 @@ export function createLegallasRoomWizardController(opts: {
             return;
           }
           const optResp = await ipc.pqAuthFetchAuthenticated({
-            url: `${webBase}/api/auth/passkeys/register/options`,
+            url: `${webBase}/api/auth/passkey/register/options`,
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: '{}',
@@ -954,7 +1018,7 @@ export function createLegallasRoomWizardController(opts: {
           const options = JSON.parse(optResp.body) as PasskeyCreationOptions;
           const credential = await ipc.pqPasskeyRegister(options);
           const verifyResp = await ipc.pqAuthFetchAuthenticated({
-            url: `${webBase}/api/auth/passkeys/register/verify`,
+            url: `${webBase}/api/auth/passkey/register/verify`,
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(credential),
@@ -999,15 +1063,15 @@ export function createLegallasRoomWizardController(opts: {
         busy = true;
         try {
           const resp = await ipc.pqAuthFetchAuthenticated({
-            url: `${webBase}/api/auth/security`,
+            url: `${webBase}/api/auth/status`,
             method: 'GET',
           });
           if (resp.status < 200 || resp.status >= 300) {
-            throw new Error(`Security status probe returned HTTP ${resp.status}`);
+            throw new Error(`Auth status probe returned HTTP ${resp.status}`);
           }
           const doc = parseJsonObject(resp.body);
-          const hasTotp = Boolean(doc?.totpEnabled ?? doc?.totp_enabled ?? doc?.mfaTotpReady);
-          const hasPasskey = Boolean(doc?.passkeyCount ? Number(doc.passkeyCount) > 0 : doc?.passkeyEnabled);
+          const hasTotp = Boolean(doc?.totp_enrolled);
+          const hasPasskey = Number(doc?.passkey_count ?? 0) > 0;
           totpVerified = hasTotp;
           if (hasPasskey) passkeyVerified = true;
           setStatus(
@@ -1034,14 +1098,21 @@ export function createLegallasRoomWizardController(opts: {
 
     const mfaGate = canEnableMfaEnforcement({ passkeyVerified, totpVerified });
     const enforceBox = makeEl('div', 'lw-subcard');
-    const enforceBtn = makeEl('button', 'btn btn-primary', mfaEnforced ? 'REQUIRE_MFA=1 Enabled' : 'Enforce REQUIRE_MFA=1');
+    const enforceBtn = makeEl(
+      'button',
+      'btn btn-primary',
+      mfaEnforced ? 'REQUIRE_MFA=1 Marked Ready' : 'Mark REQUIRE_MFA=1 Ready (manual Worker var)',
+    );
     enforceBtn.type = 'button';
     enforceBtn.id = 'lwEnforceMfaBtn';
     enforceBtn.disabled = !mfaGate.allowed || mfaEnforced || busy;
     enforceBtn.addEventListener('click', () => {
       if (!mfaGate.allowed) return;
       mfaEnforced = true;
-      setStatus('ok', 'Strong-factor gate passed. REQUIRE_MFA=1 enforcement marked ready for room config.');
+      setStatus(
+        'ok',
+        'Strong-factor gate passed. Set REQUIRE_MFA=1 on legallas-web and legallas-mcp Worker vars to enforce.',
+      );
       rerender();
     });
     enforceBox.append(
@@ -1167,10 +1238,9 @@ export function createLegallasRoomWizardController(opts: {
     daysInput.min = '1';
     daysInput.max = '730';
     daysInput.id = 'lwInviteDaysInput';
-    daysInput.value = String(inviteDays);
+    daysInput.value = inviteDaysRaw;
     daysInput.addEventListener('input', () => {
-      const parsed = Number.parseInt(daysInput.value, 10);
-      if (Number.isFinite(parsed)) inviteDays = parsed;
+      inviteDaysRaw = daysInput.value;
     });
     daysField.appendChild(daysInput);
     row3.append(rolePillWrap, daysField);
@@ -1186,13 +1256,15 @@ export function createLegallasRoomWizardController(opts: {
       if (!ipc || !webBase) return;
       let payload: ReturnType<typeof validateInviteInput>;
       try {
+        const cleanDays = inviteDaysRaw.trim();
+        const parsedDays = cleanDays && /^\d+$/.test(cleanDays) ? Number(cleanDays) : Number.NaN;
         payload = validateInviteInput({
           roomId: inviteRoomId,
           roomKind: inviteRoomKind,
           role: inviteRole,
           email: inviteEmail,
           name: inviteName || undefined,
-          days: inviteDays,
+          days: parsedDays,
         });
       } catch (err) {
         setStatus('warn', err instanceof Error ? err.message : String(err));
@@ -1289,6 +1361,19 @@ export function createLegallasRoomWizardController(opts: {
                 });
                 if (resp.status < 200 || resp.status >= 300) {
                   throw new Error(`POST /api/invites/revoke returned HTTP ${resp.status}`);
+                }
+                if (invitesList) {
+                  invitesList = {
+                    ...invitesList,
+                    rooms: invitesList.rooms.map((entry) =>
+                      entry.id === room.id
+                        ? {
+                            ...entry,
+                            invites: entry.invites.filter((item) => item.email !== inv.email),
+                          }
+                        : entry,
+                    ),
+                  };
                 }
                 setStatus('ok', `Revoked ${inv.email} from ${room.id}.`);
               } catch (err) {
