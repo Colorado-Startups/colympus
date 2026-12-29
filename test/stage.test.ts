@@ -678,25 +678,16 @@ test('boot3D deduplicates concurrent mounts, preserves Resume on switch, and kee
   });
 });
 
-test('roster/characters.json adopts verbatim character-npc.schema.json (0c7ac6d) across all 15 characters', () => {
-  const mirrorDir = join(ROOT, 'roster', 'character-npc');
-  const pinnedDigests: Record<string, string> = {
-    'character-npc.schema.json': '9af2bb9c7214b249c90cf746e36e0f63c9beb33ba91d8f446e1cd701b034b0ae',
-    'character-npc.mjs': '433dd6b60bd1a83e0927fc22dfac3c8fd028029a8d2c955c6e69f13d48bc5a99',
-    'character-npc.d.ts': '1aa159ba81d44e1c20c59c118c737c2e7a5eb489516cc8b89d1a26b7e51a4c0d',
-  };
-  for (const [file, expected] of Object.entries(pinnedDigests)) {
-    const digest = createHash('sha256').update(readFileSync(join(mirrorDir, file))).digest('hex');
-    assert.equal(digest, expected, `SHA-256 drift in ${file}`);
-  }
-
-  const validatorSrc = readFileSync(join(mirrorDir, 'character-npc.mjs'), 'utf8');
+test('roster/characters.json validates against @colorado-startups/character-kit/game/character-npc across all 15 characters', () => {
+  assert.equal(existsSync(join(ROOT, 'roster', 'character-npc')), false, 'local roster/character-npc mirror must be retired');
+  const kitGameDir = join(ROOT, 'node_modules', '@colorado-startups', 'character-kit', 'packages', 'game');
+  const validatorSrc = readFileSync(join(kitGameDir, 'character-npc.mjs'), 'utf8');
   assert.equal(/\bfrom\s+["']three(?:\/|["'])/.test(validatorSrc), false);
   assert.equal(/\bfrom\s+["']node:/.test(validatorSrc), false);
   assert.equal(/\bimport\s*\(/.test(validatorSrc), false);
   assert.equal(/\brequire\s*\(/.test(validatorSrc), false);
 
-  const schema = JSON.parse(readFileSync(join(mirrorDir, 'character-npc.schema.json'), 'utf8')) as {
+  const schema = JSON.parse(readFileSync(join(kitGameDir, 'character-npc.schema.json'), 'utf8')) as {
     required: string[];
     properties: Record<string, { enum?: string[]; minimum?: number; maximum?: number }>;
   };

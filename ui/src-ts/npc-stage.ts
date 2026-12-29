@@ -6,7 +6,7 @@
 import {
   CHARACTER_NPC_DEFAULTS,
   CHARACTER_NPC_SCHEMA_ID,
-} from '../../roster/character-npc/character-npc.mjs';
+} from '@colorado-startups/character-kit/game/character-npc';
 import type { NpcStage3DController } from './npc-stage-3d.ts';
 import type { QuestProgressSnapshot } from './quests.ts';
 import type { UiCharacter } from './types.ts';

@@ -1,8 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// Provenance: ./character-npc/ is a verbatim mirror of @colorado-startups/character-kit/game/character-npc
-// and character-npc.schema.json at Colorado-Startups/character-kit@0c7ac6d00872472b7cf7dce5ea483a27476de0b6.
-// Swap these imports to '@colorado-startups/character-kit/game/character-npc' once v1.8.0 publishes on npm
-// (currently blocked by unpublished transitive dep @colorado-startups/cloudflare-free-tier-guard).
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +13,7 @@ import {
   type CharacterNpcCatalog,
   type NpcPropId,
   type ValidatedCharacterNpc,
-} from './character-npc/character-npc.mjs';
+} from '@colorado-startups/character-kit/game/character-npc';
 
 export {
   CHARACTER_NPC_DEFAULTS,

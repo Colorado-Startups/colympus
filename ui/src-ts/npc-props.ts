@@ -29,7 +29,7 @@ import {
   isNpcPropId as sharedIsNpcPropId,
   NPC_PROP_IDS,
   type NpcPropId,
-} from "../../roster/character-npc/character-npc.mjs";
+} from "@colorado-startups/character-kit/game/character-npc";
 
 export { NPC_PROP_IDS, type NpcPropId };
 
