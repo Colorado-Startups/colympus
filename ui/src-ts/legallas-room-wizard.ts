@@ -1093,6 +1093,7 @@ export function createLegallasRoomWizardController(opts: {
           } else if (hasPasskey) {
             setStatus('ok', 'Verified Hardware Passkey on room (TOTP optional fallback not enrolled).');
           } else {
+            mfaEnforced = false;
             setStatus('info', 'No strong factor enrolled yet. Register a Passkey here or complete TOTP at /security/, then re-verify.');
           }
         } catch (err) {

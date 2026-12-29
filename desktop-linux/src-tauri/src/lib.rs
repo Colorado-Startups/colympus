@@ -67,18 +67,27 @@ pub fn configure_legallas_bundles_from_dir(
     }
 }
 
-/// Reports which optional LG-3 Worker bundles are loaded into native `PluginConfig.bundles` (booleans only).
-#[tauri::command]
-pub fn legallas_bundle_status<R: tauri::Runtime>(
-    window: tauri::WebviewWindow<R>,
-    state: tauri::State<'_, tauri_plugin_character_kit::PluginState>,
-) -> Result<serde_json::Value, String> {
-    hermes::require_main_window_label(window.label())?;
-    Ok(serde_json::json!({
-        "web": state.config.bundles.contains_key("legallas_web"),
-        "mcp": state.config.bundles.contains_key("legallas_mcp"),
-        "backup": state.config.bundles.contains_key("legallas_backup"),
-    }))
+pub mod legallas_bundles {
+    use tauri::{Runtime, State, WebviewWindow};
+    use tauri_plugin_character_kit::PluginState;
+
+    /// Reports which optional LG-3 Worker bundles are loaded into native `PluginConfig.bundles` (booleans only).
+    #[tauri::command]
+    pub fn legallas_bundle_status<R: Runtime>(
+        window: WebviewWindow<R>,
+        state: State<'_, PluginState>,
+    ) -> Result<serde_json::Value, String> {
+        if window.label() != "main" {
+            return Err(String::from(
+                "legallas_bundle_status may only be invoked from the main window",
+            ));
+        }
+        Ok(serde_json::json!({
+            "web": state.config.bundles.contains_key("legallas_web"),
+            "mcp": state.config.bundles.contains_key("legallas_mcp"),
+            "backup": state.config.bundles.contains_key("legallas_backup"),
+        }))
+    }
 }
 
 /// Builds the OSS Linux `PluginConfig` with all characters unlocked and write-only secrets.
@@ -112,7 +121,7 @@ pub fn run() {
         .plugin(plugin)
         .invoke_handler(tauri::generate_handler![
             hermes::wire_hermes_config,
-            legallas_bundle_status
+            legallas_bundles::legallas_bundle_status
         ])
         .setup(|app| {
             let open = MenuItem::with_id(app, "open", "Open Colympus", true, None::<&str>)?;
@@ -211,13 +220,24 @@ mod tests {
         assert!(cfg.bundles.is_empty());
 
         let sample_js = b"export default { fetch() { return new Response('ok'); } };";
-        let valid_bundle = character_kit_core::bundle::Bundle::build(
-            "index.mjs",
-            &[("index.mjs", "application/javascript+module", sample_js)],
-            serde_json::json!({ "main_module": "index.mjs", "compatibility_date": "2026-01-01" }),
-            &[],
-        )
-        .unwrap();
+        let mut valid_bundle = character_kit_core::bundle::Bundle {
+            main_module: String::from("index.mjs"),
+            modules: vec![character_kit_core::bundle::Module {
+                name: String::from("index.mjs"),
+                content_type: String::from("application/javascript+module"),
+                content_base64: String::from(
+                    "ZXhwb3J0IGRlZmF1bHQgeyBmZXRjaCgpIHsgcmV0dXJuIG5ldyBSZXNwb25zZSgnb2snKTsgfSB9Ow==",
+                ),
+                sha256: character_kit_core::bundle::sha256_hex(sample_js),
+            }],
+            metadata: serde_json::json!({
+                "main_module": "index.mjs",
+                "compatibility_date": "2026-01-01"
+            }),
+            migrations: Vec::new(),
+            manifest_sha256: String::new(),
+        };
+        valid_bundle.manifest_sha256 = valid_bundle.expected_manifest_sha256();
         let valid_json = serde_json::to_string(&valid_bundle).unwrap();
         std::fs::write(tmp.join("web.bundle.json"), &valid_json).unwrap();
         std::fs::write(tmp.join("mcp.bundle.json"), &valid_json).unwrap();
