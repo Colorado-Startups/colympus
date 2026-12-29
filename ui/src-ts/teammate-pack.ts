@@ -7,8 +7,16 @@ import {
   renderClientRecipe,
   type RenderedClientRecipe,
 } from '@colorado-startups/character-kit/registry';
-import { buildAgentCard, type AgentCardDocument } from '@colorado-startups/character-kit/worker';
+import {
+  buildAgentCard,
+  DUAL_SPEC_PROTOCOL_VERSIONS,
+  LATEST_PROTOCOL_VERSION,
+  type AgentCardDocument,
+} from '@colorado-startups/character-kit/worker';
 import type { UiCharacter } from './types.ts';
+
+export const SUPPORTED_MCP_PROTOCOL_VERSIONS: readonly string[] = DUAL_SPEC_PROTOCOL_VERSIONS;
+export const LATEST_MCP_PROTOCOL_VERSION = LATEST_PROTOCOL_VERSION;
 
 const DOS_EPOCH_TIME = 0;
 const DOS_EPOCH_DATE = 0x0021; // 1980-01-01
@@ -289,7 +297,7 @@ export function buildBrowserTeammatePack(
     { path: 'agent-card.json', content: `${JSON.stringify(agentJson, null, 2)}\n` },
     {
       path: 'mcp-recipes.json',
-      content: `${JSON.stringify({ slug: character.slug, name: character.name, mcpUrl, recipes }, null, 2)}\n`,
+      content: `${JSON.stringify({ slug: character.slug, name: character.name, mcpUrl, mcpProtocolVersions: [...DUAL_SPEC_PROTOCOL_VERSIONS], recipes }, null, 2)}\n`,
     },
   ];
 

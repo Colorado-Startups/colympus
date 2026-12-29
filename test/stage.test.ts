@@ -213,6 +213,21 @@ test('all 15 bundled GLBs exist in ui/models and ui/dist/models, stay <= 1.5 MB,
         maxTriangles: MAX_GLB_TRIANGLES,
       });
       assert.equal(summary.ok, true, `Invalid GLB ${glbPath}: ${summary.errors.join('; ')}`);
+      if (character.wing !== 'creative_terrace') {
+        const jsonLen = buf.readUInt32LE(12);
+        const doc = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8')) as {
+          buffers?: unknown[];
+          animations?: unknown[];
+          extensionsRequired?: string[];
+        };
+        assert.equal(doc.buffers?.length, 1, `${glbPath} must remain single-buffer`);
+        assert.ok((doc.animations?.length ?? 0) >= 1, `${glbPath} missing embedded mocap animation`);
+        assert.equal(
+          doc.extensionsRequired?.includes('EXT_meshopt_compression') ?? false,
+          false,
+          `${glbPath} must not require EXT_meshopt_compression under strict CSP`,
+        );
+      }
     }
   }
 });

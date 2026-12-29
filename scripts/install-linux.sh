@@ -309,7 +309,7 @@ cat >"$DESKTOP_FILE" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Colympus
-Comment=Open-source coworking space for 10 Hero Agents (powered by AI)
+Comment=Open-source coworking space for 15 Hero Agents (powered by AI)
 Exec="${EXEC_BIN}"
 ${ICON_LINE}
 Terminal=false

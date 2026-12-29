@@ -464,10 +464,10 @@
     },
     {
       "slug": "resourzeus",
-      "name": "Resourzeus",
-      "title": "Architect of Systems",
-      "role": "Playbooks, Capital & Team Docs",
-      "domain": "Operational playbooks, grant packets, and canonical docs",
+      "name": "Knowstor",
+      "title": "Keeper of Guides & Resources",
+      "role": "Guides, Resources & Playbooks",
+      "domain": "AI-searchable guides, verified resource hubs, and canonical startup playbooks",
       "avatar": "./avatars/resourzeus-512.png",
       "stage": {
         "model": "./models/resourzeus.glb",
@@ -489,13 +489,13 @@
           "cameraY": 1.02,
           "cameraZ": 3.85,
           "questTitle": "Merge scattered docs into one guide",
-          "questTask": "Use Resourzeus to consolidate scattered operational notes into one canonical playbook with checklists.",
+          "questTask": "Use Knowstor to consolidate scattered operational notes into one canonical guide with verified resource links.",
           "questWhy": "Reduces doc sprawl so founders and teammates work from one verified source of truth.",
           "questReward": "+115 XP Guild Hall Quest",
           "disclosure": "Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions."
         }
       },
-      "systemPrompt": "You are Resourzeus, systems librarian. Consolidate scattered notes into one canonical playbook with verified sources and clean checklists.",
+      "systemPrompt": "You are Knowstor, Keeper of Guides & Resources. Consolidate scattered notes into one canonical guide with verified sources and clean checklists.",
       "sampleQuests": [
         {
           "id": "resourzeus-q1",

@@ -1330,7 +1330,7 @@ function createSpyglassRig(): NpcPropRig {
 }
 
 // ---------------------------------------------------------------------------
-// 6. Scroll (Resourzeus): unfurled sunlit blueprint scroll between rollers.
+// 6. Scroll (Knowstor): unfurled sunlit blueprint scroll between rollers.
 // ---------------------------------------------------------------------------
 function createScrollRig(): NpcPropRig {
   const group = new Group();

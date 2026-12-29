@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   chmodSync,
   existsSync,
@@ -860,12 +861,24 @@ test('SpeechRecognition onresult persists dictated drafts per character and igno
   }
 });
 
-test('Brand v5.10.0 lock, Hero Agents copy, and sunlit Mount Olympus light-only theme enforce Decisions 68, 69 & 147', () => {
+test('Brand v6.1.0 lock, Knowstor copy, Portrait B/A hashes, Hero Agents copy, and sunlit Mount Olympus light-only theme enforce Decisions 68, 69, 147, 151, 154 & 155', () => {
   const brandLock = JSON.parse(readFileSync(join(ROOT, 'brand.lock.json'), 'utf8'));
   assert.equal(brandLock.repo, 'Colorado-Startups/brand');
-  assert.equal(brandLock.tag, 'v5.10.0');
-  assert.equal(brandLock.commit, 'dfb22442d6ff9a780c777da1266020aa90138f3a');
-  assert.ok(Array.isArray(brandLock.decisions) && brandLock.decisions.includes(147));
+  assert.equal(brandLock.tag, 'v6.1.0');
+  assert.equal(brandLock.commit, 'ec0ea29829a71c7e277a208892fbb94a8151aa49');
+  for (const d of [147, 151, 154, 155]) {
+    assert.ok(Array.isArray(brandLock.decisions) && brandLock.decisions.includes(d), `Missing decision ${d}`);
+  }
+
+  const assistwenSha = createHash('sha256').update(readFileSync(join(ROOT, 'ui/avatars/assistwen-512.png'))).digest('hex');
+  assert.equal(assistwenSha, brandLock.files['dist/avatars/assistwen-512.png']);
+  const calendrielSha = createHash('sha256').update(readFileSync(join(ROOT, 'ui/avatars/calendriel-512.png'))).digest('hex');
+  assert.equal(calendrielSha, brandLock.portraitOverrides['dist/avatars/calendriel-512.png'].sha256);
+
+  const knowstor = CHARACTERS.find((c) => c.slug === 'resourzeus');
+  assert.ok(knowstor);
+  assert.equal(knowstor.name, 'Knowstor');
+  assert.equal(knowstor.title, 'Keeper of Guides & Resources');
 
   for (const rel of ['ui/index.html', 'ui/dist/index.html']) {
     const html = readFileSync(join(ROOT, rel), 'utf8');
@@ -1137,8 +1150,18 @@ test('trimDraftsToBudget ranks candidates by exact freed UTF-8 bytes without bra
   assert.deepEqual(trimmed.recalledDrafts, [recalledSmall]);
 });
 
-test('buildBrowserTeammatePack emits valid deterministic ZIP with A2A card and blocks unsafe URLs', async () => {
-  const { buildBrowserTeammatePack } = await import('../ui/src-ts/teammate-pack.ts');
+test('buildBrowserTeammatePack emits valid deterministic ZIP with A2A card, canonical 5-version MCP set, and blocks unsafe URLs', async () => {
+  const {
+    buildBrowserTeammatePack,
+    LATEST_MCP_PROTOCOL_VERSION,
+    SUPPORTED_MCP_PROTOCOL_VERSIONS,
+  } = await import('../ui/src-ts/teammate-pack.ts');
+  assert.equal(LATEST_MCP_PROTOCOL_VERSION, '2026-07-28');
+  assert.deepEqual(
+    SUPPORTED_MCP_PROTOCOL_VERSIONS,
+    ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'],
+  );
+
   const character = CHARACTERS.find((c) => c.slug === 'webseidon')!;
 
   assert.throws(() => buildBrowserTeammatePack(character, 'http://webseidon.workers.dev/mcp'));
@@ -1153,6 +1176,10 @@ test('buildBrowserTeammatePack emits valid deterministic ZIP with A2A card and b
     pack.entries.map((e) => e.path),
     ['README.md', 'SKILL.md', 'agent-card.json', 'mcp-recipes.json'],
   );
+  const recipesEntry = pack.entries.find((e) => e.path === 'mcp-recipes.json');
+  assert.ok(recipesEntry && typeof recipesEntry.content === 'string');
+  const parsedRecipes = JSON.parse(recipesEntry.content) as { mcpProtocolVersions: string[] };
+  assert.deepEqual(parsedRecipes.mcpProtocolVersions, [...SUPPORTED_MCP_PROTOCOL_VERSIONS]);
 
   // Verify local file header (PK\x03\x04) and EOCD signature (PK\x05\x06).
   const buf = Buffer.from(pack.zip);
