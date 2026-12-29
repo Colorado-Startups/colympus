@@ -113,6 +113,9 @@ const npcCatalog = createCharacterNpcCatalog(
 );
 
 for (const entry of RAW_MANIFEST.characters) {
+  if (entry.stage.npc?.slug !== entry.slug) {
+    throw new TypeError(`stage.npc.slug must match character slug "${entry.slug}"`);
+  }
   const npc = npcCatalog.getNpc(entry.slug);
   if (!npc) {
     throw new TypeError(`Missing validated stage.npc entry for "${entry.slug}"`);

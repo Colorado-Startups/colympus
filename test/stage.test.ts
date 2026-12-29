@@ -385,6 +385,19 @@ test('createHeroStageController renders all 10 unlocked and locked states, dispo
 
         const lockBadge = heroEl.findOne((el) => el.className === 'npc-stage__lock-badge');
         assert.equal(Boolean(lockBadge), !unlocked);
+
+        const disclosures = heroEl.findAll((el) => el.className === 'hero-disclosure');
+        assert.equal(disclosures.length, 2, `${character.slug} must render card and dialog disclosures`);
+        for (const d of disclosures) {
+          assert.ok(
+            d.textContent.includes(character.stage.npc.disclosure),
+            `${character.slug} disclosure missing stage.npc.disclosure`,
+          );
+          assert.ok(
+            /review\s+and\s+approve\s+outbound\s+actions/i.test(d.textContent),
+            `${character.slug} disclosure missing human-review reminder`,
+          );
+        }
       }
     }
 
@@ -665,6 +678,8 @@ test('roster/characters.json adopts verbatim character-npc.schema.json (0c7ac6d)
   const validatorSrc = readFileSync(join(mirrorDir, 'character-npc.mjs'), 'utf8');
   assert.equal(/\bfrom\s+["']three(?:\/|["'])/.test(validatorSrc), false);
   assert.equal(/\bfrom\s+["']node:/.test(validatorSrc), false);
+  assert.equal(/\bimport\s*\(/.test(validatorSrc), false);
+  assert.equal(/\brequire\s*\(/.test(validatorSrc), false);
 
   const schema = JSON.parse(readFileSync(join(mirrorDir, 'character-npc.schema.json'), 'utf8')) as {
     required: string[];

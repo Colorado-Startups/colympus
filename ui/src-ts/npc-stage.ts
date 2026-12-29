@@ -658,7 +658,13 @@ export function createHeroStageController(
     detailsEl.appendChild(actionsRow);
 
     const DEFAULT_DISCLOSURE = 'Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions.';
-    const disclosureText = character.stage.npc?.disclosure ?? DEFAULT_DISCLOSURE;
+    const HUMAN_REVIEW_REMINDER = 'Can make mistakes; review and approve outbound actions.';
+    const customDisclosure = character.stage.npc?.disclosure?.trim();
+    const disclosureText = !customDisclosure
+      ? DEFAULT_DISCLOSURE
+      : /review\s+and\s+approve\s+outbound\s+actions/i.test(customDisclosure)
+        ? customDisclosure
+        : `${customDisclosure} ${HUMAN_REVIEW_REMINDER}`;
     const disclosure = document.createElement('p');
     disclosure.className = 'hero-disclosure';
     disclosure.textContent = disclosureText;
