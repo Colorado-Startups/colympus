@@ -135,7 +135,9 @@ export function formatAuthCapabilityBadge(
     return {
       kind: 'oauth',
       label: 'OAuth',
-      title: `OAuth (${client.recommendedOAuthProvider}) + MCP DCR`,
+      title: client.authModes.includes('oauth21_dcr')
+        ? `OAuth (${client.recommendedOAuthProvider}) + MCP DCR`
+        : `OAuth (${client.recommendedOAuthProvider})`,
     };
   }
   if (client.authModes.includes('oauth21_dcr')) {

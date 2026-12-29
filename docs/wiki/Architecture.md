@@ -1,6 +1,6 @@
 # Architecture
 
-`Colorado-Startups/colympus` builds cleanly on `@colorado-startups/character-kit` (`v1.7.0` across JS/CLI/UI and the Linux Rust shell) while keeping all Colympus-specific roster definitions, multi-character coworking UI, Hermes-first host recipes, CLI auto-wiring, and Free Linux packaging inside one public Apache-2.0 repository.
+`Colorado-Startups/colympus` builds cleanly on `@colorado-startups/character-kit` (`v1.8.1` across JS/CLI/UI; `v1.7.0` on the Linux Rust shell) while keeping all Colympus-specific roster definitions, multi-character coworking UI, Hermes-first host recipes, CLI auto-wiring, and Free Linux packaging inside one public Apache-2.0 repository.
 
 ```mermaid
 flowchart LR
@@ -8,7 +8,7 @@ flowchart LR
     M["main.ts<br/>Boot, Roster, RecallQueue, State Persistence, Store Adapter Slot"]
     S["npc-stage.ts + npc-stage-3d.ts + npc-props.ts<br/>Lazy Three.js Stage, 15 IK Props, Poster Fallback"]
     D["desk.ts<br/>Direct Character Desk, UTF-8 Caps, BYOK Consent"]
-    W["wizard.ts<br/>Hermes #1 + 18 Host Drawer, URL Validator"]
+    W["wizard.ts<br/>Hermes #1 + 22 Host Drawer, URL Validator"]
     H["handoffs.ts<br/>Cross-Character Routing & Recalled Drafts"]
     A["approve.ts<br/>Isolated Wax Seal Window (approve-*)"]
   end
@@ -54,7 +54,7 @@ flowchart LR
 | `scripts/build-ui.ts` | `esbuild` bundler (`splitting: true`, `chunkNames: 'chunks/[name]-[hash]'`) for `ui/dist/` and `dist-pkg/`, copying `ui/models/*.glb`, `ui/avatars/*.png`, and `roster/characters.json` (`prepare`, `prepack`, and `npm test` all run it) | Marks `dist-pkg/colympus-connect.mjs` executable (`0755`) |
 | `desktop-linux/src-tauri/` | Free `$0` Linux Tauri 2 shell (`org.coloradostartups.colympus.oss`, `EntitlementsMode::AlwaysUnlocked`) plus `src/hermes.rs` (`wire_hermes_config`, main-window-only, Wax Seal approval, atomic `0600` + `.bak`) | Built via `.github/workflows/linux-build.yml` |
 | `tools/check-dashes.ts` | Repository gate failing on Unicode em dashes (`U+2014`) or spaced en dashes (` U+2013 `) across source, config, and docs | Executed in `npm test` |
-| `test/*.test.ts` | `node:test` suite (`45/45` tests across `colympus.test.ts`, `creative-agents.test.ts`, `install-linux.test.ts`, and `stage.test.ts`) verifying roster integrity, direct `@colorado-startups/character-kit/game/character-npc` schema validation across all 15 characters (with `roster/character-npc/` retired), all 15 GLBs (`<= 1.5 MB`, `<= 25,000` triangles, single-buffer mocap clips on all 10 Hall models), lazy chunk separation, capability detection, unlocked/locked 3D stage states, dialog/Escape/pause/reduced-motion fallbacks, live quest/XP progression, Hermes #1 + copy/validation + native controls, 23-host auth capability badges (`OAuth`, `MCP-Guided / DCR`, `MCP-Guided`), browser Teammate Pack ZIP + canonical 5-version MCP protocol set (`2026-07-28`), Desk defaults, speech-dictated draft persistence, consent isolation, Brand `v6.1.0` lock + Portrait B/A hashes, state persistence, CSP & public OSS boundary, CLI auto-wirer (including Antigravity, `mistral-vibe`, `cline`, `kilo`, `kiro`, `windsurf` alias, and `boodlebox` portal check with `@colorado-startups/character-kit` `v1.8.1`), installer SHA-256 checks, and `dist-pkg/roster.mjs` | Executed in `npm test` |
+| `test/*.test.ts` | `node:test` suite (`47/47` tests across `colympus.test.ts`, `creative-agents.test.ts`, `install-linux.test.ts`, and `stage.test.ts`) verifying roster integrity, direct `@colorado-startups/character-kit/game/character-npc` schema validation across all 15 characters (with `roster/character-npc/` retired), all 15 GLBs (`<= 1.5 MB`, `<= 25,000` triangles, single-buffer mocap clips on all 10 Hall models), lazy chunk separation, capability detection, unlocked/locked 3D stage states, dialog/Escape/pause/reduced-motion fallbacks, live quest/XP progression, Hermes #1 + copy/validation + native controls, 23-host auth capability badges (`OAuth`, `MCP-Guided / DCR`, `MCP-Guided`), browser Teammate Pack ZIP + canonical 5-version MCP protocol set (`2026-07-28`), Desk defaults, speech-dictated draft persistence, consent isolation, Brand `v6.1.0` lock + Portrait B/A hashes, state persistence, CSP & public OSS boundary, CLI auto-wirer (including Antigravity, `mistral-vibe`, `cline`, `kilo`, `kiro`, `windsurf` alias, and `boodlebox` portal check with `@colorado-startups/character-kit` `v1.8.1`), installer SHA-256 checks, and `dist-pkg/roster.mjs` | Executed in `npm test` |
 
 ## Downstream Extension Seam (`__COLYMPUS_STORE_ADAPTER__`)
 

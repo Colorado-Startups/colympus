@@ -2000,14 +2000,11 @@ test('wizard Antigravity recipe, 23-host auth badges, and CK-1 client IDs match 
     'wizardUrlStatus',
     'featuredHostCard',
     'otherHostsList',
-    'otherHostsDrawer',
   ]);
   const summaryEl = { textContent: '' };
-  const drawerEl = dom.byId.get('otherHostsDrawer')!;
   const origQuerySelector = dom.doc.querySelector.bind(dom.doc);
   dom.doc.querySelector = ((sel: string) =>
     sel === '#otherHostsDrawer summary' ? (summaryEl as unknown as Element) : origQuerySelector(sel)) as Document['querySelector'];
-  void drawerEl;
   const copied: string[] = [];
   const prevDoc = globalThis.document;
   const prevNav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
