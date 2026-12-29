@@ -22,7 +22,7 @@ export function isEntitlementSlugUnlocked(
   slug: string,
   hasStoreAdapter: boolean,
 ): boolean {
-  const clean = slug.trim();
+  const clean = slug.trim().toLowerCase();
   if (!clean) return false;
   if (!entitlements) {
     return !hasStoreAdapter;

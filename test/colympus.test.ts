@@ -2529,28 +2529,35 @@ test('entitlement helpers scope fullTeam to unlockedSlugs in Store modes and kee
   const terraceSlugs = ['magelin', 'vidionys', 'foloki', 'songstrider', 'vocalrie'];
   const rosterManifest = JSON.parse(readFileSync(join(ROOT, 'roster', 'characters.json'), 'utf8'));
 
-  // Commercial StoreKit2 snapshot with fullTeam=true unlocks only the 10 cataloged Hall slugs.
-  const storeSnap: EntitlementSnapshot = {
-    mode: 'store_kit2',
-    fullTeam: true,
-    unlockedSlugs: hallSlugs,
-    purchasedSkus: ['org.coloradostartups.colympus.full_team'],
-  };
-  assert.equal(isAlwaysUnlockedEntitlement(storeSnap, true), false);
-  for (const slug of hallSlugs) {
-    assert.equal(isEntitlementSlugUnlocked(storeSnap, slug, true), true, `${slug} should be unlocked`);
-  }
-  for (const slug of terraceSlugs) {
-    assert.equal(isEntitlementSlugUnlocked(storeSnap, slug, true), false, `${slug} should remain in Sample Mode`);
-  }
-  assert.equal(isEntitlementSlugUnlocked(storeSnap, '   ', true), false);
+  // Non-OSS modes with fullTeam=true unlock only the 10 cataloged Hall slugs (synthetic SKU only).
+  for (const mode of ['store_kit2', 'winrt_store', 'sample_only'] as const) {
+    const storeSnap: EntitlementSnapshot = {
+      mode,
+      fullTeam: true,
+      unlockedSlugs: hallSlugs,
+      purchasedSkus: mode === 'sample_only' ? [] : ['example.full_team'],
+    };
+    assert.equal(isAlwaysUnlockedEntitlement(storeSnap, true), false, `${mode} must not be always unlocked`);
+    for (const slug of hallSlugs) {
+      assert.equal(isEntitlementSlugUnlocked(storeSnap, slug, true), true, `${mode}: ${slug} should be unlocked`);
+    }
+    assert.equal(isEntitlementSlugUnlocked(storeSnap, '  LEGALLAS  ', true), true, `${mode}: case-insensitive trim`);
+    for (const slug of terraceSlugs) {
+      assert.equal(
+        isEntitlementSlugUnlocked(storeSnap, slug, true),
+        false,
+        `${mode}: ${slug} should remain in Sample Mode`,
+      );
+    }
+    assert.equal(isEntitlementSlugUnlocked(storeSnap, '   ', true), false);
 
-  const storeRoster = createColympusRoster(
-    rosterManifest.characters,
-    isAlwaysUnlockedEntitlement(storeSnap, true),
-  );
-  storeRoster.setUnlocked(storeSnap.unlockedSlugs, storeSnap.mode === 'always_unlocked');
-  assert.equal(storeRoster.snapshot().unlockedCount, 10);
+    const storeRoster = createColympusRoster(
+      rosterManifest.characters,
+      isAlwaysUnlockedEntitlement(storeSnap, true),
+    );
+    storeRoster.setUnlocked(storeSnap.unlockedSlugs, storeSnap.mode === 'always_unlocked');
+    assert.equal(storeRoster.snapshot().unlockedCount, 10, `${mode} unlocked count`);
+  }
 
   // OSS always_unlocked unlocks all 15 desks even when unlockedSlugs is empty.
   const ossSnap: EntitlementSnapshot = {
