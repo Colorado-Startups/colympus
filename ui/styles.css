@@ -1,4 +1,4 @@
-/* Colorado Startups Brand v5.10.0 (Prism Light-Only, Decision 147) + Sunlit Mount Olympus Sanctuary */
+/* Colorado Startups Brand v6.1.0 (Prism Light-Only, Decisions 147, 151, 154 & 155) + Sunlit Mount Olympus Sanctuary */
 :root {
   color-scheme: only light;
 
@@ -1116,7 +1116,7 @@ button:disabled {
   }
 }
 
-/* Sunlit Studio Terrace (Decision 36 Creative Hero Agents, light-only Brand v5.10.0) */
+/* Sunlit Studio Terrace (Decision 36 Creative Hero Agents, light-only Brand v6.1.0) */
 .terrace-panel {
   background: linear-gradient(180deg, var(--c-ground) 0%, var(--c-surface) 100%);
   border-color: var(--c-text);

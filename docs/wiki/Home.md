@@ -33,15 +33,15 @@ flowchart TB
 | `legallas` | Legallas | Shield of Counsel | NDA triage, privacy disclosures, OSS license audits, and risk tables | `assistwen`, `webseidon`, `knowstor` |
 | `linken` | Linken | Herald of Signal | Release notes, founder stories, and human-clicked publishing | `webseidon`, `calendriel`, `leaderbeard` |
 | `perkules` | Perkules | Champion of Runway | Cloud credits, free tiers, and zero-overage tooling | `knowstor`, `calendriel`, `gameia` |
-| `knowstor` | Knowstor | Keeper of Guides & Resources | Verified resource directories, community guides, and Atlas coverage | `perkules`, `legallas`, `leaderbeard` |
+| `knowstor` | Knowstor | Keeper of Guides & Resources | AI-searchable guides, verified resource hubs, and canonical startup playbooks | `perkules`, `legallas`, `leaderbeard` |
 | `webseidon` | Webseidon | Sovereign of Edge | Cloudflare Workers, CSP hardening, Boss Audits, and live checks | `gameia`, `legallas`, `linken` |
 
 ## Documentation Map
 
 | Page | Purpose |
 | --- | --- |
-| [[Brand-and-Mount-Olympus]] | `Colorado-Startups/brand` `v5.10.0` Prism Light-Only tokens, Hero Agents terminology (Decision 147), typography, `#001970` ink floor, and sunlit Mount Olympus sanctuary direction |
+| [[Brand-and-Mount-Olympus]] | `Colorado-Startups/brand` `v6.1.0` Prism Light-Only tokens, Hero Agents terminology (Decision 147), Knowstor (Decision 154), Portrait B/A (Decisions 151 & 155), typography, `#001970` ink floor, and sunlit Mount Olympus sanctuary direction |
 | [[Architecture]] | Module layout, `@colorado-startups/character-kit` IPC seams, strict CSP, and adapter contract |
 | [[Autonomous-Developer-Runbook]] | Agent execution playbook: test commands, code invariants, Board `#48` vs Issues, DCO, and wiki mirror rules |
 | [[Security-and-Privacy]] | Write-only BYOK Keychain, per-provider cloud consent, Ollama loopback guard, Wax Seal approval window, and OSS purity checks |
-| [[Roadmap]] | Live mirror of ordered Board `#48` feature mini-plans (`PVTI_...`) and open Issues (`#57`, `#5`) |
+| [[Roadmap]] | Live mirror of ordered Board `#48` feature mini-plans (`PVTI_...`) and open Issues (`#5`) |

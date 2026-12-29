@@ -46,6 +46,12 @@ const CAMERA_FOV = 32;
 const MAX_YAW_OFFSET = 0.28;
 const MAX_PITCH_OFFSET = 0.06;
 const CELEBRATE_DURATION = 0.55;
+const MAX_ROOT_DRIFT_X = 0.14;
+const MAX_ROOT_DRIFT_Z = 0.1;
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
 
 function createContactShadowTexture(): CanvasTexture | null {
   if (typeof document === "undefined") return null;
@@ -257,12 +263,19 @@ export async function mountNpcStage3D(
   // connect-src 'self'.
   loader.register((parser) => {
     const textureLoader = new TextureLoader(parser.options.manager);
+    // Override parser.textureLoader so built-in extensions (EXT_texture_webp)
+    // decode via img-src blob: instead of ImageBitmapLoader fetch(blob:)
+    // against connect-src 'self'.
+    (parser as unknown as { textureLoader: TextureLoader }).textureLoader = textureLoader;
     return {
       name: "cs-csp-texture",
       loadTexture(textureIndex: number) {
         const textureDef = parser.json.textures?.[textureIndex];
-        if (!textureDef || textureDef.source === undefined) return null;
-        return parser.loadTextureImage(textureIndex, textureDef.source, textureLoader);
+        const source =
+          textureDef?.source ??
+          (textureDef?.extensions?.EXT_texture_webp as { source?: number } | undefined)?.source;
+        if (source === undefined) return null;
+        return parser.loadTextureImage(textureIndex, source, textureLoader);
       },
     };
   });
@@ -291,9 +304,10 @@ export async function mountNpcStage3D(
   }
 
   modelRoot = gltf.scene;
+  const hasEmbeddedAnimation = gltf.animations.length > 0;
   const skinnedMesh = findFirstSkinnedMesh(modelRoot);
-  if (propId && skinnedMesh?.skeleton) {
-    // Reset cleanly to the symmetrical bind skeleton before procedural IK.
+  if (!hasEmbeddedAnimation && propId && skinnedMesh?.skeleton) {
+    // Reset cleanly to the symmetrical bind skeleton before procedural IK fallback.
     skinnedMesh.skeleton.pose();
   }
 
@@ -320,16 +334,9 @@ export async function mountNpcStage3D(
   }
   const bindHipsPos = bones.hips ? bones.hips.position.clone() : new Vector3();
 
-  if (propId) {
-    const candidate = createNpcPropRig(propId);
-    if (candidate.attach(bones, scale, scene, pivot)) {
-      propRig = candidate;
-    } else {
-      candidate.dispose();
-    }
-  }
-
-  if (!propRig && gltf.animations.length > 0) {
+  if (hasEmbeddedAnimation) {
+    // Play real motion-captured animation clip natively (freeing arms and torso
+    // from static chest-locked props).
     mixer = new AnimationMixer(modelRoot);
     const clip = gltf.animations[0]!;
     const action = mixer.clipAction(clip);
@@ -347,7 +354,17 @@ export async function mountNpcStage3D(
     modelRoot.position.x -= posedCenter.x;
     modelRoot.position.z -= posedCenter.z;
     modelRoot.position.y -= posedBounds.min.y;
+  } else if (propId) {
+    const candidate = createNpcPropRig(propId);
+    if (candidate.attach(bones, scale, scene, pivot)) {
+      propRig = candidate;
+    } else {
+      candidate.dispose();
+    }
   }
+
+  const maxDriftX = MAX_ROOT_DRIFT_X / (scale > 0.001 ? scale : 1);
+  const maxDriftZ = MAX_ROOT_DRIFT_Z / (scale > 0.001 ? scale : 1);
 
   const resize = () => {
     const w = Math.max(1, Math.round(canvas.clientWidth || container.clientWidth || width));
@@ -386,7 +403,15 @@ export async function mountNpcStage3D(
     pivot.position.y = hopY;
     pivot.scale.setScalar(celebrateScale);
 
-    if (propRig && modelRoot) {
+    if (mixer) {
+      mixer.update(dt);
+      if (hipsBone && hipsRestCaptured) {
+        // Clamp horizontal root drift so the dancer stays centered in the card
+        // while leaving vertical Y motion free for natural bounces and hops.
+        hipsBone.position.x = clamp(hipsBone.position.x, hipsRestX - maxDriftX, hipsRestX + maxDriftX);
+        hipsBone.position.z = clamp(hipsBone.position.z, hipsRestZ - maxDriftZ, hipsRestZ + maxDriftZ);
+      }
+    } else if (propRig && modelRoot) {
       propRig.update({
         t: elapsed,
         celebrateEnergy,
@@ -398,12 +423,6 @@ export async function mountNpcStage3D(
         modelRoot,
         scene,
       });
-    } else if (mixer) {
-      mixer.update(dt);
-      if (hipsBone && hipsRestCaptured) {
-        hipsBone.position.x = hipsRestX;
-        hipsBone.position.z = hipsRestZ;
-      }
     } else {
       pivot.position.y += Math.sin(elapsed * 2.4) * 0.018;
       pivot.rotation.z = Math.sin(elapsed * 1.4) * 0.018;
