@@ -19,6 +19,7 @@ import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import type { EntitlementSnapshot } from '@colorado-startups/character-kit/app';
 import { AI_CLIENTS, getClient, renderClientRecipe } from '@colorado-startups/character-kit/registry';
 import { exportTeammatePack, resolveClientConfigPath, wireClientConfig } from '../cli/colympus-connect.ts';
 import { CHARACTERS, ENDOWED_XP, FEATURED_OSS_CLIENT_ID, getSampleReply, ROSTER_MANIFEST, XP_PER_LEVEL } from '../roster/index.ts';
@@ -2507,4 +2508,78 @@ test('migrates legacy resourzeus state, quest completions, and CLI removal clean
   } finally {
     rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('entitlement helpers scope fullTeam to unlockedSlugs in Store modes and keep OSS always_unlocked', async () => {
+  const { createColympusRoster, isAlwaysUnlockedEntitlement, isEntitlementSlugUnlocked } = await import(
+    '../ui/src-ts/handoffs.ts'
+  );
+  const hallSlugs = [
+    'assistwen',
+    'calendriel',
+    'gameia',
+    'guildalf',
+    'leaderbeard',
+    'legallas',
+    'linken',
+    'perkules',
+    'knowstor',
+    'webseidon',
+  ];
+  const terraceSlugs = ['magelin', 'vidionys', 'foloki', 'songstrider', 'vocalrie'];
+  const rosterManifest = JSON.parse(readFileSync(join(ROOT, 'roster', 'characters.json'), 'utf8'));
+
+  // Non-OSS modes with fullTeam=true unlock only the 10 cataloged Hall slugs (synthetic SKU only).
+  for (const mode of ['store_kit2', 'winrt_store', 'sample_only'] as const) {
+    const storeSnap: EntitlementSnapshot = {
+      mode,
+      fullTeam: true,
+      unlockedSlugs: hallSlugs,
+      purchasedSkus: mode === 'sample_only' ? [] : ['example.full_team'],
+    };
+    assert.equal(isAlwaysUnlockedEntitlement(storeSnap, true), false, `${mode} must not be always unlocked`);
+    for (const slug of hallSlugs) {
+      assert.equal(isEntitlementSlugUnlocked(storeSnap, slug, true), true, `${mode}: ${slug} should be unlocked`);
+    }
+    assert.equal(isEntitlementSlugUnlocked(storeSnap, '  LEGALLAS  ', true), true, `${mode}: case-insensitive trim`);
+    for (const slug of terraceSlugs) {
+      assert.equal(
+        isEntitlementSlugUnlocked(storeSnap, slug, true),
+        false,
+        `${mode}: ${slug} should remain in Sample Mode`,
+      );
+    }
+    assert.equal(isEntitlementSlugUnlocked(storeSnap, '   ', true), false);
+
+    const storeRoster = createColympusRoster(
+      rosterManifest.characters,
+      isAlwaysUnlockedEntitlement(storeSnap, true),
+    );
+    storeRoster.setUnlocked(storeSnap.unlockedSlugs, storeSnap.mode === 'always_unlocked');
+    assert.equal(storeRoster.snapshot().unlockedCount, 10, `${mode} unlocked count`);
+  }
+
+  // OSS always_unlocked unlocks all 15 desks even when unlockedSlugs is empty.
+  const ossSnap: EntitlementSnapshot = {
+    mode: 'always_unlocked',
+    fullTeam: true,
+    unlockedSlugs: [],
+    purchasedSkus: [],
+  };
+  assert.equal(isAlwaysUnlockedEntitlement(ossSnap, false), true);
+  for (const slug of [...hallSlugs, ...terraceSlugs]) {
+    assert.equal(isEntitlementSlugUnlocked(ossSnap, slug, false), true, `${slug} should be unlocked in OSS`);
+  }
+  const ossRoster = createColympusRoster(
+    rosterManifest.characters,
+    isAlwaysUnlockedEntitlement(ossSnap, false),
+  );
+  ossRoster.setUnlocked(ossSnap.unlockedSlugs, ossSnap.mode === 'always_unlocked');
+  assert.equal(ossRoster.snapshot().unlockedCount, 15);
+
+  // Null entitlement fallback honors Store vs OSS boundary.
+  assert.equal(isAlwaysUnlockedEntitlement(null, false), true);
+  assert.equal(isAlwaysUnlockedEntitlement(null, true), false);
+  assert.equal(isEntitlementSlugUnlocked(null, 'magelin', false), true);
+  assert.equal(isEntitlementSlugUnlocked(null, 'magelin', true), false);
 });
