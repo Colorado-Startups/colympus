@@ -321,6 +321,10 @@ pub fn upsert_hermes_yaml(existing: Option<&str>, slug: &str, url: &str) -> Resu
     }
 
     let mut clean_lines = remove_mcp_server_entry(raw, &safe_slug);
+    if safe_slug == "knowstor" {
+        let intermediate = clean_lines.join("\n");
+        clean_lines = remove_mcp_server_entry(&intermediate, "resourzeus");
+    }
     let root_idx = clean_lines.iter().position(|line| {
         matches!(split_yaml_top_level_header(line), Some((key, _, _)) if is_mcp_servers_key(key))
     });
@@ -734,6 +738,17 @@ mod tests {
 
         assert!(require_main_window_label("main").is_ok());
         assert!(require_main_window_label("approve-1").is_err());
+
+        let legacy_hermes = "mcp_servers:\n  # character-kit:begin resourzeus\n  resourzeus:\n    url: \"https://resourzeus.coloradostartups.org/mcp\"\n    auth: oauth\n  # character-kit:end resourzeus\n  other:\n    url: \"https://other.workers.dev/mcp\"\n";
+        let migrated = upsert_hermes_yaml(
+            Some(legacy_hermes),
+            "knowstor",
+            "https://knowstor.coloradostartups.org/mcp",
+        )
+        .unwrap();
+        assert!(!migrated.contains("resourzeus:"));
+        assert!(migrated.contains("knowstor:"));
+        assert!(migrated.contains("https://other.workers.dev/mcp"));
 
         #[cfg(unix)]
         {

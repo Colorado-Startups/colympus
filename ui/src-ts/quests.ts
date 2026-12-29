@@ -129,11 +129,17 @@ export function createColympusQuestController(opts: {
       ? opts.manifest.endowedXp
       : 0;
 
+  const legacyQuestIdMap: Readonly<Record<string, string>> = {
+    'resourzeus-q1': 'knowstor-q1',
+    'resourzeus-q2': 'knowstor-q2',
+  };
   const sanitizedInitial: Record<string, { completedAt?: string; evidence?: string }> = {};
   if (opts.initialCompleted && typeof opts.initialCompleted === 'object' && !Array.isArray(opts.initialCompleted)) {
     for (const [questId, entry] of Object.entries(opts.initialCompleted)) {
       if (entry && typeof entry === 'object' && typeof entry.evidence === 'string' && isVerifiedQuestEvidence(entry.evidence)) {
-        sanitizedInitial[questId] = {
+        const targetId = legacyQuestIdMap[questId] ?? questId;
+        if (targetId !== questId && Object.hasOwn(sanitizedInitial, targetId)) continue;
+        sanitizedInitial[targetId] = {
           completedAt: typeof entry.completedAt === 'string' ? entry.completedAt : undefined,
           evidence: entry.evidence.trim().slice(0, MAX_QUEST_EVIDENCE_LEN),
         };
