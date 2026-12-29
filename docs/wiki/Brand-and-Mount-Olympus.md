@@ -18,7 +18,7 @@ flowchart TB
 | **Colorado Prism hues** | Seven Colorado hues (`red-rocks`, `alpenglow`, `aspen-gold`, `meadow`, `hanging-lake`, `bluebird`, `columbine`), each in `mist`, `glow`, `mark`, and `ink` steps | Done (`PR #13`): pinned in `brand.lock.json` (`v6.1.0`) |
 | **Typography stack** | Display: `Aileron` (`CC0 1.0`); Web body: `Atkinson Hyperlegible` (`OFL 1.1`, fallback `Trebuchet MS`); Code/tables: `Atkinson Hyperlegible Mono` (`OFL 1.1`) | Done (`PR #13`): applied in `ui/styles.css` from `brand/tokens/type.yaml` |
 | **Avoid clichés** | Never use generic triangle mountain logos, pine trees beside mountains, forest green/brown, or the Colorado flag's "C" / State's own "C" logo (`world.yaml` `colorado_cues.overused`) | Done (`PR #13`): Card `PVTI_lADOE8y6T84BwP-RzhS1rSM` Done |
-| **Hero Agents terminology** | Call the 15 characters **Hero Agents** (singular **Hero Agent**), never "AI agents" or "AI teammates", while preserving explicit AI-powered and human-review disclosures (Decision 147); `Resourzeus` display copy is now **Knowstor** (Decision 154, keeping stable `resourzeus` slug) | Done: pinned in `brand.lock.json` (`v6.1.0`, Assistwen Portrait B Decision 151, Calendriel Portrait A `771eb5f` Decision 155) |
+| **Hero Agents terminology** | Call the 15 characters **Hero Agents** (singular **Hero Agent**), never "AI agents" or "AI teammates", while preserving explicit AI-powered and human-review disclosures (Decision 147); `Resourzeus` display copy is now **Knowstor** (Decision 154 & Decision 156, slug migrated to `knowstor`) | Done: pinned in `brand.lock.json` (`v6.1.0`, Assistwen Portrait B Decision 151, Calendriel Portrait A `771eb5f` Decision 155) |
 
 ## 2. Official Colorado Prism & Mount Olympus Palette
 

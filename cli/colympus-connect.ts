@@ -28,10 +28,7 @@ export function resolveClientConfigPath(rawConfigPath: string, homeDir = os.home
 
 export function wireClientConfig(opts: WireOptions) {
   const clientId = (opts.clientId || 'hermes').trim();
-  const character = getCharacterBySlug(opts.characterSlug);
-  if (!character) {
-    throw new TypeError(`Unknown Colympus character: ${opts.characterSlug}`);
-  }
+  const normalizedSlug = opts.characterSlug.trim().toLowerCase();
   const client = getClient(clientId);
   if (!client) {
     throw new TypeError(`Unknown AI host client: ${clientId}`);
@@ -39,6 +36,20 @@ export function wireClientConfig(opts: WireOptions) {
   const filePath = opts.filePath
     ? resolve(opts.filePath)
     : resolveClientConfigPath(client.configPath);
+
+  if (opts.remove && normalizedSlug === 'resourzeus') {
+    return removeClientConfig({
+      filePath,
+      clientId: client.id,
+      slug: 'resourzeus',
+      backup: opts.backup,
+    });
+  }
+
+  const character = getCharacterBySlug(opts.characterSlug);
+  if (!character) {
+    throw new TypeError(`Unknown Colympus character: ${opts.characterSlug}`);
+  }
 
   if (opts.remove) {
     return removeClientConfig({

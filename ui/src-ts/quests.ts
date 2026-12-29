@@ -114,6 +114,11 @@ export function extractQuestDefinitions(manifest: UiRosterManifest): IndexedQues
   return out;
 }
 
+export const LEGACY_QUEST_ID_MAP: Readonly<Record<string, string>> = {
+  'resourzeus-q1': 'knowstor-q1',
+  'resourzeus-q2': 'knowstor-q2',
+};
+
 export function createColympusQuestController(opts: {
   manifest: UiRosterManifest;
   initialCompleted?: Record<string, { completedAt?: string; evidence?: string }>;
@@ -133,7 +138,9 @@ export function createColympusQuestController(opts: {
   if (opts.initialCompleted && typeof opts.initialCompleted === 'object' && !Array.isArray(opts.initialCompleted)) {
     for (const [questId, entry] of Object.entries(opts.initialCompleted)) {
       if (entry && typeof entry === 'object' && typeof entry.evidence === 'string' && isVerifiedQuestEvidence(entry.evidence)) {
-        sanitizedInitial[questId] = {
+        const targetId = Object.hasOwn(LEGACY_QUEST_ID_MAP, questId) ? LEGACY_QUEST_ID_MAP[questId]! : questId;
+        if (targetId !== questId && Object.hasOwn(sanitizedInitial, targetId)) continue;
+        sanitizedInitial[targetId] = {
           completedAt: typeof entry.completedAt === 'string' ? entry.completedAt : undefined,
           evidence: entry.evidence.trim().slice(0, MAX_QUEST_EVIDENCE_LEN),
         };

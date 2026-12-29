@@ -9,6 +9,7 @@ import type { HandoffDraftEntry } from './handoff-state.ts';
 import type { RecalledHandoffDraft } from './handoffs.ts';
 import {
   isVerifiedQuestEvidence,
+  LEGACY_QUEST_ID_MAP,
   MAX_PERSISTED_QUEST_ENTRIES,
   MAX_QUEST_EVIDENCE_LEN,
   type PersistedQuestCompletion,
@@ -92,6 +93,32 @@ export function validatePersistedMcpUrl(rawUrl: string): string | null {
   }
 }
 
+const LEGACY_SLUG_MAP: Readonly<Record<string, string>> = {
+  resourzeus: 'knowstor',
+};
+
+const OFFICIAL_LEGACY_KNOWSTOR_URL = 'https://resourzeus.coloradostartups.org/mcp';
+const OFFICIAL_CANONICAL_KNOWSTOR_URL = 'https://knowstor.coloradostartups.org/mcp';
+
+function normalizeLegacySlug(slug: string): string {
+  return Object.hasOwn(LEGACY_SLUG_MAP, slug) ? LEGACY_SLUG_MAP[slug]! : slug;
+}
+
+function migrateLegacyMcpUrl(slug: string, url: string): string {
+  if (slug !== 'resourzeus') return url;
+  try {
+    const parsed = new URL(url);
+    const legacy = new URL(OFFICIAL_LEGACY_KNOWSTOR_URL);
+    const normPath = parsed.pathname.replace(/\/+$/, '');
+    if (parsed.href === `${legacy.origin}${parsed.pathname}` && normPath === legacy.pathname) {
+      return OFFICIAL_CANONICAL_KNOWSTOR_URL;
+    }
+  } catch {
+    return url;
+  }
+  return url;
+}
+
 export function sanitizePersistedState(
   raw: Partial<PersistedColympusState> | null | undefined,
 ): PersistedColympusState {
@@ -100,8 +127,9 @@ export function sanitizePersistedState(
     for (const [slug, url] of Object.entries(raw.wizardUrlsBySlug)) {
       if (typeof url === 'string') {
         const valid = validatePersistedMcpUrl(url);
-        if (slug && valid) {
-          wizardUrlsBySlug[slug] = valid;
+        const targetSlug = normalizeLegacySlug(slug);
+        if (targetSlug && valid && (targetSlug === slug || !Object.hasOwn(wizardUrlsBySlug, targetSlug))) {
+          wizardUrlsBySlug[targetSlug] = migrateLegacyMcpUrl(slug, valid);
         }
       }
     }
@@ -134,8 +162,11 @@ export function sanitizePersistedState(
   const deskDraftsBySlug: Record<string, string> = {};
   if (raw?.deskDraftsBySlug && typeof raw.deskDraftsBySlug === 'object') {
     for (const [slug, draft] of Object.entries(raw.deskDraftsBySlug)) {
-      if (slug && typeof draft === 'string' && draft.trim()) {
-        deskDraftsBySlug[slug] = draft;
+      const targetSlug = normalizeLegacySlug(slug);
+      if (targetSlug && typeof draft === 'string' && draft.trim()) {
+        if (targetSlug === slug || !Object.hasOwn(deskDraftsBySlug, targetSlug)) {
+          deskDraftsBySlug[targetSlug] = draft;
+        }
       }
     }
   }
@@ -143,8 +174,11 @@ export function sanitizePersistedState(
   const handoffDraftsBySlug: Record<string, HandoffDraftEntry> = {};
   if (raw?.handoffDraftsBySlug && typeof raw.handoffDraftsBySlug === 'object') {
     for (const [slug, entry] of Object.entries(raw.handoffDraftsBySlug)) {
-      if (slug && entry && typeof entry.to === 'string' && typeof entry.summary === 'string' && entry.summary.trim()) {
-        handoffDraftsBySlug[slug] = { to: entry.to, summary: entry.summary };
+      const targetSlug = normalizeLegacySlug(slug);
+      if (targetSlug && entry && typeof entry.to === 'string' && typeof entry.summary === 'string' && entry.summary.trim()) {
+        if (targetSlug === slug || !Object.hasOwn(handoffDraftsBySlug, targetSlug)) {
+          handoffDraftsBySlug[targetSlug] = { to: normalizeLegacySlug(entry.to), summary: entry.summary };
+        }
       }
     }
   }
@@ -165,8 +199,8 @@ export function sanitizePersistedState(
       ) {
         recalledDrafts.push({
           id: draft.id,
-          from: draft.from,
-          to: draft.to,
+          from: normalizeLegacySlug(draft.from),
+          to: normalizeLegacySlug(draft.to),
           summary: draft.summary,
         });
       }
@@ -197,17 +231,22 @@ export function sanitizePersistedState(
         typeof rawCompletedAt === 'string' && rawCompletedAt.trim()
           ? rawCompletedAt.trim().slice(0, 64)
           : new Date(0).toISOString();
-      completedQuests[questId] = {
+      const targetQuestId = Object.hasOwn(LEGACY_QUEST_ID_MAP, questId) ? LEGACY_QUEST_ID_MAP[questId]! : questId;
+      if (targetQuestId !== questId && Object.hasOwn(completedQuests, targetQuestId)) {
+        continue;
+      }
+      const isNewEntry = !Object.hasOwn(completedQuests, targetQuestId);
+      completedQuests[targetQuestId] = {
         completedAt,
         evidence: trimmedEvidence,
       };
-      count += 1;
+      if (isNewEntry) count += 1;
     }
   }
 
   return {
     schemaVersion: 1,
-    activeSlug: typeof raw?.activeSlug === 'string' ? raw.activeSlug : '',
+    activeSlug: typeof raw?.activeSlug === 'string' ? normalizeLegacySlug(raw.activeSlug) : '',
     wizardUrlsBySlug,
     deskProvider,
     customModelsByProvider,

@@ -40,7 +40,7 @@ test('roster defines all 15 Hero Agents, Hermes #1, and 512px portraits', () => 
     'legallas',
     'linken',
     'perkules',
-    'resourzeus',
+    'knowstor',
     'webseidon',
     'magelin',
     'vidionys',
@@ -875,7 +875,7 @@ test('Brand v6.1.0 lock, Knowstor copy, Portrait B/A hashes, Hero Agents copy, a
   const calendrielSha = createHash('sha256').update(readFileSync(join(ROOT, 'ui/avatars/calendriel-512.png'))).digest('hex');
   assert.equal(calendrielSha, brandLock.portraitOverrides['dist/avatars/calendriel-512.png'].sha256);
 
-  const knowstor = CHARACTERS.find((c) => c.slug === 'resourzeus');
+  const knowstor = CHARACTERS.find((c) => c.slug === 'knowstor');
   assert.ok(knowstor);
   assert.equal(knowstor.name, 'Knowstor');
   assert.equal(knowstor.title, 'Keeper of Guides & Resources');
@@ -2373,5 +2373,138 @@ test('wizard probe button syncs Direct Desk connection badge, keeps strict CSP, 
     } else {
       Object.defineProperty(globalThis, 'document', { value: prevDoc, configurable: true });
     }
+  }
+});
+
+test('migrates legacy resourzeus state, quest completions, and CLI removal cleanly (Decision 156)', async () => {
+  const { sanitizePersistedState } = await import('../ui/src-ts/state.ts');
+  const { createColympusQuestController } = await import('../ui/src-ts/quests.ts');
+  const migrated = sanitizePersistedState({
+    schemaVersion: 1,
+    activeSlug: 'resourzeus',
+    wizardUrlsBySlug: {
+      resourzeus: 'https://resourzeus.coloradostartups.org/mcp',
+      knowstor: 'https://knowstor.coloradostartups.org/mcp',
+    },
+    deskDraftsBySlug: {
+      resourzeus: 'Old desk draft',
+    },
+    handoffDraftsBySlug: {
+      resourzeus: { to: 'legallas', summary: 'Old outgoing handoff' },
+      leaderbeard: { to: 'resourzeus', summary: 'Send digest' },
+    },
+    recalledDrafts: [
+      { id: 'r1', from: 'resourzeus', to: 'perkules', summary: 'Recalled old draft' },
+      { id: 'r2', from: 'perkules', to: 'resourzeus', summary: 'Recalled inbound draft' },
+    ],
+    questProgress: {
+      completed: {
+        'resourzeus-q1': { completedAt: '2026-12-20T00:00:00Z', evidence: 'live-desk:resourzeus:ollama_local:turn1' },
+        'resourzeus-q2': { completedAt: '2026-12-20T01:00:00Z', evidence: 'live-handoff:resourzeus->legallas:h1' },
+      },
+    },
+  });
+  assert.equal(migrated.activeSlug, 'knowstor');
+  assert.equal(migrated.wizardUrlsBySlug.knowstor, 'https://knowstor.coloradostartups.org/mcp');
+  assert.equal(migrated.wizardUrlsBySlug.resourzeus, undefined);
+  assert.equal(migrated.deskDraftsBySlug.knowstor, 'Old desk draft');
+  assert.equal(migrated.handoffDraftsBySlug.knowstor?.summary, 'Old outgoing handoff');
+  assert.equal(migrated.handoffDraftsBySlug.leaderbeard?.to, 'knowstor');
+  assert.equal(migrated.recalledDrafts[0]?.from, 'knowstor');
+  assert.equal(migrated.recalledDrafts[1]?.to, 'knowstor');
+  assert.ok(migrated.questProgress.completed['knowstor-q1']);
+  assert.ok(migrated.questProgress.completed['knowstor-q2']);
+  assert.equal(migrated.questProgress.completed['resourzeus-q1'], undefined);
+
+  // Prototype keys stay untouched and canonical knowstor wins even when listed before legacy resourzeus
+  const protoCheck = sanitizePersistedState({
+    schemaVersion: 1,
+    activeSlug: '__proto__',
+    wizardUrlsBySlug: {
+      knowstor: 'https://knowstor.coloradostartups.org/mcp',
+      resourzeus: 'https://resourzeus.coloradostartups.org/mcp',
+    },
+    questProgress: {
+      completed: {
+        'knowstor-q1': { completedAt: '2026-12-21T00:00:00Z', evidence: 'live-desk:knowstor:ollama_local:new1' },
+        'resourzeus-q1': { completedAt: '2026-12-20T00:00:00Z', evidence: 'live-desk:resourzeus:ollama_local:old1' },
+        __proto__: { completedAt: '2026-12-20T00:00:00Z', evidence: 'live-desk:x:ollama_local:bad' },
+      } as unknown as Record<string, { completedAt: string; evidence: string }>,
+    },
+  });
+  assert.equal(protoCheck.activeSlug, '__proto__');
+  assert.equal(protoCheck.wizardUrlsBySlug.knowstor, 'https://knowstor.coloradostartups.org/mcp');
+  assert.equal(protoCheck.questProgress.completed['knowstor-q1']?.evidence, 'live-desk:knowstor:ollama_local:new1');
+
+  // Legacy-only official endpoint upgrades to canonical knowstor host; custom legacy endpoint stays untouched
+  const legacyOnlyOfficial = sanitizePersistedState({
+    schemaVersion: 1,
+    wizardUrlsBySlug: {
+      resourzeus: 'https://resourzeus.coloradostartups.org/mcp',
+    },
+  });
+  assert.equal(legacyOnlyOfficial.wizardUrlsBySlug.knowstor, 'https://knowstor.coloradostartups.org/mcp');
+  assert.equal(legacyOnlyOfficial.wizardUrlsBySlug.resourzeus, undefined);
+
+  const legacyOnlyCustom = sanitizePersistedState({
+    schemaVersion: 1,
+    wizardUrlsBySlug: {
+      resourzeus: 'https://custom-knowstor.coloradostartups.org/mcp',
+    },
+  });
+  assert.equal(legacyOnlyCustom.wizardUrlsBySlug.knowstor, 'https://custom-knowstor.coloradostartups.org/mcp');
+
+  // Query-bearing legacy URLs keep their options untouched
+  const legacyWithQuery = sanitizePersistedState({
+    schemaVersion: 1,
+    wizardUrlsBySlug: {
+      resourzeus: 'https://resourzeus.coloradostartups.org/mcp?mode=read',
+    },
+  });
+  assert.equal(legacyWithQuery.wizardUrlsBySlug.knowstor, 'https://resourzeus.coloradostartups.org/mcp?mode=read');
+
+  const rosterManifest = JSON.parse(readFileSync(join(ROOT, 'roster', 'characters.json'), 'utf8'));
+  const questCtrl = createColympusQuestController({
+    manifest: rosterManifest,
+    initialCompleted: {
+      'resourzeus-q1': { completedAt: '2026-12-20T00:00:00Z', evidence: 'live-desk:resourzeus:ollama_local:turn1' },
+      'resourzeus-q2': { completedAt: '2026-12-20T01:00:00Z', evidence: 'live-handoff:resourzeus->legallas:h1' },
+    },
+  });
+  const snap = questCtrl.snapshot();
+  assert.equal(snap.earnedXp, 235);
+  assert.equal(snap.completedCount, 2);
+
+  // CLI allows removing legacy resourzeus entry while rejecting new resourzeus additions
+  const tmpDir = mkdtempSync(join(os.tmpdir(), 'colympus-legacy-cli-'));
+  try {
+    const cfgPath = join(tmpDir, 'config.yaml');
+    writeFileSync(
+      cfgPath,
+      'mcp_servers:\n  # character-kit:begin resourzeus\n  resourzeus:\n    url: "https://resourzeus.coloradostartups.org/mcp"\n  # character-kit:end resourzeus\n  keepme:\n    url: "https://keep.example.org/mcp"\n',
+      'utf8',
+    );
+    assert.throws(
+      () =>
+        wireClientConfig({
+          clientId: 'hermes',
+          characterSlug: 'resourzeus',
+          mcpUrl: 'https://resourzeus.coloradostartups.org/mcp',
+          filePath: cfgPath,
+        }),
+      /Unknown Colympus character/,
+    );
+    const removed = wireClientConfig({
+      clientId: 'hermes',
+      characterSlug: 'resourzeus',
+      filePath: cfgPath,
+      remove: true,
+    });
+    assert.equal(removed.changed, true);
+    const after = readFileSync(cfgPath, 'utf8');
+    assert.equal(after.includes('resourzeus:'), false);
+    assert.equal(after.includes('keepme:'), true);
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
   }
 });

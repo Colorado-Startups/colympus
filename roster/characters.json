@@ -287,7 +287,7 @@
       },
       "handoffTargets": [
         "linken",
-        "resourzeus",
+        "knowstor",
         "guildalf"
       ]
     },
@@ -345,7 +345,7 @@
       "handoffTargets": [
         "assistwen",
         "webseidon",
-        "resourzeus"
+        "knowstor"
       ]
     },
     {
@@ -457,21 +457,21 @@
         "default": "Sample Mode ready. Your $0 starter stack saves $420/mo using Workers free tier, Hermes MIT Desktop, and local Ollama inference."
       },
       "handoffTargets": [
-        "resourzeus",
+        "knowstor",
         "calendriel",
         "gameia"
       ]
     },
     {
-      "slug": "resourzeus",
+      "slug": "knowstor",
       "name": "Knowstor",
       "title": "Keeper of Guides & Resources",
       "role": "Guides, Resources & Playbooks",
       "domain": "AI-searchable guides, verified resource hubs, and canonical startup playbooks",
-      "avatar": "./avatars/resourzeus-512.png",
+      "avatar": "./avatars/knowstor-512.png",
       "stage": {
-        "model": "./models/resourzeus.glb",
-        "poster": "./avatars/resourzeus-512.png",
+        "model": "./models/knowstor.glb",
+        "poster": "./avatars/knowstor-512.png",
         "prop": "scroll",
         "baseYaw": 0,
         "cameraY": 1.02,
@@ -481,9 +481,9 @@
         "npc": {
           "schema": "colorado-startups.character-npc/v1",
           "version": 1,
-          "slug": "resourzeus",
-          "modelUrl": "./models/resourzeus.glb",
-          "posterSrc": "./avatars/resourzeus-512.png",
+          "slug": "knowstor",
+          "modelUrl": "./models/knowstor.glb",
+          "posterSrc": "./avatars/knowstor-512.png",
           "prop": "scroll",
           "baseYaw": 0,
           "cameraY": 1.02,
@@ -498,14 +498,14 @@
       "systemPrompt": "You are Knowstor, Keeper of Guides & Resources. Consolidate scattered notes into one canonical guide with verified sources and clean checklists.",
       "sampleQuests": [
         {
-          "id": "resourzeus-q1",
+          "id": "knowstor-q1",
           "title": "Merge scattered docs into one guide",
           "xp": 115,
           "trigger": "desk_turn"
         },
         {
-          "id": "resourzeus-q2",
-          "title": "Prepare diligence packet checklist",
+          "id": "knowstor-q2",
+          "title": "Prepare resource directory checklist",
           "xp": 120,
           "trigger": "handoff_complete"
         }
