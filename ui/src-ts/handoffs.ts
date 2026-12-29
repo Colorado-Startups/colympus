@@ -1,8 +1,34 @@
-import { createRosterState, type RosterHandoff } from '@colorado-startups/character-kit/app';
+import {
+  createRosterState,
+  type EntitlementSnapshot,
+  type RosterHandoff,
+} from '@colorado-startups/character-kit/app';
 import type { UiCharacter } from './types.ts';
 
 export type RosterManager = ReturnType<typeof createRosterState>;
 export type HandoffOriginMode = 'sample' | 'live';
+
+/** Only `always_unlocked` (OSS Linux/dev) bypasses slug-level entitlement checks. */
+export function isAlwaysUnlockedEntitlement(
+  entitlements: EntitlementSnapshot | null,
+  hasStoreAdapter: boolean,
+): boolean {
+  return entitlements ? entitlements.mode === 'always_unlocked' : !hasStoreAdapter;
+}
+
+/** In Store modes, check `unlockedSlugs` strictly even when `fullTeam` is true. */
+export function isEntitlementSlugUnlocked(
+  entitlements: EntitlementSnapshot | null,
+  slug: string,
+  hasStoreAdapter: boolean,
+): boolean {
+  const clean = slug.trim();
+  if (!clean) return false;
+  if (!entitlements) {
+    return !hasStoreAdapter;
+  }
+  return entitlements.mode === 'always_unlocked' || entitlements.unlockedSlugs.includes(clean);
+}
 
 export interface HandoffPayload {
   readonly originMode: HandoffOriginMode;

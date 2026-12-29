@@ -16,6 +16,8 @@ import {
 import {
   createColympusRoster,
   getHandoffOriginMode,
+  isAlwaysUnlockedEntitlement,
+  isEntitlementSlugUnlocked,
   renderHandoffQueue,
   type RecalledHandoffDraft,
 } from './handoffs.ts';
@@ -96,19 +98,16 @@ async function boot(): Promise<void> {
     }
   }
 
-  const isSlugUnlocked = (slug: string): boolean => {
-    if (!entitlements) {
-      return !window.__COLYMPUS_STORE_ADAPTER__;
-    }
-    return entitlements.fullTeam || entitlements.unlockedSlugs.includes(slug);
-  };
+  const hasStoreAdapter = Boolean(window.__COLYMPUS_STORE_ADAPTER__);
+  const isSlugUnlocked = (slug: string): boolean =>
+    isEntitlementSlugUnlocked(entitlements, slug, hasStoreAdapter);
 
   const roster = createColympusRoster(
     characters,
-    !window.__COLYMPUS_STORE_ADAPTER__ || Boolean(entitlements?.fullTeam),
+    isAlwaysUnlockedEntitlement(entitlements, hasStoreAdapter),
   );
   if (entitlements) {
-    roster.setUnlocked(entitlements.unlockedSlugs, entitlements.fullTeam);
+    roster.setUnlocked(entitlements.unlockedSlugs, entitlements.mode === 'always_unlocked');
   }
 
   const recallBanner = document.getElementById('recallBanner') as HTMLElement;
@@ -453,13 +452,13 @@ async function boot(): Promise<void> {
       getActiveSlug: () => activeSlug,
       onEntitlementsChange: (nextSnap) => {
         entitlements = nextSnap;
-        roster.setUnlocked(nextSnap.unlockedSlugs, nextSnap.fullTeam);
+        roster.setUnlocked(nextSnap.unlockedSlugs, nextSnap.mode === 'always_unlocked');
         selectActiveCharacter();
       },
     });
     if (storeSnap) {
       entitlements = storeSnap;
-      roster.setUnlocked(storeSnap.unlockedSlugs, storeSnap.fullTeam);
+      roster.setUnlocked(storeSnap.unlockedSlugs, storeSnap.mode === 'always_unlocked');
     }
   }
 
