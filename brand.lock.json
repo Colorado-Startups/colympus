@@ -1,13 +1,21 @@
 {
   "schema": "colorado-startups.brand-lock/v1",
   "repo": "Colorado-Startups/brand",
-  "tag": "v5.10.0",
-  "commit": "dfb22442d6ff9a780c777da1266020aa90138f3a",
-  "decisions": [10, 68, 69, 79, 82, 98, 147],
+  "tag": "v6.1.0",
+  "commit": "ec0ea29829a71c7e277a208892fbb94a8151aa49",
+  "decisions": [10, 68, 69, 79, 82, 98, 147, 151, 154, 155],
   "files": {
-    "tokens/brand_tokens.yaml": "3d4ef9294b2679e92dfb5a659b3d23bf9f28ef24c731cf8e12dde62dabcdab9c",
+    "tokens/brand_tokens.yaml": "f9bf1da149171b9c5fe98a96eed572b19e225ced8e6321b40d548ba43e2641cd",
     "tokens/type.yaml": "7497e6266c3f2018f4b4cc7b2eb3ec231276bb937548e9ac5b3b987c2533e086",
-    "dist/tokens.json": "db4a27e3d2d1fdd226f0bf92983dd4fd20eddd608ad838a55e755ca59cb70898",
-    "dist/brand.json": "aa0dec0fe7972fcd926b1c41bd700466b9e25ddca1a8f093bbf73cd5868bf744"
+    "dist/tokens.json": "0091041e4af7b5e3b3d2da4a13700c7c427cfd4dc3497cf4bcd9d475e6f9f37e",
+    "dist/brand.json": "90e118444b28e0e8dc8b3daed869531f9c924da0a98197a4e8604503db20b81b",
+    "dist/avatars/assistwen-512.png": "fa46ca3c66d9f0a404ba0ec2a2d55503c24b5d564d5c03e83fb3aff3e277500c"
+  },
+  "portraitOverrides": {
+    "dist/avatars/calendriel-512.png": {
+      "commit": "771eb5f",
+      "decision": 155,
+      "sha256": "fbb7876438be6e7217bbf6fb1d053bcc222bd0438a43fb17ae43ca54501d4cce"
+    }
   }
 }

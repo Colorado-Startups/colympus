@@ -13,7 +13,7 @@ flowchart LR
 
 | Capability | Included in Colympus OSS |
 |---|---|
-| Teammate Roster | 10 Hall Hero Agents (`Assistwen`, `Calendriel`, `Gameia`, `Guildalf`, `Leaderbeard`, `Legallas`, `Linken`, `Perkules`, `Resourzeus`, `Webseidon`) + 5 Creative Studio Terrace Hero Agents (`Magelin`, `Vidionys`, `Foloki`, `Songstrider`, `Vocalrie` on buyer-rented Crusoe Cloud `l40s-48gb.1x`) |
+| Teammate Roster | 10 Hall Hero Agents (`Assistwen`, `Calendriel`, `Gameia`, `Guildalf`, `Leaderbeard`, `Legallas`, `Linken`, `Perkules`, `Knowstor`, `Webseidon`) + 5 Creative Studio Terrace Hero Agents (`Magelin`, `Vidionys`, `Foloki`, `Songstrider`, `Vocalrie` on buyer-rented Crusoe Cloud `l40s-48gb.1x`) |
 | Direct Character Desk | Instant Sample Mode, local Ollama (`127.0.0.1:11434`, any open-weight model), and Keychain-backed BYOK with explicit consent |
 | Featured AI Host | **Hermes Desktop (MIT)** first, with 18 additional non-PRC hosts inside a clean expandable drawer, in-app `Connect Hermes` auto-wire (Linux OSS only, Wax Seal approval), and portable A2A Teammate Pack ZIP export (`save_download`) |
 | Cross-Character Handoffs | Pass work between teammates (`Open in Desk`), isolated SHA-256 Wax Seal approvals, and 10-second Recall |
