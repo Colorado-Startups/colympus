@@ -5,7 +5,7 @@ Open-source coworking space uniting all 15 Colorado Startups Hero Agents (10 Hal
 ```mermaid
 flowchart LR
   UI["Colympus Coworking UI<br/>10 Teammates + Direct Desk<br/>850 XP + Boss Shields"] -->|"Local or BYOK Keychain"| DESK["Ollama 127.0.0.1<br/>or Claude/OpenAI/Gemini/OpenRouter"]
-  UI -->|"Hermes-First Setup"| HOSTS["Hermes Desktop MIT (#1)<br/>+ 18 Supported Hosts Drawer"]
+  UI -->|"Hermes-First Setup"| HOSTS["Hermes Desktop MIT (#1)<br/>+ 22 Supported Hosts Drawer"]
   CLI["colympus-connect CLI"] -->|"0600 YAML/JSON/TOML"| HOSTS
 ```
 
@@ -15,10 +15,11 @@ flowchart LR
 |---|---|
 | Teammate Roster | 10 Hall Hero Agents (`Assistwen`, `Calendriel`, `Gameia`, `Guildalf`, `Leaderbeard`, `Legallas`, `Linken`, `Perkules`, `Knowstor`, `Webseidon`) + 5 Creative Studio Terrace Hero Agents (`Magelin`, `Vidionys`, `Foloki`, `Songstrider`, `Vocalrie` on buyer-rented Crusoe Cloud `l40s-48gb.1x`) |
 | Direct Character Desk | Instant Sample Mode, local Ollama (`127.0.0.1:11434`, any open-weight model), and Keychain-backed BYOK with explicit consent |
-| Featured AI Host | **Hermes Desktop (MIT)** first, with 18 additional non-PRC hosts inside a clean expandable drawer, in-app `Connect Hermes` auto-wire (Linux OSS only, Wax Seal approval), and portable A2A Teammate Pack ZIP export (`save_download`) |
+| Featured AI Host | **Hermes Desktop (MIT)** first, with 22 additional non-PRC hosts inside a clean expandable drawer (`23` total), in-app `Connect Hermes` auto-wire (Linux OSS only, Wax Seal approval), and portable A2A Teammate Pack ZIP export (`save_download`) |
+| Tier 0 Local-First Live Mode | Zero-cloud-account local MCP bridge (`colympus-connect --character legallas --serve-local`, loopback `127.0.0.1:8787` or stdio) backed by persistent SQLite (`~/.local/share/colympus/tier0/<slug>.sqlite`) |
 | Cross-Character Handoffs | Pass work between teammates (`Open in Desk`), isolated SHA-256 Wax Seal approvals, and 10-second Recall |
 | Live Quests & XP | `createQuestEngine` progression and `#xpBadge` driven strictly by verified live desk turns and completed live handoffs (never Sample Mode), persisted via `state_save` |
-| Tier 5 CLI Auto-Wirer | `colympus-connect --character legallas --mcp-url https://... --client hermes` |
+| Tier 5 CLI Auto-Wirer | `colympus-connect --character legallas --mcp-url https://... --client hermes` (or `--serve-local` for Tier 0) |
 | Linux Distribution | `$0` free open-source [v1.3.0 release](https://github.com/Colorado-Startups/colympus/releases/tag/v1.3.0) (`x64` and `arm64` `.AppImage`, `.deb`, and `SHA256SUMS-*.txt`, `AlwaysUnlocked`) |
 
 ## Install on Linux ($0 Free)

@@ -14,7 +14,7 @@ flowchart TB
 | Layer | Repository | Visibility | Scope |
 | --- | --- | --- | --- |
 | Coworking UI, Roster, CLI & Linux Shell | [`Colorado-Startups/colympus`](https://github.com/Colorado-Startups/colympus) | Public (`Apache-2.0`) | Shared coworking UI, Hermes-first setup wizard, `colympus-connect` CLI auto-wirer, and `$0` Free Linux `x64`/`arm64` desktop bundles ([`v1.3.0`](https://github.com/Colorado-Startups/colympus/releases/tag/v1.3.0)) |
-| Shared Platform Base | [`Colorado-Startups/character-kit`](https://github.com/Colorado-Startups/character-kit) | Public (`Apache-2.0`) | Core Tauri plugin (`tauri-plugin-character-kit`), Worker MCP base, `19` non-PRC AI connectors, and Linux build workflows |
+| Shared Platform Base | [`Colorado-Startups/character-kit`](https://github.com/Colorado-Startups/character-kit) | Public (`Apache-2.0`) | Core Tauri plugin (`tauri-plugin-character-kit`), Worker MCP & Tier 0 local SQLite/MCP base (`v1.8.1`), `23` non-PRC AI connectors, and Linux build workflows |
 
 ## 15 Hero Agents (10 Hall + 5 Creative Studio Terrace)
 
