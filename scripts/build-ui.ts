@@ -71,7 +71,7 @@ await Promise.all([
     outfile: join(PKG_DIST_DIR, 'local-mcp.mjs'),
     bundle: true,
     format: 'esm',
-    target: ['node24'],
+    target: ['node26'],
     platform: 'node',
     external: ['@colorado-startups/character-kit', '@colorado-startups/character-kit/*', 'node:*'],
     sourcemap: false,

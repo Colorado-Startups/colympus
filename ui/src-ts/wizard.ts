@@ -8,6 +8,15 @@ import {
   renderClientRecipe,
   type RenderedClientRecipe,
 } from '@colorado-startups/character-kit/registry';
+import {
+  formatProbeSummary,
+  probeHeroEndpoint,
+  validateProbeEndpointUrl,
+  type EndpointProbeResult,
+  type PublicHttpsFetcher,
+} from './probe.ts';
+import { buildBrowserTeammatePack } from './teammate-pack.ts';
+import type { UiCharacter } from './types.ts';
 
 export const DEFAULT_LOCAL_LOOPBACK_PORT = 8787;
 
@@ -99,15 +108,6 @@ export function buildLocalTier0Recipes(
     desktopHosts,
   };
 }
-import {
-  formatProbeSummary,
-  probeHeroEndpoint,
-  validateProbeEndpointUrl,
-  type EndpointProbeResult,
-  type PublicHttpsFetcher,
-} from './probe.ts';
-import { buildBrowserTeammatePack } from './teammate-pack.ts';
-import type { UiCharacter } from './types.ts';
 
 export interface HermesWireResult {
   changed: boolean;

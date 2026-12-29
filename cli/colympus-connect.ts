@@ -165,6 +165,9 @@ export async function runCli(argv: string[]): Promise<void> {
       return;
     }
     const rawPort = parseArgValue(argv, '--port');
+    if (rawPort !== undefined && !/^\d+$/.test(rawPort)) {
+      throw new RangeError(`Invalid --port value: ${rawPort}`);
+    }
     const port = rawPort !== undefined ? Number(rawPort) : 0;
     if (!Number.isInteger(port) || port < 0 || port > 65535) {
       throw new RangeError(`Invalid --port value: ${rawPort}`);
