@@ -22,6 +22,7 @@ export const DEFAULT_LOCAL_LOOPBACK_PORT = 8787;
 
 export interface LocalTier0Recipes {
   readonly localUrl: string;
+  readonly loopbackCommand: string;
   readonly stdioCommand: string;
   readonly hermesCliStdio: string;
   readonly hermesCliLoopback: string;
@@ -52,6 +53,7 @@ export function buildLocalTier0Recipes(
     rawLocalUrl ?? `http://127.0.0.1:${DEFAULT_LOCAL_LOOPBACK_PORT}/mcp`,
   );
   const slug = character.slug;
+  const loopbackCommand = `colympus-connect --serve-local --character ${slug} --port ${DEFAULT_LOCAL_LOOPBACK_PORT}`;
   const stdioCommand = `colympus-connect --serve-local --character ${slug} --stdio`;
   const hermesCliStdio = `colympus-connect --character ${slug} --local-stdio --client hermes`;
   const hermesCliLoopback = `colympus-connect --character ${slug} --local-url ${localUrl} --client hermes`;
@@ -100,6 +102,7 @@ export function buildLocalTier0Recipes(
 
   return {
     localUrl,
+    loopbackCommand,
     stdioCommand,
     hermesCliStdio,
     hermesCliLoopback,
@@ -722,6 +725,8 @@ function renderTierCards(character: UiCharacter): void {
         wireLocalBtn.type = 'button';
         wireLocalBtn.className = 'btn btn-primary';
         wireLocalBtn.textContent = 'Connect Hermes (Local)';
+        wireLocalBtn.title = `Start local listener with: ${localRecipes.loopbackCommand}`;
+        localStatus.textContent = `Start local server with: ${localRecipes.loopbackCommand}`;
         wireLocalBtn.addEventListener('click', () => {
           void (async () => {
             wireLocalBtn.disabled = true;
@@ -729,7 +734,7 @@ function renderTierCards(character: UiCharacter): void {
             try {
               const res = await wireFn(character.slug, localRecipes.localUrl);
               localStatus.textContent = res.changed
-                ? `Updated local Hermes config: ${res.filePath}`
+                ? `Updated local Hermes config: ${res.filePath} (start with: ${localRecipes.loopbackCommand})`
                 : `Local Hermes config already up to date: ${res.filePath}`;
             } catch (err) {
               localStatus.textContent = err instanceof Error ? err.message : String(err);

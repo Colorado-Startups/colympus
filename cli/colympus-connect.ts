@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Tier 5 local MCP config auto-wirer and portable Teammate Pack exporter.
 
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import {
@@ -15,6 +15,17 @@ import { buildTeammatePack } from '@colorado-startups/character-kit/pack';
 import { getClient } from '@colorado-startups/character-kit/registry';
 import { getCharacterBySlug } from '../roster/index.ts';
 import { startColympusLocalMcp } from '../runtime/local-mcp.ts';
+
+export const DEFAULT_LOCAL_LOOPBACK_PORT = 8787;
+const LEGACY_ANTIGRAVITY_CONFIG_PATH = '~/.gemini/config/mcp_config.json';
+
+export function defaultLocalDbPath(characterSlug: string, homeDir = os.homedir()): string {
+  const clean = String(characterSlug || '').trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(clean)) {
+    throw new TypeError(`Invalid character slug for local DB path: ${characterSlug}`);
+  }
+  return join(homeDir, '.local', 'share', 'colympus', 'tier0', `${clean}.sqlite`);
+}
 
 export interface WireOptions {
   clientId?: string;
@@ -62,7 +73,7 @@ export function wireClientConfig(opts: WireOptions) {
   }
 
   if (opts.remove) {
-    return opts.localUrl || opts.localStdio
+    const primaryRes = opts.localUrl || opts.localStdio
       ? removeLocalClientConfig({
           filePath,
           clientId: client.id,
@@ -75,6 +86,22 @@ export function wireClientConfig(opts: WireOptions) {
           slug: character.slug,
           backup: opts.backup,
         });
+    if (!primaryRes.changed && !opts.filePath && client.id === 'antigravity') {
+      const legacyPath = resolveClientConfigPath(LEGACY_ANTIGRAVITY_CONFIG_PATH);
+      if (existsSync(legacyPath)) {
+        const legacyRes = removeClientConfig({
+          filePath: legacyPath,
+          slug: character.slug,
+          format: 'json',
+          remoteConfigKind: 'mcpServers',
+          backup: opts.backup,
+        });
+        if (legacyRes.changed) {
+          return legacyRes;
+        }
+      }
+    }
+    return primaryRes;
   }
 
   if (opts.localUrl || opts.localStdio) {
@@ -164,19 +191,23 @@ export async function runCli(argv: string[]): Promise<void> {
       process.exitCode = 2;
       return;
     }
+    const character = getCharacterBySlug(characterSlug);
+    if (!character) {
+      throw new TypeError(`Unknown Colympus character: ${characterSlug}`);
+    }
     const rawPort = parseArgValue(argv, '--port');
     if (rawPort !== undefined && !/^\d+$/.test(rawPort)) {
       throw new RangeError(`Invalid --port value: ${rawPort}`);
     }
-    const port = rawPort !== undefined ? Number(rawPort) : 0;
+    const port = rawPort !== undefined ? Number(rawPort) : (stdio ? 0 : DEFAULT_LOCAL_LOOPBACK_PORT);
     if (!Number.isInteger(port) || port < 0 || port > 65535) {
       throw new RangeError(`Invalid --port value: ${rawPort}`);
     }
     const handle = await startColympusLocalMcp({
-      characterSlug,
+      characterSlug: character.slug,
       transport: stdio ? 'stdio' : 'loopback',
       port,
-      dbPath: parseArgValue(argv, '--db') ?? ':memory:',
+      dbPath: parseArgValue(argv, '--db') ?? defaultLocalDbPath(character.slug),
       registerSignalHandlers: true,
     });
     if (handle.url) {

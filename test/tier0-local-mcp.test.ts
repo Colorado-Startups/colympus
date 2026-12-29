@@ -5,7 +5,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { wireClientConfig } from '../cli/colympus-connect.ts';
+import {
+  DEFAULT_LOCAL_LOOPBACK_PORT,
+  defaultLocalDbPath,
+  wireClientConfig,
+} from '../cli/colympus-connect.ts';
 import { CHARACTERS } from '../roster/index.ts';
 import { startColympusLocalMcp } from '../runtime/local-mcp.ts';
 import {
@@ -216,11 +220,43 @@ test('wizard renders Tier 0 -> Tier 1 -> Tier 2 in order while preserving Tier 1
   assert.throws(() => buildValidatedRecipes(legallas, 'http://127.0.0.1:8787/mcp', 'hermes'), TypeError);
 
   const localRecipes = buildLocalTier0Recipes(legallas);
+  assert.equal(DEFAULT_LOCAL_LOOPBACK_PORT, 8787);
+  assert.equal(
+    localRecipes.loopbackCommand,
+    'colympus-connect --serve-local --character legallas --port 8787',
+  );
+  assert.equal(
+    defaultLocalDbPath('legallas', '/tmp/fake-home'),
+    path.join('/tmp/fake-home', '.local', 'share', 'colympus', 'tier0', 'legallas.sqlite'),
+  );
   assert.deepEqual(
     localRecipes.desktopHosts.map((h) => h.id),
     ['hermes', 'antigravity', 'claude', 'cursor'],
   );
   assert.equal(localRecipes.hermesYamlLoopback.includes('auth: oauth'), false);
+
+  // Legacy Antigravity cleanup removes ~/.gemini/config/mcp_config.json when canonical path is absent.
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'colympus-legacy-agy-'));
+  const prevHome = process.env.HOME;
+  try {
+    const legacyDir = path.join(tmpHome, '.gemini', 'config');
+    fs.mkdirSync(legacyDir, { recursive: true });
+    const legacyPath = path.join(legacyDir, 'mcp_config.json');
+    fs.writeFileSync(
+      legacyPath,
+      JSON.stringify({ mcpServers: { linken: { url: 'https://linken.coloradostartups.workers.dev/mcp' } } }, null, 2),
+      'utf8',
+    );
+    process.env.HOME = tmpHome;
+    const rmLegacy = wireClientConfig({ clientId: 'antigravity', characterSlug: 'linken', remove: true });
+    assert.equal(rmLegacy.changed, true);
+    assert.equal(rmLegacy.filePath, legacyPath);
+    assert.equal(Object.hasOwn(JSON.parse(fs.readFileSync(legacyPath, 'utf8')).mcpServers, 'linken'), false);
+  } finally {
+    if (prevHome === undefined) delete process.env.HOME;
+    else process.env.HOME = prevHome;
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
 
   const dom = makeMiniDom([
     'wizardTierList',
