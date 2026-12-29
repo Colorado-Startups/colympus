@@ -2,6 +2,7 @@
 // Browser-safe portable Teammate Pack ZIP builder (zero Node built-ins).
 
 import {
+  FEATURED_OPEN_CLIENT_IDS,
   filterClientsForApp,
   isBlockedPrcHost,
   renderClientRecipe,
@@ -21,16 +22,7 @@ export const LATEST_MCP_PROTOCOL_VERSION = LATEST_PROTOCOL_VERSION;
 const DOS_EPOCH_TIME = 0;
 const DOS_EPOCH_DATE = 0x0021; // 1980-01-01
 const UTF8_FLAG = 0x0800;
-const DEFAULT_CLIENTS = [
-  'hermes',
-  'goose',
-  'openclaw',
-  'openhands',
-  'opencode',
-  'jan',
-  'anythingllm',
-  'claude',
-];
+const DEFAULT_CLIENTS: readonly string[] = [...FEATURED_OPEN_CLIENT_IDS, 'claude'];
 const enc = new TextEncoder();
 
 const CRC_TABLE = (() => {
