@@ -97,8 +97,26 @@ const LEGACY_SLUG_MAP: Readonly<Record<string, string>> = {
   resourzeus: 'knowstor',
 };
 
+const OFFICIAL_LEGACY_KNOWSTOR_URL = 'https://resourzeus.coloradostartups.org/mcp';
+const OFFICIAL_CANONICAL_KNOWSTOR_URL = 'https://knowstor.coloradostartups.org/mcp';
+
 function normalizeLegacySlug(slug: string): string {
   return Object.hasOwn(LEGACY_SLUG_MAP, slug) ? LEGACY_SLUG_MAP[slug]! : slug;
+}
+
+function migrateLegacyMcpUrl(slug: string, url: string): string {
+  if (slug !== 'resourzeus') return url;
+  try {
+    const parsed = new URL(url);
+    const legacy = new URL(OFFICIAL_LEGACY_KNOWSTOR_URL);
+    const normPath = parsed.pathname.replace(/\/+$/, '');
+    if (parsed.origin === legacy.origin && normPath === legacy.pathname) {
+      return OFFICIAL_CANONICAL_KNOWSTOR_URL;
+    }
+  } catch {
+    return url;
+  }
+  return url;
 }
 
 export function sanitizePersistedState(
@@ -111,7 +129,7 @@ export function sanitizePersistedState(
         const valid = validatePersistedMcpUrl(url);
         const targetSlug = normalizeLegacySlug(slug);
         if (targetSlug && valid && (targetSlug === slug || !Object.hasOwn(wizardUrlsBySlug, targetSlug))) {
-          wizardUrlsBySlug[targetSlug] = valid;
+          wizardUrlsBySlug[targetSlug] = migrateLegacyMcpUrl(slug, valid);
         }
       }
     }

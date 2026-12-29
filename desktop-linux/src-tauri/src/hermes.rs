@@ -293,6 +293,68 @@ fn entry_lines(slug: &str, url: &str, child_indent: &str) -> Vec<String> {
     ]
 }
 
+fn remove_managed_legacy_resourzeus_entry(raw: &str) -> Vec<String> {
+    let normalized = raw.replace("\r\n", "\n");
+    let start_marker = "# character-kit:begin resourzeus";
+    let end_marker = "# character-kit:end resourzeus";
+    let mut out: Vec<String> = Vec::new();
+    let mut marker_buffered: Vec<String> = Vec::new();
+    let mut in_section = false;
+    let mut skipping_markers = false;
+
+    for line in normalized.split('\n') {
+        let trimmed = line.trim();
+        let indent_len = leading_spaces(line);
+        if skipping_markers {
+            if let Some((key, _, _)) = split_yaml_top_level_header(line) {
+                skipping_markers = false;
+                out.append(&mut marker_buffered);
+                in_section = is_mcp_servers_key(key);
+                out.push(line.to_owned());
+                continue;
+            }
+            marker_buffered.push(line.to_owned());
+            if trimmed == end_marker {
+                let is_official_legacy = marker_buffered.iter().any(|l| {
+                    let t = l.trim();
+                    matches!(
+                        t,
+                        "url: \"https://resourzeus.coloradostartups.org/mcp\""
+                            | "url: \"https://resourzeus.coloradostartups.org/mcp/\""
+                            | "url: 'https://resourzeus.coloradostartups.org/mcp'"
+                            | "url: 'https://resourzeus.coloradostartups.org/mcp/'"
+                            | "url: https://resourzeus.coloradostartups.org/mcp"
+                            | "url: https://resourzeus.coloradostartups.org/mcp/"
+                    )
+                });
+                if !is_official_legacy {
+                    out.append(&mut marker_buffered);
+                } else {
+                    marker_buffered.clear();
+                }
+                skipping_markers = false;
+            }
+            continue;
+        }
+        if let Some((key, _, _)) = split_yaml_top_level_header(line) {
+            in_section = is_mcp_servers_key(key);
+            out.push(line.to_owned());
+            continue;
+        }
+        if in_section && trimmed == start_marker && indent_len > 0 {
+            skipping_markers = true;
+            marker_buffered.clear();
+            marker_buffered.push(line.to_owned());
+            continue;
+        }
+        out.push(line.to_owned());
+    }
+    if skipping_markers {
+        out.append(&mut marker_buffered);
+    }
+    out
+}
+
 /// Inserts or updates a teammate entry inside Hermes `mcp_servers:` while preserving existing YAML.
 pub fn upsert_hermes_yaml(existing: Option<&str>, slug: &str, url: &str) -> Result<String, String> {
     let safe_slug = validate_teammate_slug(slug)?;
@@ -323,7 +385,7 @@ pub fn upsert_hermes_yaml(existing: Option<&str>, slug: &str, url: &str) -> Resu
     let mut clean_lines = remove_mcp_server_entry(raw, &safe_slug);
     if safe_slug == "knowstor" {
         let intermediate = clean_lines.join("\n");
-        clean_lines = remove_mcp_server_entry(&intermediate, "resourzeus");
+        clean_lines = remove_managed_legacy_resourzeus_entry(&intermediate);
     }
     let root_idx = clean_lines.iter().position(|line| {
         matches!(split_yaml_top_level_header(line), Some((key, _, _)) if is_mcp_servers_key(key))
@@ -749,6 +811,17 @@ mod tests {
         assert!(!migrated.contains("resourzeus:"));
         assert!(migrated.contains("knowstor:"));
         assert!(migrated.contains("https://other.workers.dev/mcp"));
+
+        let custom_legacy = "mcp_servers:\n  resourzeus:\n    url: \"https://team.example.org/mcp\"\n    auth: oauth\n";
+        let preserved = upsert_hermes_yaml(
+            Some(custom_legacy),
+            "knowstor",
+            "https://knowstor.coloradostartups.org/mcp",
+        )
+        .unwrap();
+        assert!(preserved.contains("resourzeus:"));
+        assert!(preserved.contains("https://team.example.org/mcp"));
+        assert!(preserved.contains("knowstor:"));
 
         #[cfg(unix)]
         {

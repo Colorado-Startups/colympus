@@ -2436,6 +2436,24 @@ test('migrates legacy resourzeus state, quest completions, and CLI removal clean
   assert.equal(protoCheck.wizardUrlsBySlug.knowstor, 'https://knowstor.coloradostartups.org/mcp');
   assert.equal(protoCheck.questProgress.completed['knowstor-q1']?.evidence, 'live-desk:knowstor:ollama_local:new1');
 
+  // Legacy-only official endpoint upgrades to canonical knowstor host; custom legacy endpoint stays untouched
+  const legacyOnlyOfficial = sanitizePersistedState({
+    schemaVersion: 1,
+    wizardUrlsBySlug: {
+      resourzeus: 'https://resourzeus.coloradostartups.org/mcp',
+    },
+  });
+  assert.equal(legacyOnlyOfficial.wizardUrlsBySlug.knowstor, 'https://knowstor.coloradostartups.org/mcp');
+  assert.equal(legacyOnlyOfficial.wizardUrlsBySlug.resourzeus, undefined);
+
+  const legacyOnlyCustom = sanitizePersistedState({
+    schemaVersion: 1,
+    wizardUrlsBySlug: {
+      resourzeus: 'https://custom-knowstor.coloradostartups.org/mcp',
+    },
+  });
+  assert.equal(legacyOnlyCustom.wizardUrlsBySlug.knowstor, 'https://custom-knowstor.coloradostartups.org/mcp');
+
   const rosterManifest = JSON.parse(readFileSync(join(ROOT, 'roster', 'characters.json'), 'utf8'));
   const questCtrl = createColympusQuestController({
     manifest: rosterManifest,
