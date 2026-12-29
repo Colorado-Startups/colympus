@@ -122,6 +122,48 @@ export function buildValidatedRecipes(
   return { validUrl, featuredRecipe, otherRecipes };
 }
 
+export interface AuthCapabilityBadge {
+  readonly kind: 'oauth' | 'mcp-dcr' | 'mcp-guided';
+  readonly label: string;
+  readonly title: string;
+}
+
+export function formatAuthCapabilityBadge(
+  client: { readonly authModes: readonly string[]; readonly recommendedOAuthProvider: string | null },
+): AuthCapabilityBadge {
+  if (client.recommendedOAuthProvider) {
+    return {
+      kind: 'oauth',
+      label: 'OAuth',
+      title: `OAuth (${client.recommendedOAuthProvider}) + MCP DCR`,
+    };
+  }
+  if (client.authModes.includes('oauth21_dcr')) {
+    return {
+      kind: 'mcp-dcr',
+      label: 'MCP-Guided / DCR',
+      title: 'MCP-Guided OAuth 2.1 Dynamic Client Registration (DCR) or pairing code',
+    };
+  }
+  return {
+    kind: 'mcp-guided',
+    label: 'MCP-Guided',
+    title: 'MCP-Guided pairing code setup',
+  };
+}
+
+function createAuthBadgeElement(
+  client: { readonly authModes: readonly string[]; readonly recommendedOAuthProvider: string | null },
+): HTMLSpanElement {
+  const info = formatAuthCapabilityBadge(client);
+  const badge = document.createElement('span');
+  badge.className = 'badge badge-auth';
+  badge.dataset.authKind = info.kind;
+  badge.textContent = info.label;
+  badge.title = info.title;
+  return badge;
+}
+
 function createCopyButton(text: string, label: string, disabled: boolean): HTMLButtonElement {
   const btn = document.createElement('button');
   btn.type = 'button';
@@ -182,9 +224,13 @@ function renderRecipes(character: UiCharacter, featuredHostId: string): void {
       urlInput.setAttribute('aria-invalid', isError ? 'true' : 'false');
     }
 
+    const emptyHead = document.createElement('div');
+    emptyHead.className = 'host-row-head';
     const emptyTitle = document.createElement('strong');
     emptyTitle.textContent = `${featuredClient.name} (#1 Recommended OSS Host)`;
-    featuredContainer.appendChild(emptyTitle);
+    emptyHead.appendChild(emptyTitle);
+    emptyHead.appendChild(createAuthBadgeElement(featuredClient));
+    featuredContainer.appendChild(emptyHead);
 
     const emptyCopy = document.createElement('p');
     emptyCopy.className = 'consent-copy';
@@ -256,9 +302,13 @@ function renderRecipes(character: UiCharacter, featuredHostId: string): void {
   drawerContainer.replaceChildren();
 
   const { featuredRecipe, otherRecipes } = validated;
+  const featuredHead = document.createElement('div');
+  featuredHead.className = 'host-row-head';
   const title = document.createElement('strong');
   title.textContent = `${featuredRecipe.name} (#1 Recommended OSS Host)`;
-  featuredContainer.appendChild(title);
+  featuredHead.appendChild(title);
+  featuredHead.appendChild(createAuthBadgeElement(featuredRecipe));
+  featuredContainer.appendChild(featuredHead);
 
   const note = document.createElement('p');
   note.className = 'consent-copy';
@@ -384,6 +434,7 @@ function renderRecipes(character: UiCharacter, featuredHostId: string): void {
     const head = document.createElement('strong');
     head.textContent = `${rendered.name}${rendered.oss ? ' [OSS]' : ''}`;
     rowHead.appendChild(head);
+    rowHead.appendChild(createAuthBadgeElement(rendered));
     const isPortal = rendered.configFormat === 'portal';
     const copyPayload = isPortal ? validated.validUrl : rendered.remoteCli || rendered.remoteConfig;
     const copyLabel = isPortal ? 'Copy URL' : rendered.remoteCli ? 'Copy CLI' : 'Copy Config';

@@ -25,7 +25,7 @@ import {
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
-import { CHARACTER_NPC_DEFAULTS } from "../../roster/character-npc/character-npc.mjs";
+import { CHARACTER_NPC_DEFAULTS } from "@colorado-startups/character-kit/game/character-npc";
 import {
   createNpcPropRig,
   isNpcPropId,

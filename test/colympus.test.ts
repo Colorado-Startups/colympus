@@ -66,7 +66,7 @@ test('roster defines all 15 Hero Agents, Hermes #1, and 512px portraits', () => 
 });
 
 test('wizard registry keeps Hermes first and excludes OpenBot and Cherry Studio', () => {
-  assert.equal(AI_CLIENTS.length, 19);
+  assert.equal(AI_CLIENTS.length, 23);
   assert.equal(AI_CLIENTS[0]?.id, 'hermes');
   const ids = new Set(AI_CLIENTS.map((c) => c.id));
   assert.equal(ids.has('openbot'), false);
@@ -361,12 +361,12 @@ test('wizard validates MCP endpoints, disables copy until valid, and copies exac
 
     const otherList = dom.byId.get('otherHostsList')!;
     const portalRows = otherList.children.filter(
-      (row) => row.children[0]?.children[0]?.textContent?.startsWith('OpenHands')
-        || row.children[0]?.children[0]?.textContent?.startsWith('Microsoft 365 Copilot'),
+      (row) => row.children[0]?.children[0]?.textContent?.startsWith('BoodleBox')
+        || row.children[0]?.children[0]?.textContent?.startsWith('Microsoft Copilot'),
     );
     assert.equal(portalRows.length, 2);
     for (const row of portalRows) {
-      const btn = row.children[0].children[1];
+      const btn = row.children[0].children[2];
       assert.equal(btn.textContent, 'Copy URL');
       btn.dispatch('click');
     }
@@ -1755,15 +1755,17 @@ test('colympus-connect --character linken --client antigravity writes mode 0600,
   try {
     const antigravity = getClient('antigravity');
     const agyAlias = getClient('agy');
-    const geminiAlias = getClient('gemini');
-    assert.ok(antigravity && agyAlias && geminiAlias);
+    const windsurfAlias = getClient('windsurf');
+    const geminiClient = getClient('gemini');
+    assert.ok(antigravity && agyAlias && windsurfAlias && geminiClient);
     assert.equal(antigravity.id, 'antigravity');
     assert.equal(agyAlias.id, 'antigravity');
-    assert.equal(geminiAlias.id, 'antigravity');
-    assert.equal(antigravity.configPath, '~/.gemini/config/mcp_config.json');
+    assert.equal(windsurfAlias.id, 'antigravity');
+    assert.equal(geminiClient.id, 'gemini');
+    assert.equal(antigravity.configPath, '~/.gemini/antigravity/mcp_config.json');
 
     const cfgPath = resolveClientConfigPath(antigravity.configPath, dir);
-    assert.equal(cfgPath, join(dir, '.gemini', 'config', 'mcp_config.json'));
+    assert.equal(cfgPath, join(dir, '.gemini', 'antigravity', 'mcp_config.json'));
 
     mkdirSync(dirname(cfgPath), { recursive: true });
     const original = [
@@ -1794,7 +1796,7 @@ test('colympus-connect --character linken --client antigravity writes mode 0600,
     });
     assert.equal(writeRes.changed, true);
     assert.equal('format' in writeRes ? writeRes.format : undefined, 'json');
-    assert.equal('remoteConfigKind' in writeRes ? writeRes.remoteConfigKind : undefined, 'mcpServers');
+    assert.equal('remoteConfigKind' in writeRes ? writeRes.remoteConfigKind : undefined, 'windsurfServerUrl');
     assert.equal(statSync(cfgPath).mode & 0o777, 0o600);
     assert.ok(writeRes.backupPath && existsSync(writeRes.backupPath));
     assert.match(writeRes.backupPath, /mcp_config\.json\.bak\./);
@@ -1815,7 +1817,7 @@ test('colympus-connect --character linken --client antigravity writes mode 0600,
       args: ['/work/app.db'],
     });
     assert.equal(updated.mcpServers['legacy-remote']?.serverUrl, 'https://legacy.coloradostartups.workers.dev/mcp');
-    assert.equal(updated.mcpServers.linken?.url, linkenUrl);
+    assert.equal(updated.mcpServers.linken?.serverUrl, linkenUrl);
 
     // Idempotent reconnect tightens permissions from 0644 back to 0600 without creating a backup.
     chmodSync(cfgPath, 0o644);
@@ -1883,12 +1885,12 @@ test('colympus-connect --character linken --client antigravity writes mode 0600,
     }
     assert.equal(statSync(allTenPath).mode & 0o777, 0o600);
     const allTen = JSON.parse(readFileSync(allTenPath, 'utf8')) as {
-      mcpServers: Record<string, { url: string }>;
+      mcpServers: Record<string, { serverUrl: string }>;
     };
     assert.equal(Object.keys(allTen.mcpServers).length, 15);
     for (const character of CHARACTERS) {
       assert.equal(
-        allTen.mcpServers[character.slug]?.url,
+        allTen.mcpServers[character.slug]?.serverUrl,
         `https://${character.slug}.coloradostartups.workers.dev/mcp`,
       );
     }
@@ -1899,7 +1901,7 @@ test('colympus-connect --character linken --client antigravity writes mode 0600,
       remove: true,
     });
     const afterTenRm = JSON.parse(readFileSync(allTenPath, 'utf8')) as {
-      mcpServers: Record<string, { url: string }>;
+      mcpServers: Record<string, { serverUrl: string }>;
     };
     assert.equal(Object.hasOwn(afterTenRm.mcpServers, 'linken'), false);
     assert.equal(Object.keys(afterTenRm.mcpServers).length, 14);
@@ -1909,7 +1911,7 @@ test('colympus-connect --character linken --client antigravity writes mode 0600,
     mkdirSync(cliHome, { recursive: true });
     const binPath = join(ROOT, 'dist-pkg', 'colympus-connect.mjs');
     const cliEnv = { ...process.env, HOME: cliHome, USERPROFILE: cliHome };
-    const homeCfgPath = join(cliHome, '.gemini', 'config', 'mcp_config.json');
+    const homeCfgPath = join(cliHome, '.gemini', 'antigravity', 'mcp_config.json');
 
     const addLinkenOut = execFileSync(
       binPath,
@@ -1919,7 +1921,7 @@ test('colympus-connect --character linken --client antigravity writes mode 0600,
     assert.ok(addLinkenOut.includes('Updated'));
     assert.equal(statSync(homeCfgPath).mode & 0o777, 0o600);
     assert.equal(
-      (JSON.parse(readFileSync(homeCfgPath, 'utf8')) as { mcpServers: Record<string, { url: string }> }).mcpServers.linken?.url,
+      (JSON.parse(readFileSync(homeCfgPath, 'utf8')) as { mcpServers: Record<string, { serverUrl: string }> }).mcpServers.linken?.serverUrl,
       linkenUrl,
     );
 
@@ -1930,10 +1932,10 @@ test('colympus-connect --character linken --client antigravity writes mode 0600,
       { encoding: 'utf8', env: cliEnv },
     );
     const mergedHome = JSON.parse(readFileSync(homeCfgPath, 'utf8')) as {
-      mcpServers: Record<string, { url: string }>;
+      mcpServers: Record<string, { serverUrl: string }>;
     };
-    assert.equal(mergedHome.mcpServers.linken?.url, linkenUrl);
-    assert.equal(mergedHome.mcpServers.legallas?.url, legallasUrl);
+    assert.equal(mergedHome.mcpServers.linken?.serverUrl, linkenUrl);
+    assert.equal(mergedHome.mcpServers.legallas?.serverUrl, legallasUrl);
     const backups = readdirSync(dirname(homeCfgPath)).filter((name) => name.startsWith('mcp_config.json.bak.'));
     assert.ok(backups.length >= 1, 'CLI update must create a timestamped .bak backup');
     for (const bak of backups) {
@@ -1948,34 +1950,36 @@ test('colympus-connect --character linken --client antigravity writes mode 0600,
     assert.ok(rmLinkenOut.includes('Updated'));
     assert.equal(statSync(homeCfgPath).mode & 0o777, 0o600);
     const afterHomeRm = JSON.parse(readFileSync(homeCfgPath, 'utf8')) as {
-      mcpServers: Record<string, { url: string }>;
+      mcpServers: Record<string, { serverUrl: string }>;
     };
     assert.equal(Object.hasOwn(afterHomeRm.mcpServers, 'linken'), false);
-    assert.equal(afterHomeRm.mcpServers.legallas?.url, legallasUrl);
+    assert.equal(afterHomeRm.mcpServers.legallas?.serverUrl, legallasUrl);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('wizard Antigravity recipe matches agy mcp add CLI syntax and @colorado-startups/character-kit v1.7.0', async () => {
-  const { buildValidatedRecipes, renderWizardForCharacter, seedWizardUrls } = await import('../ui/src-ts/wizard.ts');
+test('wizard Antigravity recipe, 23-host auth badges, and CK-1 client IDs match @colorado-startups/character-kit v1.8.1', async () => {
+  const { buildValidatedRecipes, formatAuthCapabilityBadge, renderWizardForCharacter, seedWizardUrls } = await import('../ui/src-ts/wizard.ts');
   const kitPkg = JSON.parse(
     readFileSync(join(ROOT, 'node_modules', '@colorado-startups', 'character-kit', 'package.json'), 'utf8'),
   ) as { version: string };
-  assert.equal(kitPkg.version, '1.7.0');
+  assert.equal(kitPkg.version, '1.8.1');
+  assert.equal(AI_CLIENTS.length, 23);
 
   for (const character of CHARACTERS) {
     const url = `https://${character.slug}.coloradostartups.workers.dev/mcp`;
     const stdioPackage = `@colorado-startups/${character.slug}-mcp`;
     const validated = buildValidatedRecipes(character, url, 'hermes');
+    assert.equal(validated.otherRecipes.length, 22);
     const agy = validated.otherRecipes.find((r) => r.id === 'antigravity');
     assert.ok(agy, `Missing Antigravity recipe for ${character.slug}`);
-    assert.equal(agy.name, 'Antigravity / Gemini');
-    assert.equal(agy.configPath, '~/.gemini/config/mcp_config.json');
+    assert.equal(agy.name, 'Antigravity');
+    assert.equal(agy.configPath, '~/.gemini/antigravity/mcp_config.json');
     assert.equal(agy.remoteCli, `agy mcp add --type http ${character.slug} ${url}`);
     assert.equal(agy.stdioCli, `agy mcp add ${character.slug} -- npx -y ${stdioPackage}`);
     assert.deepEqual(JSON.parse(agy.remoteConfig), {
-      mcpServers: { [character.slug]: { url } },
+      mcpServers: { [character.slug]: { serverUrl: url } },
     });
     assert.deepEqual(
       agy,
@@ -1996,7 +2000,14 @@ test('wizard Antigravity recipe matches agy mcp add CLI syntax and @colorado-sta
     'wizardUrlStatus',
     'featuredHostCard',
     'otherHostsList',
+    'otherHostsDrawer',
   ]);
+  const summaryEl = { textContent: '' };
+  const drawerEl = dom.byId.get('otherHostsDrawer')!;
+  const origQuerySelector = dom.doc.querySelector.bind(dom.doc);
+  dom.doc.querySelector = ((sel: string) =>
+    sel === '#otherHostsDrawer summary' ? (summaryEl as unknown as Element) : origQuerySelector(sel)) as Document['querySelector'];
+  void drawerEl;
   const copied: string[] = [];
   const prevDoc = globalThis.document;
   const prevNav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
@@ -2015,18 +2026,48 @@ test('wizard Antigravity recipe matches agy mcp add CLI syntax and @colorado-sta
   try {
     seedWizardUrls({});
     renderWizardForCharacter(linken, 'hermes');
+    assert.equal(summaryEl.textContent, 'Already use another AI app? (22 supported hosts)');
+    const featuredCard = dom.byId.get('featuredHostCard')!;
+    const featuredBadge = featuredCard.children[0]?.children[1];
+    assert.equal(featuredBadge?.textContent, 'MCP-Guided / DCR');
+    assert.equal(featuredBadge?.dataset.authKind, 'mcp-dcr');
+
     const urlInput = dom.byId.get('wizardMcpUrlInput')!;
     urlInput.value = linkenUrl;
     urlInput.dispatch('input');
 
     const otherList = dom.byId.get('otherHostsList')!;
-    const agyRow = otherList.children.find(
-      (row) => row.children[0]?.children[0]?.textContent === 'Antigravity / Gemini',
-    );
-    assert.ok(agyRow, 'Antigravity / Gemini row missing in #otherHostsList');
-    const copyBtn = agyRow.children[0].children[1];
+    assert.equal(otherList.children.length, 22);
+    const findRow = (label: string) =>
+      otherList.children.find((row) => row.children[0]?.children[0]?.textContent === label);
+
+    const agyRow = findRow('Antigravity');
+    assert.ok(agyRow, 'Antigravity row missing in #otherHostsList');
+    assert.equal(agyRow.children[0].children[1]?.textContent, 'OAuth');
+    assert.equal(agyRow.children[0].children[1]?.dataset.authKind, 'oauth');
+    const copyBtn = agyRow.children[0].children[2];
     assert.equal(copyBtn.textContent, 'Copy CLI');
     assert.equal(agyRow.children[1]?.textContent, expectedCli);
+
+    assert.equal(findRow('Claude')?.children[0].children[1]?.textContent, 'OAuth');
+    assert.equal(findRow('Zed [OSS]')?.children[0].children[1]?.textContent, 'OAuth');
+    assert.equal(findRow('BoodleBox')?.children[0].children[1]?.textContent, 'MCP-Guided / DCR');
+    assert.equal(findRow('Devin')?.children[0].children[1]?.textContent, 'MCP-Guided / DCR');
+    assert.equal(findRow('Ollama [OSS]')?.children[0].children[1]?.textContent, 'MCP-Guided');
+    assert.equal(findRow('Mistral Vibe [OSS]')?.children[0].children[1]?.textContent, 'MCP-Guided');
+
+    assert.equal(
+      formatAuthCapabilityBadge({ authModes: ['oauth21_dcr', 'pairing_code'], recommendedOAuthProvider: 'github' }).kind,
+      'oauth',
+    );
+    assert.equal(
+      formatAuthCapabilityBadge({ authModes: ['oauth21_dcr', 'pairing_code'], recommendedOAuthProvider: null }).kind,
+      'mcp-dcr',
+    );
+    assert.equal(
+      formatAuthCapabilityBadge({ authModes: ['pairing_code'], recommendedOAuthProvider: null }).kind,
+      'mcp-guided',
+    );
 
     copyBtn.dispatch('click');
     await new Promise((r) => setTimeout(r, 10));
@@ -2041,6 +2082,78 @@ test('wizard Antigravity recipe matches agy mcp add CLI syntax and @colorado-sta
     if (prevNav) {
       Object.defineProperty(globalThis, 'navigator', prevNav);
     }
+  }
+
+  // Temp-dir CLI tests for newly added/reconciled CK-1 client IDs.
+  const tmpDir = mkdtempSync(join(os.tmpdir(), 'colympus-ck1-clients-'));
+  try {
+    const vibeCfg = join(tmpDir, 'vibe-config.toml');
+    const vibeRes = wireClientConfig({
+      clientId: 'mistral-vibe',
+      characterSlug: 'linken',
+      mcpUrl: linkenUrl,
+      filePath: vibeCfg,
+    });
+    assert.equal(vibeRes.changed, true);
+    assert.equal(statSync(vibeCfg).mode & 0o777, 0o600);
+    assert.ok(readFileSync(vibeCfg, 'utf8').includes('[[mcp_servers]]'));
+
+    const clineCfg = join(tmpDir, 'cline_mcp_settings.json');
+    wireClientConfig({
+      clientId: 'cline',
+      characterSlug: 'linken',
+      mcpUrl: linkenUrl,
+      filePath: clineCfg,
+    });
+    const clineJson = JSON.parse(readFileSync(clineCfg, 'utf8')) as { mcpServers: Record<string, { type?: string; url?: string }> };
+    assert.equal(clineJson.mcpServers.linken?.type, 'streamableHttp');
+    assert.equal(clineJson.mcpServers.linken?.url, linkenUrl);
+
+    const kiloCfg = join(tmpDir, 'kilo.json');
+    wireClientConfig({
+      clientId: 'kilo',
+      characterSlug: 'linken',
+      mcpUrl: linkenUrl,
+      filePath: kiloCfg,
+    });
+    const kiloJson = JSON.parse(readFileSync(kiloCfg, 'utf8')) as { mcp: Record<string, { url?: string }> };
+    assert.equal(kiloJson.mcp.linken?.url, linkenUrl);
+
+    const kiroCfg = join(tmpDir, 'kiro-mcp.json');
+    wireClientConfig({
+      clientId: 'kiro',
+      characterSlug: 'linken',
+      mcpUrl: linkenUrl,
+      filePath: kiroCfg,
+    });
+    const kiroJson = JSON.parse(readFileSync(kiroCfg, 'utf8')) as { mcpServers: Record<string, { url?: string }> };
+    assert.equal(kiroJson.mcpServers.linken?.url, linkenUrl);
+
+    const windsurfCfg = join(tmpDir, 'windsurf-alias.json');
+    wireClientConfig({
+      clientId: 'windsurf',
+      characterSlug: 'linken',
+      mcpUrl: linkenUrl,
+      filePath: windsurfCfg,
+    });
+    const windsurfJson = JSON.parse(readFileSync(windsurfCfg, 'utf8')) as { mcpServers: Record<string, { serverUrl?: string }> };
+    assert.equal(windsurfJson.mcpServers.linken?.serverUrl, linkenUrl);
+
+    const boodleClient = getClient('boodlebox');
+    assert.ok(boodleClient);
+    assert.equal(boodleClient.configFormat, 'portal');
+    assert.throws(
+      () =>
+        wireClientConfig({
+          clientId: 'boodlebox',
+          characterSlug: 'linken',
+          mcpUrl: linkenUrl,
+          filePath: join(tmpDir, 'boodle.json'),
+        }),
+      /portal|manual|no local config/i,
+    );
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
   }
 });
 
