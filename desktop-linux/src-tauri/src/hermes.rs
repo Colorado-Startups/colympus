@@ -76,6 +76,64 @@ pub fn validate_mcp_url(raw_url: &str) -> Result<String, String> {
     Ok(parsed.to_string())
 }
 
+/// Validates a Tier 0 local loopback MCP URL (`http://127.0.0.1:<port>/...` only).
+pub fn validate_local_loopback_mcp_url(raw_url: &str) -> Result<String, String> {
+    let clean = raw_url.trim();
+    if clean.is_empty()
+        || clean.chars().any(|c| {
+            c.is_control()
+                || matches!(
+                    c,
+                    ' ' | '\t' | '\n' | '\r' | '"' | '\'' | '\\' | '`' | '$' | '@' | ';' | '|' | '<' | '>' | '{' | '}'
+                )
+        })
+    {
+        return Err(String::from(
+            "Enter a valid http://127.0.0.1:<port>/... URL without credentials or unsafe characters",
+        ));
+    }
+    let Some(after_scheme) = clean.strip_prefix("http://127.0.0.1:") else {
+        return Err(String::from(
+            "Tier 0 local MCP URL must use http://127.0.0.1:<port>/... (no LAN, localhost, 0.0.0.0, or IPv6)",
+        ));
+    };
+    let split_idx = after_scheme
+        .find(['/', '?', '#'])
+        .unwrap_or(after_scheme.len());
+    let port_str = &after_scheme[..split_idx];
+    if port_str.is_empty() || port_str.len() > 5 || !port_str.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(String::from(
+            "Tier 0 local MCP URL must specify a numeric port between 1 and 65535",
+        ));
+    }
+    let port: u16 = port_str
+        .parse()
+        .map_err(|_| String::from("Tier 0 local MCP URL port must be between 1 and 65535"))?;
+    if port == 0 {
+        return Err(String::from("Tier 0 local MCP URL port must be between 1 and 65535"));
+    }
+    let tail = &after_scheme[split_idx..];
+    if tail.is_empty() {
+        Ok(format!("http://127.0.0.1:{port}/"))
+    } else if tail.starts_with('/') {
+        Ok(format!("http://127.0.0.1:{port}{tail}"))
+    } else {
+        Ok(format!("http://127.0.0.1:{port}/{tail}"))
+    }
+}
+
+/// Validates either a Tier 0 loopback URL (`is_local_tier0 = true`) or a Tier 1 public HTTPS URL (`false`).
+pub fn validate_hermes_mcp_url(raw_url: &str) -> Result<(String, bool), String> {
+    let clean = raw_url.trim();
+    if clean.starts_with("http://") {
+        let local = validate_local_loopback_mcp_url(clean)?;
+        Ok((local, true))
+    } else {
+        let remote = validate_mcp_url(clean)?;
+        Ok((remote, false))
+    }
+}
+
 fn escape_yaml_double_quoted(value: &str) -> String {
     value
         .replace('\\', "\\\\")
@@ -281,16 +339,19 @@ fn remove_mcp_server_entry(raw: &str, slug: &str) -> Vec<String> {
     out
 }
 
-fn entry_lines(slug: &str, url: &str, child_indent: &str) -> Vec<String> {
+fn entry_lines(slug: &str, url: &str, child_indent: &str, is_local_tier0: bool) -> Vec<String> {
     let field_indent = format!("{child_indent}  ");
     let escaped = escape_yaml_double_quoted(url);
-    vec![
+    let mut lines = vec![
         format!("{child_indent}# character-kit:begin {slug}"),
         format!("{child_indent}{slug}:"),
         format!("{field_indent}url: \"{escaped}\""),
-        format!("{field_indent}auth: oauth"),
-        format!("{child_indent}# character-kit:end {slug}"),
-    ]
+    ];
+    if !is_local_tier0 {
+        lines.push(format!("{field_indent}auth: oauth"));
+    }
+    lines.push(format!("{child_indent}# character-kit:end {slug}"));
+    lines
 }
 
 fn remove_managed_legacy_resourzeus_entry(raw: &str) -> Vec<String> {
@@ -358,11 +419,11 @@ fn remove_managed_legacy_resourzeus_entry(raw: &str) -> Vec<String> {
 /// Inserts or updates a teammate entry inside Hermes `mcp_servers:` while preserving existing YAML.
 pub fn upsert_hermes_yaml(existing: Option<&str>, slug: &str, url: &str) -> Result<String, String> {
     let safe_slug = validate_teammate_slug(slug)?;
-    let safe_url = validate_mcp_url(url)?;
+    let (safe_url, is_local_tier0) = validate_hermes_mcp_url(url)?;
 
     let Some(raw) = existing.filter(|s| !s.trim().is_empty()) else {
         let mut lines = vec![String::from("mcp_servers:")];
-        lines.extend(entry_lines(&safe_slug, &safe_url, "  "));
+        lines.extend(entry_lines(&safe_slug, &safe_url, "  ", is_local_tier0));
         lines.push(String::new());
         return Ok(lines.join("\n"));
     };
@@ -396,7 +457,7 @@ pub fn upsert_hermes_yaml(existing: Option<&str>, slug: &str, url: &str) -> Resu
             clean_lines.push(String::new());
         }
         clean_lines.push(String::from("mcp_servers:"));
-        clean_lines.extend(entry_lines(&safe_slug, &safe_url, "  "));
+        clean_lines.extend(entry_lines(&safe_slug, &safe_url, "  ", is_local_tier0));
         let joined = clean_lines.join("\n");
         return Ok(format!("{}\n", joined.trim_end()));
     };
@@ -418,7 +479,7 @@ pub fn upsert_hermes_yaml(existing: Option<&str>, slug: &str, url: &str) -> Resu
     };
 
     let child_indent = detect_child_indent(&clean_lines, idx);
-    let block = entry_lines(&safe_slug, &safe_url, &child_indent);
+    let block = entry_lines(&safe_slug, &safe_url, &child_indent, is_local_tier0);
     clean_lines[idx] = if header_comment.is_empty() {
         String::from("mcp_servers:")
     } else {
@@ -556,7 +617,7 @@ pub async fn wire_hermes_config<R: Runtime>(
 ) -> Result<Value, String> {
     require_main_window_label(window.label())?;
     let safe_slug = validate_teammate_slug(&slug)?;
-    let safe_url = validate_mcp_url(&mcp_url)?;
+    let (safe_url, is_local_tier0) = validate_hermes_mcp_url(&mcp_url)?;
     let config_path = default_hermes_config_path(&app)?;
 
     let (existing, next_content) = preview_hermes_config(&config_path, &safe_slug, &safe_url)?;
@@ -570,6 +631,7 @@ pub async fn wire_hermes_config<R: Runtime>(
 
     let summary = json!({
         "action": "Update Hermes MCP configuration",
+        "tier": if is_local_tier0 { "tier0_local" } else { "tier1_cloudflare" },
         "targetPath": config_path.display().to_string(),
         "teammate": safe_slug,
         "mcpUrl": safe_url,
@@ -858,5 +920,68 @@ mod tests {
 
             fs::remove_dir_all(&dir).unwrap();
         }
+    }
+
+    #[test]
+    fn supports_tier0_loopback_without_oauth_and_rejects_non_loopback_http() {
+        assert_eq!(
+            validate_local_loopback_mcp_url("http://127.0.0.1:8787/mcp").unwrap(),
+            "http://127.0.0.1:8787/mcp"
+        );
+        assert_eq!(
+            validate_local_loopback_mcp_url("http://127.0.0.1:8787").unwrap(),
+            "http://127.0.0.1:8787/"
+        );
+        assert_eq!(
+            validate_hermes_mcp_url("http://127.0.0.1:8787/mcp").unwrap(),
+            (String::from("http://127.0.0.1:8787/mcp"), true)
+        );
+        assert_eq!(
+            validate_hermes_mcp_url("https://legallas.coloradostartups.workers.dev/mcp").unwrap(),
+            (String::from("https://legallas.coloradostartups.workers.dev/mcp"), false)
+        );
+
+        for bad in [
+            "http://0.0.0.0:8787/mcp",
+            "http://localhost:8787/mcp",
+            "http://192.168.1.5:8787/mcp",
+            "http://[::1]:8787/mcp",
+            "http://127.0.0.1/mcp",
+            "http://127.0.0.1:0/mcp",
+            "http://127.0.0.1:99999/mcp",
+            "https://127.0.0.1:8787/mcp",
+            "http://user:pass@127.0.0.1:8787/mcp",
+        ] {
+            assert!(validate_hermes_mcp_url(bad).is_err(), "{bad} must be rejected");
+        }
+
+        let dir = temp_dir("tier0");
+        let cfg = dir.join(".hermes").join("config.yaml");
+        let outcome = write_hermes_config_at(&cfg, "legallas", "http://127.0.0.1:8787/mcp").unwrap();
+        assert!(outcome.changed);
+        let text = fs::read_to_string(&cfg).unwrap();
+        assert!(text.contains("url: \"http://127.0.0.1:8787/mcp\""));
+        assert!(!text.contains("auth: oauth"));
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = fs::metadata(&cfg).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+
+        let replaced = write_hermes_config_at(
+            &cfg,
+            "legallas",
+            "https://legallas.coloradostartups.workers.dev/mcp",
+        )
+        .unwrap();
+        assert!(replaced.changed);
+        assert!(replaced.backup_path.is_some());
+        let upgraded = fs::read_to_string(&cfg).unwrap();
+        assert!(upgraded.contains("auth: oauth"));
+        assert!(!upgraded.contains("127.0.0.1:8787"));
+
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

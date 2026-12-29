@@ -508,6 +508,42 @@ button:disabled {
   margin-bottom: 10px;
 }
 
+.tier-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.tier-card {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--c-ground);
+  border: var(--line-edge) solid var(--c-stone-edge);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tier-card[data-tier="tier0_local"] {
+  border-color: var(--c-community);
+  background: var(--c-community-mist);
+}
+
+.tier-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tier-meta {
+  margin: 0;
+  font-size: 12px;
+  color: var(--c-text-dim);
+}
+
 .wizard-url-input {
   width: 100%;
 }

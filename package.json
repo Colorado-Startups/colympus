@@ -13,7 +13,8 @@
   "exports": {
     ".": "./dist-pkg/index.mjs",
     "./roster": "./dist-pkg/roster.mjs",
-    "./roster/characters.json": "./roster/characters.json"
+    "./roster/characters.json": "./roster/characters.json",
+    "./local-mcp": "./dist-pkg/local-mcp.mjs"
   },
   "files": [
     "dist-pkg/",
@@ -30,7 +31,7 @@
     "test": "npm run build:ui && npm run typecheck && node tools/check-dashes.ts && node --test test/*.test.ts"
   },
   "dependencies": {
-    "@colorado-startups/character-kit": "^1.7.0",
+    "@colorado-startups/character-kit": "^1.8.1",
     "three": "0.187.0"
   },
   "devDependencies": {
