@@ -66,6 +66,17 @@ await Promise.all([
     sourcemap: false,
     logLevel: 'silent',
   }),
+  esbuild.build({
+    entryPoints: [join(ROOT, 'runtime', 'local-mcp.ts')],
+    outfile: join(PKG_DIST_DIR, 'local-mcp.mjs'),
+    bundle: true,
+    format: 'esm',
+    target: ['node26'],
+    platform: 'node',
+    external: ['@colorado-startups/character-kit', '@colorado-startups/character-kit/*', 'node:*'],
+    sourcemap: false,
+    logLevel: 'silent',
+  }),
 ]);
 
 chmodSync(join(PKG_DIST_DIR, 'colympus-connect.mjs'), 0o755);

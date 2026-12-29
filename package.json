@@ -13,7 +13,8 @@
   "exports": {
     ".": "./dist-pkg/index.mjs",
     "./roster": "./dist-pkg/roster.mjs",
-    "./roster/characters.json": "./roster/characters.json"
+    "./roster/characters.json": "./roster/characters.json",
+    "./local-mcp": "./dist-pkg/local-mcp.mjs"
   },
   "files": [
     "dist-pkg/",

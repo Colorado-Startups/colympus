@@ -2,18 +2,39 @@
 // SPDX-License-Identifier: Apache-2.0
 // Tier 5 local MCP config auto-wirer and portable Teammate Pack exporter.
 
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { removeClientConfig, writeClientConfig } from '@colorado-startups/character-kit/connect';
+import {
+  removeClientConfig,
+  removeLocalClientConfig,
+  writeClientConfig,
+  writeLocalClientConfig,
+} from '@colorado-startups/character-kit/connect';
 import { buildTeammatePack } from '@colorado-startups/character-kit/pack';
 import { getClient } from '@colorado-startups/character-kit/registry';
 import { getCharacterBySlug } from '../roster/index.ts';
+import { startColympusLocalMcp } from '../runtime/local-mcp.ts';
+
+export const DEFAULT_LOCAL_LOOPBACK_PORT = 8787;
+const LEGACY_ANTIGRAVITY_CONFIG_PATH = '~/.gemini/config/mcp_config.json';
+
+export function defaultLocalDbPath(characterSlug: string, homeDir = os.homedir()): string {
+  const clean = String(characterSlug || '').trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(clean)) {
+    throw new TypeError(`Invalid character slug for local DB path: ${characterSlug}`);
+  }
+  return join(homeDir, '.local', 'share', 'colympus', 'tier0', `${clean}.sqlite`);
+}
 
 export interface WireOptions {
   clientId?: string;
   characterSlug: string;
   mcpUrl?: string;
+  localUrl?: string;
+  localStdio?: boolean;
+  command?: string;
+  args?: string[];
   filePath?: string;
   remove?: boolean;
   backup?: boolean;
@@ -52,16 +73,64 @@ export function wireClientConfig(opts: WireOptions) {
   }
 
   if (opts.remove) {
-    return removeClientConfig({
+    const primaryRes = opts.localUrl || opts.localStdio
+      ? removeLocalClientConfig({
+          filePath,
+          clientId: client.id,
+          slug: character.slug,
+          backup: opts.backup,
+        })
+      : removeClientConfig({
+          filePath,
+          clientId: client.id,
+          slug: character.slug,
+          backup: opts.backup,
+        });
+    if (!primaryRes.changed && !opts.filePath && client.id === 'antigravity') {
+      const legacyPath = resolveClientConfigPath(LEGACY_ANTIGRAVITY_CONFIG_PATH);
+      if (existsSync(legacyPath)) {
+        const legacyRes = removeClientConfig({
+          filePath: legacyPath,
+          slug: character.slug,
+          format: 'json',
+          remoteConfigKind: 'mcpServers',
+          backup: opts.backup,
+        });
+        if (legacyRes.changed) {
+          return legacyRes;
+        }
+      }
+    }
+    return primaryRes;
+  }
+
+  if (opts.localUrl || opts.localStdio) {
+    if (opts.localUrl && opts.localStdio) {
+      throw new TypeError('Specify either localUrl or localStdio, not both');
+    }
+    if (opts.localUrl) {
+      return writeLocalClientConfig({
+        filePath,
+        clientId: client.id,
+        slug: character.slug,
+        name: character.name,
+        localUrl: opts.localUrl,
+        backup: opts.backup,
+      });
+    }
+    return writeLocalClientConfig({
       filePath,
       clientId: client.id,
       slug: character.slug,
+      name: character.name,
+      command: opts.command || 'colympus-connect',
+      args: opts.args || ['--serve-local', '--character', character.slug, '--stdio'],
       backup: opts.backup,
     });
   }
 
   if (!opts.mcpUrl) {
-    throw new TypeError('mcpUrl is required when adding or updating a client config');
+    throw new TypeError('mcpUrl, localUrl, or localStdio is required when adding or updating a client config');
   }
 
   return writeClientConfig({
@@ -104,14 +173,56 @@ function parseArgValue(argv: string[], flag: string): string | undefined {
   return argv[idx + 1];
 }
 
-export function runCli(argv: string[]): void {
+export async function runCli(argv: string[]): Promise<void> {
   const characterSlug = parseArgValue(argv, '--character');
   const mcpUrl = parseArgValue(argv, '--mcp-url');
+  const localUrl = parseArgValue(argv, '--local-url');
+  const localStdio = argv.includes('--local-stdio');
+  const serveLocal = argv.includes('--serve-local');
+  const stdio = argv.includes('--stdio');
   const remove = argv.includes('--remove');
   const exportDir = parseArgValue(argv, '--export-pack');
-  if (!characterSlug || (!remove && !mcpUrl) || (exportDir && !mcpUrl)) {
+
+  if (serveLocal) {
+    if (!characterSlug) {
+      process.stderr.write(
+        'Usage: colympus-connect --serve-local --character <slug> [--port <port>] [--db <path>] [--stdio]\n',
+      );
+      process.exitCode = 2;
+      return;
+    }
+    const character = getCharacterBySlug(characterSlug);
+    if (!character) {
+      throw new TypeError(`Unknown Colympus character: ${characterSlug}`);
+    }
+    const rawPort = parseArgValue(argv, '--port');
+    if (rawPort !== undefined && !/^\d+$/.test(rawPort)) {
+      throw new RangeError(`Invalid --port value: ${rawPort}`);
+    }
+    const port = rawPort !== undefined ? Number(rawPort) : (stdio ? 0 : DEFAULT_LOCAL_LOOPBACK_PORT);
+    if (!Number.isInteger(port) || port < 0 || port > 65535) {
+      throw new RangeError(`Invalid --port value: ${rawPort}`);
+    }
+    const handle = await startColympusLocalMcp({
+      characterSlug: character.slug,
+      transport: stdio ? 'stdio' : 'loopback',
+      port,
+      dbPath: parseArgValue(argv, '--db') ?? defaultLocalDbPath(character.slug),
+      registerSignalHandlers: true,
+    });
+    if (handle.url) {
+      process.stdout.write(`Tier 0 local MCP listening on ${handle.url}\n`);
+    }
+    if (handle.done) {
+      await handle.done;
+      await handle.close();
+    }
+    return;
+  }
+
+  if (!characterSlug || (!remove && !mcpUrl && !localUrl && !localStdio) || (exportDir && !mcpUrl)) {
     process.stderr.write(
-      'Usage: colympus-connect --character <slug> [--mcp-url <https://.../mcp>] [--client hermes] [--config-path <path>] [--export-pack <dir>] [--remove]\n',
+      'Usage: colympus-connect --character <slug> [--mcp-url <https://.../mcp> | --local-url <http://127.0.0.1:PORT/mcp> | --local-stdio] [--client hermes] [--config-path <path>] [--export-pack <dir>] [--remove] | colympus-connect --serve-local --character <slug> [--port <port>] [--db <path>] [--stdio]\n',
     );
     process.exitCode = 2;
     return;
@@ -127,6 +238,8 @@ export function runCli(argv: string[]): void {
     clientId: parseArgValue(argv, '--client') ?? 'hermes',
     characterSlug,
     mcpUrl,
+    localUrl,
+    localStdio,
     filePath: parseArgValue(argv, '--config-path'),
     remove,
   });

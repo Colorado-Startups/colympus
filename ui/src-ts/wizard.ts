@@ -1,4 +1,8 @@
 import {
+  buildTierSetupGuidance,
+  isStrictLoopbackMcpUrl,
+} from '@colorado-startups/character-kit/app';
+import {
   AI_CLIENTS,
   isBlockedPrcHost,
   renderClientRecipe,
@@ -13,6 +17,100 @@ import {
 } from './probe.ts';
 import { buildBrowserTeammatePack } from './teammate-pack.ts';
 import type { UiCharacter } from './types.ts';
+
+export const DEFAULT_LOCAL_LOOPBACK_PORT = 8787;
+
+export interface LocalTier0Recipes {
+  readonly localUrl: string;
+  readonly loopbackCommand: string;
+  readonly stdioCommand: string;
+  readonly hermesCliStdio: string;
+  readonly hermesCliLoopback: string;
+  readonly hermesYamlStdio: string;
+  readonly hermesYamlLoopback: string;
+  readonly desktopHosts: ReadonlyArray<{
+    readonly id: string;
+    readonly name: string;
+    readonly snippet: string;
+  }>;
+}
+
+export function validateLocalLoopbackUrl(rawUrl: string): string {
+  const clean = rawUrl.trim();
+  if (!isStrictLoopbackMcpUrl(clean)) {
+    throw new TypeError(
+      'Tier 0 local MCP URL must use http://127.0.0.1:<port>/... (no LAN, localhost, 0.0.0.0, or credentials).',
+    );
+  }
+  return new URL(clean).toString();
+}
+
+export function buildLocalTier0Recipes(
+  character: UiCharacter,
+  rawLocalUrl?: string,
+): LocalTier0Recipes {
+  const localUrl = validateLocalLoopbackUrl(
+    rawLocalUrl ?? `http://127.0.0.1:${DEFAULT_LOCAL_LOOPBACK_PORT}/mcp`,
+  );
+  const slug = character.slug;
+  const loopbackCommand = `colympus-connect --serve-local --character ${slug} --port ${DEFAULT_LOCAL_LOOPBACK_PORT}`;
+  const stdioCommand = `colympus-connect --serve-local --character ${slug} --stdio`;
+  const hermesCliStdio = `colympus-connect --character ${slug} --local-stdio --client hermes`;
+  const hermesCliLoopback = `colympus-connect --character ${slug} --local-url ${localUrl} --client hermes`;
+  const hermesYamlStdio = [
+    'mcp_servers:',
+    `  ${slug}:`,
+    '    command: "colympus-connect"',
+    '    args:',
+    '      - "--serve-local"',
+    '      - "--character"',
+    `      - "${slug}"`,
+    '      - "--stdio"',
+  ].join('\n');
+  const hermesYamlLoopback = [
+    'mcp_servers:',
+    `  ${slug}:`,
+    `    url: "${localUrl}"`,
+  ].join('\n');
+
+  const stdioEntry = {
+    command: 'colympus-connect',
+    args: ['--serve-local', '--character', slug, '--stdio'],
+  };
+  const desktopHosts = [
+    {
+      id: 'hermes',
+      name: 'Hermes Agent',
+      snippet: hermesYamlStdio,
+    },
+    {
+      id: 'antigravity',
+      name: 'Antigravity',
+      snippet: JSON.stringify({ mcpServers: { [slug]: { serverUrl: localUrl } } }, null, 2),
+    },
+    {
+      id: 'claude',
+      name: 'Claude Desktop',
+      snippet: JSON.stringify({ mcpServers: { [slug]: stdioEntry } }, null, 2),
+    },
+    {
+      id: 'cursor',
+      name: 'Cursor',
+      snippet: JSON.stringify({ mcpServers: { [slug]: stdioEntry } }, null, 2),
+    },
+  ];
+
+  return {
+    localUrl,
+    loopbackCommand,
+    stdioCommand,
+    hermesCliStdio,
+    hermesCliLoopback,
+    hermesYamlStdio,
+    hermesYamlLoopback,
+    desktopHosts,
+  };
+}
 
 export interface HermesWireResult {
   changed: boolean;
@@ -597,6 +695,119 @@ async function runProbeForSlug(slug: string, rawUrl: string): Promise<void> {
   nativeActions.onProbeResult?.(slug, result);
 }
 
+function renderTierCards(character: UiCharacter): void {
+  const tierListEl = document.getElementById('wizardTierList');
+  if (!tierListEl) return;
+
+  tierListEl.replaceChildren();
+  const isCreative = character.wing === 'creative_terrace';
+  const rawRemote = (configuredUrlsBySlug.get(character.slug) ?? '').trim();
+  const hasRemote = (() => {
+    if (!rawRemote) return false;
+    try {
+      buildValidatedRecipes(character, rawRemote, activeFeaturedHostId);
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+
+  const localRecipes = buildLocalTier0Recipes(character);
+  const guidance = buildTierSetupGuidance({
+    hasLocalMcp: true,
+    hasCloudflareWorker: hasRemote,
+    isCreativeAgent: isCreative,
+    includeTier2: true,
+    localUrl: localRecipes.localUrl,
+    remoteUrl: hasRemote ? rawRemote : null,
+  });
+
+  for (const tier of guidance.tiers) {
+    const card = document.createElement('article');
+    card.className = 'tier-card';
+    card.dataset.tier = tier.id;
+    card.dataset.active = tier.active ? 'true' : 'false';
+
+    const head = document.createElement('div');
+    head.className = 'tier-card-head';
+    const title = document.createElement('strong');
+    title.textContent = tier.label;
+    head.appendChild(title);
+
+    const badge = document.createElement('span');
+    badge.className = tier.id === 'tier0_local' ? 'badge badge-mit' : 'badge';
+    badge.textContent = tier.id === 'tier0_local'
+      ? 'Recommended · 0 Accounts'
+      : tier.id === 'tier1_cloudflare'
+        ? (hasRemote ? 'Configured · 1 Login' : '1-Click Upgrade · 1 Login')
+        : (isCreative ? 'Creative Studio Terrace' : 'Creative Only');
+    head.appendChild(badge);
+    card.appendChild(head);
+
+    const desc = document.createElement('p');
+    desc.className = 'consent-copy';
+    desc.textContent = tier.summary;
+    card.appendChild(desc);
+
+    const meta = document.createElement('p');
+    meta.className = 'tier-meta';
+    meta.textContent = tier.id === 'tier0_local'
+      ? `Storage: ${tier.storage} · Bind: ${tier.bindHost ?? '127.0.0.1'} (loopback/stdio)`
+      : tier.id === 'tier1_cloudflare'
+        ? `Same SQLite schema · Remote, mobile, and team /mcp access`
+        : (isCreative
+            ? 'Available on Creative Studio Terrace (licence gates remain enforced).'
+            : 'Creative Studio Terrace only (not needed for Hall teammates).');
+    card.appendChild(meta);
+
+    if (tier.id === 'tier0_local') {
+      const actions = document.createElement('div');
+      actions.className = 'copy-actions';
+      actions.appendChild(createCopyButton(localRecipes.stdioCommand, 'Copy Local Stdio', false));
+      actions.appendChild(createCopyButton(localRecipes.hermesYamlStdio, 'Copy Hermes YAML', false));
+      actions.appendChild(createCopyButton(localRecipes.hermesCliStdio, 'Copy Hermes CLI', false));
+
+      if (nativeActions.wireHermes) {
+        const wireFn = nativeActions.wireHermes;
+        const localStatus = document.createElement('p');
+        localStatus.className = 'consent-copy';
+        localStatus.setAttribute('role', 'status');
+        localStatus.setAttribute('aria-live', 'polite');
+
+        const wireLocalBtn = document.createElement('button');
+        wireLocalBtn.type = 'button';
+        wireLocalBtn.className = 'btn btn-primary';
+        wireLocalBtn.textContent = 'Connect Hermes (Local)';
+        wireLocalBtn.title = `Start local listener with: ${localRecipes.loopbackCommand}`;
+        localStatus.textContent = `Start local server with: ${localRecipes.loopbackCommand}`;
+        wireLocalBtn.addEventListener('click', () => {
+          void (async () => {
+            wireLocalBtn.disabled = true;
+            localStatus.textContent = 'Waiting for Wax Seal approval for local 127.0.0.1 Hermes config...';
+            try {
+              const res = await wireFn(character.slug, localRecipes.localUrl);
+              localStatus.textContent = res.changed
+                ? `Updated local Hermes config: ${res.filePath} (start with: ${localRecipes.loopbackCommand})`
+                : `Local Hermes config already up to date: ${res.filePath}`;
+            } catch (err) {
+              localStatus.textContent = err instanceof Error ? err.message : String(err);
+            } finally {
+              wireLocalBtn.disabled = false;
+            }
+          })();
+        });
+        actions.appendChild(wireLocalBtn);
+        card.appendChild(actions);
+        card.appendChild(localStatus);
+      } else {
+        card.appendChild(actions);
+      }
+    }
+
+    tierListEl.appendChild(card);
+  }
+}
+
 export function renderWizardForCharacter(
   character: UiCharacter,
   featuredHostId = 'hermes',
@@ -626,6 +837,7 @@ export function renderWizardForCharacter(
           probeResultsBySlug.delete(slug);
           nativeActions.onProbeResult?.(slug, null);
         }
+        renderTierCards(activeCharacterRef);
         renderRecipes(activeCharacterRef, activeFeaturedHostId);
         syncProbeUi(slug, urlInput.value);
         if (onUrlChangeHandler) {
@@ -666,6 +878,7 @@ export function renderWizardForCharacter(
     });
   }
 
+  renderTierCards(character);
   renderRecipes(character, featuredHostId);
   syncProbeUi(character.slug, configuredUrlsBySlug.get(character.slug) ?? '');
 }
