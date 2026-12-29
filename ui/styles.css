@@ -1271,3 +1271,243 @@ button:disabled {
   border-radius: 8px;
   padding: 8px 10px;
 }
+
+/* Legallas Data Room Setup Wizard (LG-3, light-only Brand v6.1.0) */
+.legallas-wizard-panel {
+  background: linear-gradient(180deg, var(--c-ground) 0%, var(--c-surface) 100%);
+  border-color: var(--c-text);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lw-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lw-pill[data-variant="ok"] {
+  background: var(--c-pine-mist);
+  color: var(--c-pine);
+  border-color: var(--c-pine);
+}
+
+.lw-pill[data-variant="info"] {
+  background: var(--c-link-mist);
+  color: var(--c-link);
+  border-color: var(--c-link);
+}
+
+.lw-pill[data-variant="warn"] {
+  background: var(--c-molten);
+  color: var(--c-text);
+  border-color: var(--c-accent-ledge);
+}
+
+.lw-pill[data-variant="danger"] {
+  background: var(--c-danger-mist);
+  color: var(--c-danger);
+  border-color: var(--c-danger);
+}
+
+.lw-disclosure {
+  margin-bottom: 0;
+}
+
+.lw-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.lw-subcard {
+  background: var(--c-ground);
+  border: var(--line-edge) solid var(--c-stone-edge);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lw-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--c-text);
+}
+
+.lw-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--c-text);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.lw-muted {
+  margin: 0;
+  font-size: 12px;
+  color: var(--c-text-dim);
+}
+
+.lw-error {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--c-danger);
+}
+
+.lw-status {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--c-surface-2);
+  color: var(--c-text);
+  border: var(--line-edge) solid var(--c-stone-edge);
+}
+
+.lw-status[data-kind="ok"] {
+  background: var(--c-pine-mist);
+  color: var(--c-pine);
+  border-color: var(--c-pine);
+}
+
+.lw-status[data-kind="warn"] {
+  background: var(--c-molten);
+  color: var(--c-text);
+  border-color: var(--c-accent-ledge);
+}
+
+.lw-status[data-kind="danger"] {
+  background: var(--c-danger-mist);
+  color: var(--c-danger);
+  border-color: var(--c-danger);
+}
+
+.lw-stepper {
+  margin-bottom: 2px;
+}
+
+.lw-step-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lw-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.lw-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--c-text);
+}
+
+.lw-toggle-list,
+.lw-oidc-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lw-toggle {
+  margin-top: 2px;
+}
+
+.lw-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.lw-table th,
+.lw-table td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--c-stone-edge);
+  vertical-align: top;
+}
+
+.lw-table th {
+  color: var(--c-text-dim);
+  font-weight: 700;
+}
+
+.lw-secret-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--c-surface);
+  border: 1px solid var(--c-stone-edge);
+}
+
+.lw-secret-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.lw-secret-key {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--c-text);
+}
+
+.lw-secret-controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.lw-secret-controls .input {
+  flex: 1;
+}
+
+.lw-invite-form {
+  gap: 10px;
+}
+
+.lw-invite-room-head,
+.lw-invite-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.lw-alert {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: var(--line-edge) solid var(--c-danger);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lw-alert-danger {
+  background: var(--c-danger-mist);
+  color: var(--c-danger);
+}
+
+@media (max-width: 900px) {
+  .lw-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}

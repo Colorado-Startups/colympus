@@ -32,6 +32,8 @@
   },
   "dependencies": {
     "@colorado-startups/character-kit": "^1.8.1",
+    "@colorado-startups/cloudflare-free-tier-guard": "^1.0.0",
+    "@colorado-startups/startup-legal-templates": "^0.2.2",
     "three": "0.187.0"
   },
   "devDependencies": {
