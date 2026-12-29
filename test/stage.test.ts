@@ -1,12 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { assertStrictCspHtml, validateGlbBuffer } from '@colorado-startups/character-kit/game';
-import { CHARACTERS, NPC_PROP_IDS } from '../roster/index.ts';
+import {
+  CHARACTER_NPC_CATALOG,
+  CHARACTER_NPC_SCHEMA_ID,
+  CHARACTER_NPC_SCHEMA_VERSION,
+  CHARACTERS,
+  NPC_PROP_IDS,
+  ROSTER_MANIFEST,
+  validateCharacterNpc,
+} from '../roster/index.ts';
 import type { QuestProgressSnapshot } from '../ui/src-ts/quests.ts';
 import {
   createHeroStageController,
@@ -360,6 +369,7 @@ test('createHeroStageController renders all 10 unlocked and locked states, dispo
         const stageEl = heroEl.findOne((el) => el.className === 'npc-stage');
         assert.ok(stageEl);
         assert.equal(stageEl.dataset.characterNpc, character.slug);
+        assert.equal(stageEl.dataset.npcSchema, CHARACTER_NPC_SCHEMA_ID);
         assert.equal(stageEl.dataset.unlockState, unlocked ? 'unlocked' : 'locked');
         assert.equal(stageEl.dataset.npcRenderMode, '3d');
         assert.equal(stageEl.getAttribute('role'), 'group');
@@ -375,6 +385,19 @@ test('createHeroStageController renders all 10 unlocked and locked states, dispo
 
         const lockBadge = heroEl.findOne((el) => el.className === 'npc-stage__lock-badge');
         assert.equal(Boolean(lockBadge), !unlocked);
+
+        const disclosures = heroEl.findAll((el) => el.className === 'hero-disclosure');
+        assert.equal(disclosures.length, 2, `${character.slug} must render card and dialog disclosures`);
+        for (const d of disclosures) {
+          assert.ok(
+            d.textContent.includes(character.stage.npc.disclosure),
+            `${character.slug} disclosure missing stage.npc.disclosure`,
+          );
+          assert.ok(
+            /review\s+and\s+approve\s+outbound\s+actions/i.test(d.textContent),
+            `${character.slug} disclosure missing human-review reminder`,
+          );
+        }
       }
     }
 
@@ -638,4 +661,72 @@ test('boot3D deduplicates concurrent mounts, preserves Resume on switch, and kee
     assert.equal(heroEl.findOne((el) => el.className === 'npc-stage')?.dataset.npcRenderMode, '3d');
     ctrl.dispose();
   });
+});
+
+test('roster/characters.json adopts verbatim character-npc.schema.json (0c7ac6d) across all 15 characters', () => {
+  const mirrorDir = join(ROOT, 'roster', 'character-npc');
+  const pinnedDigests: Record<string, string> = {
+    'character-npc.schema.json': '9af2bb9c7214b249c90cf746e36e0f63c9beb33ba91d8f446e1cd701b034b0ae',
+    'character-npc.mjs': '433dd6b60bd1a83e0927fc22dfac3c8fd028029a8d2c955c6e69f13d48bc5a99',
+    'character-npc.d.ts': '1aa159ba81d44e1c20c59c118c737c2e7a5eb489516cc8b89d1a26b7e51a4c0d',
+  };
+  for (const [file, expected] of Object.entries(pinnedDigests)) {
+    const digest = createHash('sha256').update(readFileSync(join(mirrorDir, file))).digest('hex');
+    assert.equal(digest, expected, `SHA-256 drift in ${file}`);
+  }
+
+  const validatorSrc = readFileSync(join(mirrorDir, 'character-npc.mjs'), 'utf8');
+  assert.equal(/\bfrom\s+["']three(?:\/|["'])/.test(validatorSrc), false);
+  assert.equal(/\bfrom\s+["']node:/.test(validatorSrc), false);
+  assert.equal(/\bimport\s*\(/.test(validatorSrc), false);
+  assert.equal(/\brequire\s*\(/.test(validatorSrc), false);
+
+  const schema = JSON.parse(readFileSync(join(mirrorDir, 'character-npc.schema.json'), 'utf8')) as {
+    required: string[];
+    properties: Record<string, { enum?: string[]; minimum?: number; maximum?: number }>;
+  };
+  const allowedKeys = new Set(Object.keys(schema.properties));
+  const schemaProps = new Set(schema.properties.prop?.enum ?? []);
+
+  assert.equal(ROSTER_MANIFEST.characterNpcSchema, CHARACTER_NPC_SCHEMA_ID);
+  assert.equal(CHARACTER_NPC_CATALOG.slugs.length, 15);
+  assert.equal(CHARACTER_NPC_SCHEMA_VERSION, 1);
+
+  for (const character of CHARACTERS) {
+    const npc = character.stage.npc;
+    assert.ok(npc, `${character.slug} missing stage.npc`);
+    const result = validateCharacterNpc(npc);
+    assert.equal(result.ok, true, `${character.slug} stage.npc invalid: ${result.errors.join('; ')}`);
+
+    for (const reqKey of schema.required) {
+      assert.equal(Object.hasOwn(npc, reqKey), true, `${character.slug} stage.npc missing ${reqKey}`);
+    }
+    for (const key of Object.keys(npc)) {
+      assert.equal(allowedKeys.has(key), true, `${character.slug} stage.npc has unexpected key ${key}`);
+    }
+
+    assert.equal(npc.schema, CHARACTER_NPC_SCHEMA_ID);
+    assert.equal(npc.version, CHARACTER_NPC_SCHEMA_VERSION);
+    assert.equal(npc.slug, character.slug);
+    assert.equal(npc.modelUrl, character.stage.model);
+    assert.equal(npc.posterSrc, character.stage.poster);
+    assert.equal(npc.prop, character.stage.prop);
+    assert.equal(schemaProps.has(npc.prop ?? ''), true);
+    assert.equal(npc.baseYaw, character.stage.baseYaw ?? 0);
+    assert.equal(npc.cameraY, character.stage.cameraY ?? 1.02);
+    assert.equal(npc.cameraZ, character.stage.cameraZ ?? 3.85);
+    assert.ok(npc.baseYaw >= (schema.properties.baseYaw?.minimum ?? -Infinity));
+    assert.ok(npc.baseYaw <= (schema.properties.baseYaw?.maximum ?? Infinity));
+    assert.ok(npc.cameraY >= (schema.properties.cameraY?.minimum ?? -Infinity));
+    assert.ok(npc.cameraY <= (schema.properties.cameraY?.maximum ?? Infinity));
+    assert.ok(npc.cameraZ >= (schema.properties.cameraZ?.minimum ?? -Infinity));
+    assert.ok(npc.cameraZ <= (schema.properties.cameraZ?.maximum ?? Infinity));
+  }
+
+  // Fail-closed negative checks.
+  const base = CHARACTERS[0].stage.npc;
+  assert.equal(validateCharacterNpc({ ...base, extraKey: true }).ok, false);
+  assert.equal(validateCharacterNpc({ ...base, modelUrl: '../secret.glb' }).ok, false);
+  assert.equal(validateCharacterNpc({ ...base, prop: 'sword' }).ok, false);
+  assert.equal(validateCharacterNpc({ ...base, cameraZ: 99 }).ok, false);
 });

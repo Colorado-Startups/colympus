@@ -1,4 +1,9 @@
 import type { CharacterKitIpc, EntitlementSnapshot } from '@colorado-startups/character-kit/app';
+import {
+  NPC_PROP_IDS,
+  type NpcPropId,
+  type ValidatedCharacterNpc,
+} from '../../roster/character-npc/character-npc.mjs';
 
 export type QuestTrigger = 'desk_turn' | 'handoff_complete';
 
@@ -9,25 +14,7 @@ export interface SampleQuest {
   readonly trigger?: QuestTrigger;
 }
 
-export const NPC_PROP_IDS = [
-  'ocarina',
-  'ledger',
-  'astrolabe',
-  'staff',
-  'spyglass',
-  'scroll',
-  'trident',
-  'prism',
-  'scales',
-  'coin',
-  'prism_lens',
-  'zoetrope',
-  'tuning_fork',
-  'cittern',
-  'speaking_horn',
-] as const;
-
-export type NpcPropId = (typeof NPC_PROP_IDS)[number];
+export { NPC_PROP_IDS, type NpcPropId, type ValidatedCharacterNpc };
 
 export interface CharacterStageConfig {
   readonly model: string;
@@ -38,6 +25,7 @@ export interface CharacterStageConfig {
   readonly cameraZ?: number;
   readonly lookY?: number;
   readonly questBadge?: string;
+  readonly npc?: ValidatedCharacterNpc;
 }
 
 export interface CreativeHeroConfig {
@@ -75,6 +63,7 @@ export interface UiCharacter {
 
 export interface UiRosterManifest {
   readonly schemaVersion: string;
+  readonly characterNpcSchema?: string;
   readonly featuredOssClientId: string;
   readonly endowedXp: number;
   readonly xpPerLevel?: number;
