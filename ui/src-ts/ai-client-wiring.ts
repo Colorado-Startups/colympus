@@ -57,9 +57,15 @@ const VALID_TEAMMATE_SLUGS: ReadonlySet<string> = new Set([
 const VALID_CLIENT_IDS: ReadonlySet<string> = new Set(AI_CLIENTS.map((c) => c.id));
 const VALID_MODES: ReadonlySet<string> = new Set(['auto_file', 'manual_handoff']);
 
-/** Returns true when a client uses a web/portal manual handoff instead of a local config file. */
-export function isManualHandoffClient(client: Pick<AiClientEntry, 'configFormat'>): boolean {
-  return client.configFormat === 'portal';
+const MANUAL_HANDOFF_CLIENT_IDS: ReadonlySet<string> = new Set([
+  'boodlebox',
+  'm365-copilot',
+  'github-copilot',
+]);
+
+/** Returns true when a client uses a web/portal or workspace-relative manual handoff instead of a home-dir config file. */
+export function isManualHandoffClient(client: Pick<AiClientEntry, 'id' | 'configFormat'>): boolean {
+  return client.configFormat === 'portal' || MANUAL_HANDOFF_CLIENT_IDS.has(client.id);
 }
 
 /** Validates and normalizes an HTTPS non-PRC MCP URL or Tier 0 strict loopback URL. */

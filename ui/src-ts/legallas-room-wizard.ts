@@ -333,14 +333,16 @@ export function createLegallasRoomWizardController(opts: {
     return scripts;
   };
 
+  const getDeployedWebBaseUrl = (): string | null => {
+    const raw = deployedResult?.web.workerUrl ?? deployedResult?.web.workersDevUrl ?? null;
+    return raw ? raw.replace(/\/+$/, '') : null;
+  };
+
   const getWebBaseUrl = (): string | null => {
     // Prefer the explicitly saved buyer PQ room origin so a prior deploy never overrides auth calls.
-    const raw =
-      configuredPqRoomOrigin ??
-      deployedResult?.web.workerUrl ??
-      deployedResult?.web.workersDevUrl ??
-      null;
-    return raw ? raw.replace(/\/+$/, '') : null;
+    return configuredPqRoomOrigin
+      ? configuredPqRoomOrigin.replace(/\/+$/, '')
+      : getDeployedWebBaseUrl();
   };
 
   const getMcpBaseUrl = (): string | null => {
@@ -460,7 +462,7 @@ export function createLegallasRoomWizardController(opts: {
     if (!ipc) {
       return { ready: false, detail: 'Desktop app required to probe deployed /health endpoints.' };
     }
-    const webBase = getWebBaseUrl();
+    const webBase = getDeployedWebBaseUrl();
     const mcpBase = getMcpBaseUrl();
     if (!webBase || !mcpBase) {
       return {
@@ -494,7 +496,7 @@ export function createLegallasRoomWizardController(opts: {
       rerender();
       return;
     }
-    const webBase = getWebBaseUrl();
+    const webBase = getDeployedWebBaseUrl();
     const mcpBase = getMcpBaseUrl();
     if (!webBase || !mcpBase) {
       setStatus('warn', 'Deploy the room first so legallas-web and legallas-mcp URLs are available.');
@@ -1944,6 +1946,9 @@ export function createLegallasRoomWizardController(opts: {
           syncConfigured = Boolean(snap.configured);
           syncTokenReady = Boolean(snap.tokenReady);
           if (snap.config) {
+            syncRoomKeyInput = snap.config.roomKey;
+            syncRoomOriginInput = snap.config.roomOrigin;
+            syncRootFolderInput = snap.config.rootFolder;
             syncCloudProvider = snap.config.cloudProvider;
             syncTokenFp = snap.config.tokenFingerprintPrefix ?? null;
             savedSyncSnapshot = {

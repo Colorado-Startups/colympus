@@ -31,7 +31,7 @@
     "prepare": "npm run build:ui",
     "prepack": "npm run build:ui",
     "test:worker": "vitest run --config worker/vitest.config.ts",
-    "test": "npm run build:ui && npm run typecheck && npm run typecheck:worker && node tools/check-dashes.ts && node --test test/*.test.ts && npm run test:worker"
+    "test": "npm run build:ui && npm run typecheck && npm run typecheck:worker && node tools/check-dashes.ts && node --test --test-concurrency=1 test/*.test.ts && npm run test:worker"
   },
   "dependencies": {
     "@colorado-startups/ai-application-connectors": "^0.3.0",

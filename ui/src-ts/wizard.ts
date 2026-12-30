@@ -643,7 +643,12 @@ function renderRecipes(character: UiCharacter, featuredHostId: string): void {
               validated.validUrl,
               true,
             );
-            recordConfirmation(res.mode === 'manual_handoff' ? 'manual_handoff' : 'auto_file');
+            if (res.mode === 'manual_handoff') {
+              confBadge.dataset.confirmState = 'unconfirmed';
+              confBadge.textContent = 'Manual workspace/portal setup required';
+              return;
+            }
+            recordConfirmation('auto_file');
           } catch (err) {
             confBadge.dataset.confirmState = 'stale_endpoint_changed';
             confBadge.textContent = err instanceof Error ? err.message : String(err);

@@ -1326,12 +1326,30 @@ fn default_config_path<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String
     Ok(dir.join(FOLDER_SYNC_CONFIG_FILENAME))
 }
 
+/// Canonicalizes the nearest existing OS ancestor of `path` and re-appends missing trailing segments.
+fn canonicalize_os_base(path: &Path) -> PathBuf {
+    let mut existing = path.to_path_buf();
+    let mut trailing: Vec<std::ffi::OsString> = Vec::new();
+    while !existing.exists() {
+        if let Some(name) = existing.file_name() {
+            trailing.push(name.to_os_string());
+        }
+        if !existing.pop() {
+            return path.to_path_buf();
+        }
+    }
+    let mut resolved = fs::canonicalize(&existing).unwrap_or(existing);
+    for seg in trailing.into_iter().rev() {
+        resolved.push(seg);
+    }
+    resolved
+}
+
 fn default_logs_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    // Canonicalize the OS-provided app_data_dir base (handles symlinked ~/.local/share on Linux)
-    // before appending app-controlled `preservation-logs`.
-    let canon_base = fs::canonicalize(&base).unwrap_or(base);
-    Ok(canon_base.join(PRESERVATION_LOGS_DIR))
+    // Canonicalize the OS-provided app_data_dir base (even if it does not yet exist under
+    // symlinked ~/.local/share on Linux) before appending app-controlled `preservation-logs`.
+    Ok(canonicalize_os_base(&base).join(PRESERVATION_LOGS_DIR))
 }
 
 pub fn save_sync_config_at(path: &Path, cfg: &PersistedFolderSyncConfig) -> Result<(), String> {
