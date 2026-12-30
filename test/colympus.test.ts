@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { inflateRawSync } from 'node:zlib';
 import {
   chmodSync,
   existsSync,
@@ -21,7 +22,18 @@ import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { EntitlementSnapshot } from '@colorado-startups/character-kit/app';
 import { AI_CLIENTS, getClient, renderClientRecipe } from '@colorado-startups/character-kit/registry';
-import { exportTeammatePack, resolveClientConfigPath, wireClientConfig } from '../cli/colympus-connect.ts';
+import {
+  buildTeamPack,
+  exportTeammatePack,
+  exportTeamPack,
+  parseHeroManifest,
+  removeBatchClients,
+  resolveClientConfigPath,
+  TEAM_PACK_FILE_NAME,
+  TEAM_PACK_SCHEMA_VERSION,
+  wireClientConfig,
+  wireManifestClients,
+} from '../cli/colympus-connect.ts';
 import { CHARACTERS, ENDOWED_XP, FEATURED_OSS_CLIENT_ID, getSampleReply, ROSTER_MANIFEST, XP_PER_LEVEL } from '../roster/index.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -4176,5 +4188,501 @@ test('createCompositionLinkerController renders only for Webseidon, enforces PRC
     } else {
       Object.defineProperty(globalThis, 'document', { value: prevDoc, configurable: true });
     }
+  }
+});
+
+function readZipEntries(zipBytes: Uint8Array): Map<string, Buffer> {
+  const buf = Buffer.from(zipBytes);
+  let eocdOffset = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i -= 1) {
+    if (buf.readUInt32LE(i) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  assert.ok(eocdOffset >= 0, 'ZIP EOCD signature not found');
+  const entryCount = buf.readUInt16LE(eocdOffset + 10);
+  let cdCursor = buf.readUInt32LE(eocdOffset + 16);
+  const out = new Map<string, Buffer>();
+  for (let i = 0; i < entryCount; i += 1) {
+    assert.equal(buf.readUInt32LE(cdCursor), 0x02014b50, 'Central directory header signature mismatch');
+    const method = buf.readUInt16LE(cdCursor + 10);
+    const compSize = buf.readUInt32LE(cdCursor + 20);
+    const rawSize = buf.readUInt32LE(cdCursor + 24);
+    const nameLen = buf.readUInt16LE(cdCursor + 28);
+    const extraLen = buf.readUInt16LE(cdCursor + 30);
+    const commentLen = buf.readUInt16LE(cdCursor + 32);
+    const localOffset = buf.readUInt32LE(cdCursor + 42);
+    const entryPath = buf.subarray(cdCursor + 46, cdCursor + 46 + nameLen).toString('utf8');
+    cdCursor += 46 + nameLen + extraLen + commentLen;
+
+    assert.equal(buf.readUInt32LE(localOffset), 0x04034b50, `Local header signature mismatch for ${entryPath}`);
+    const localNameLen = buf.readUInt16LE(localOffset + 26);
+    const localExtraLen = buf.readUInt16LE(localOffset + 28);
+    const dataStart = localOffset + 30 + localNameLen + localExtraLen;
+    const compBytes = buf.subarray(dataStart, dataStart + compSize);
+    const payload = method === 0 ? Buffer.from(compBytes) : method === 8 ? inflateRawSync(compBytes) : (() => {
+      throw new Error(`Unsupported ZIP compression method ${method} for ${entryPath}`);
+    })();
+    assert.equal(payload.length, rawSize, `Uncompressed size mismatch for ${entryPath}`);
+    out.set(entryPath, payload);
+  }
+  return out;
+}
+
+test('colympus-connect --manifest slug map wires 0600, preserves JSONC, creates one .bak, and enforces endpoint-change confirmation', () => {
+  const dir = mkdtempSync(join(os.tmpdir(), 'colympus-batch-map-'));
+  try {
+    const cfgPath = join(dir, 'mcp_config.json');
+    const original = [
+      '// Existing MCP servers comment',
+      '{',
+      '  "theme": "light",',
+      '  "mcpServers": {',
+      '    "sqlite-helper": {',
+      '      "command": "sqlite-mcp-server",',
+      '      "args": ["/work/app.db"]',
+      '    }',
+      '  }',
+      '}',
+      '',
+    ].join('\n');
+    writeFileSync(cfgPath, original, 'utf8');
+    chmodSync(cfgPath, 0o644);
+
+    const manifestPath = join(dir, 'urls.json');
+    writeFileSync(
+      manifestPath,
+      JSON.stringify({
+        webseidon: 'https://webseidon.coloradostartups.workers.dev/mcp',
+        legallas: 'https://legallas.coloradostartups.workers.dev/mcp',
+        knowstor: 'https://knowstor.coloradostartups.workers.dev/mcp',
+      }, null, 2),
+      'utf8',
+    );
+
+    const binPath = join(ROOT, 'dist-pkg', 'colympus-connect.mjs');
+    const out = execFileSync(
+      binPath,
+      ['--manifest', manifestPath, '--client', 'antigravity', '--config-path', cfgPath],
+      { encoding: 'utf8' },
+    );
+    assert.match(out, /Updated .* \(antigravity, 3 heroes\)/);
+    assert.equal(statSync(cfgPath).mode & 0o777, 0o600);
+
+    const baksAfterFirst = readdirSync(dir).filter((f) => f.startsWith('mcp_config.json.bak.'));
+    assert.equal(baksAfterFirst.length, 1, 'Batch write must create at most one .bak per target file');
+    const firstBakPath = join(dir, baksAfterFirst[0]!);
+    assert.equal(statSync(firstBakPath).mode & 0o777, 0o600);
+    assert.equal(readFileSync(firstBakPath, 'utf8'), original);
+
+    const updatedRaw = readFileSync(cfgPath, 'utf8');
+    assert.ok(updatedRaw.includes('// Existing MCP servers comment'));
+    const updated = JSON.parse(
+      updatedRaw.split('\n').filter((line) => !line.trimStart().startsWith('//')).join('\n'),
+    ) as { theme: string; mcpServers: Record<string, { serverUrl?: string; command?: string }> };
+    assert.equal(updated.theme, 'light');
+    assert.equal(updated.mcpServers['sqlite-helper']?.command, 'sqlite-mcp-server');
+    assert.equal(updated.mcpServers.legallas?.serverUrl, 'https://legallas.coloradostartups.workers.dev/mcp');
+    assert.equal(updated.mcpServers.knowstor?.serverUrl, 'https://knowstor.coloradostartups.workers.dev/mcp');
+    assert.equal(updated.mcpServers.webseidon?.serverUrl, 'https://webseidon.coloradostartups.workers.dev/mcp');
+
+    // Re-running identical manifest tightens permissions from 0644 to 0600 without another .bak.
+    chmodSync(cfgPath, 0o644);
+    const noopOutcomes = wireManifestClients({
+      manifestPath,
+      clientId: 'antigravity',
+      filePath: cfgPath,
+    });
+    assert.equal(noopOutcomes.length, 1);
+    assert.equal(noopOutcomes[0]?.changed, false);
+    assert.equal(noopOutcomes[0]?.backupPath, null);
+    assert.equal(statSync(cfgPath).mode & 0o777, 0o600);
+    assert.equal(readdirSync(dir).filter((f) => f.startsWith('mcp_config.json.bak.')).length, 1);
+
+    // Endpoint change on ONE hero in a 3-hero manifest fails closed without touching disk or creating .bak.
+    const changedManifestPath = join(dir, 'urls-changed.json');
+    writeFileSync(
+      changedManifestPath,
+      JSON.stringify({
+        knowstor: 'https://knowstor-new.coloradostartups.workers.dev/mcp',
+        legallas: 'https://legallas.coloradostartups.workers.dev/mcp',
+        webseidon: 'https://webseidon.coloradostartups.workers.dev/mcp',
+      }, null, 2),
+      'utf8',
+    );
+    const beforeChange = readFileSync(cfgPath, 'utf8');
+    assert.throws(
+      () =>
+        wireManifestClients({
+          manifestPath: changedManifestPath,
+          clientId: 'antigravity',
+          filePath: cfgPath,
+          requireEndpointChangeConfirmation: true,
+          confirmEndpointChange: false,
+        }),
+      /confirm-endpoint-change/,
+    );
+    assert.equal(readFileSync(cfgPath, 'utf8'), beforeChange);
+    assert.equal(readdirSync(dir).filter((f) => f.startsWith('mcp_config.json.bak.')).length, 1);
+
+    // Confirmed update succeeds with at most 1 new .bak.
+    const confirmedOutcomes = wireManifestClients({
+      manifestPath: changedManifestPath,
+      clientId: 'antigravity',
+      filePath: cfgPath,
+      requireEndpointChangeConfirmation: true,
+      confirmEndpointChange: true,
+    });
+    assert.equal(confirmedOutcomes[0]?.changed, true);
+    assert.ok(confirmedOutcomes[0]?.backupPath);
+    assert.equal(readdirSync(dir).filter((f) => f.startsWith('mcp_config.json.bak.')).length, 2);
+
+    // Brand-new Hermes YAML file created by batch writes mode 0600 with zero .bak files.
+    const freshYamlDir = join(dir, 'fresh-hermes');
+    mkdirSync(freshYamlDir, { recursive: true });
+    const freshYamlPath = join(freshYamlDir, 'config.yaml');
+    const yamlOutcomes = wireManifestClients({
+      manifestPath,
+      clientId: 'hermes',
+      filePath: freshYamlPath,
+    });
+    assert.equal(yamlOutcomes[0]?.changed, true);
+    assert.equal(yamlOutcomes[0]?.backupPath, null);
+    assert.equal(statSync(freshYamlPath).mode & 0o777, 0o600);
+    assert.equal(readdirSync(freshYamlDir).filter((f) => f.includes('.bak.')).length, 0);
+    const yamlText = readFileSync(freshYamlPath, 'utf8');
+    for (const slug of ['knowstor', 'legallas', 'webseidon']) {
+      assert.match(yamlText, new RegExp(`^\\s+url:\\s+"https://${slug}\\.coloradostartups\\.workers\\.dev/mcp"$`, 'm'));
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('colympus-connect --manifest accepts CO-1 composition.json and --client auto wires detected clients', async () => {
+  const {
+    buildCompositionManifest,
+    evaluateComposition,
+    serializeCompositionManifest,
+  } = await import('../ui/src-ts/composition.ts');
+  const home = mkdtempSync(join(os.tmpdir(), 'colympus-batch-co1-'));
+  try {
+    mkdirSync(join(home, '.hermes'), { recursive: true });
+    mkdirSync(join(home, '.gemini', 'antigravity'), { recursive: true });
+    mkdirSync(join(home, '.codex'), { recursive: true });
+    writeFileSync(join(home, '.hermes', 'config.yaml'), 'model: llama3.2\n', 'utf8');
+    writeFileSync(join(home, '.gemini', 'antigravity', 'mcp_config.json'), '{}\n', 'utf8');
+    writeFileSync(join(home, '.codex', 'config.toml'), 'model = "gpt-5"\n', 'utf8');
+
+    const webseidon = CHARACTERS.find((c) => c.slug === 'webseidon')!;
+    const evaluation = evaluateComposition({
+      webseidonCharacter: webseidon,
+      characters: CHARACTERS,
+      webseidonSiteUrl: 'https://site.coloradostartups.org',
+      targets: [
+        { slug: 'knowstor', enabled: true, mcpUrl: 'https://knowstor.coloradostartups.workers.dev/mcp' },
+        { slug: 'perkules', enabled: true, mcpUrl: 'https://perkules.coloradostartups.workers.dev/mcp' },
+        { slug: 'calendriel', enabled: true, mcpUrl: 'https://calendriel.coloradostartups.workers.dev/mcp' },
+      ],
+    });
+    const manifest = buildCompositionManifest(evaluation);
+    const serialized = serializeCompositionManifest(manifest);
+    const manifestPath = join(home, 'composition.json');
+    writeFileSync(manifestPath, serialized.json, 'utf8');
+
+    const outcomes = wireManifestClients({
+      manifestPath,
+      clientId: 'auto',
+      homeDir: home,
+    });
+    const wired = outcomes.filter((o) => o.mode === 'auto_file');
+    assert.ok(wired.length >= 3);
+    for (const outcome of wired) {
+      assert.ok(outcome.filePath);
+      assert.equal(outcome.changed, true);
+      assert.deepEqual(outcome.wiredSlugs, ['calendriel', 'knowstor', 'perkules']);
+      assert.equal(statSync(outcome.filePath).mode & 0o777, 0o600);
+      const baks = readdirSync(dirname(outcome.filePath)).filter((f) =>
+        f.startsWith(`${outcome.filePath!.split('/').pop()}.bak.`),
+      );
+      assert.equal(baks.length, 1, `Expected 1 .bak for ${outcome.filePath}`);
+    }
+
+    // Invalid CO-1 manifests fail closed.
+    assert.throws(() => parseHeroManifest({ schemaVersion: 'wrong/v0', workers: [] }));
+    assert.throws(() => parseHeroManifest({ schemaVersion: 'colorado-startups.composition/v1', workers: [] }));
+    assert.throws(() =>
+      parseHeroManifest({
+        schemaVersion: 'colorado-startups.composition/v1',
+        workers: [
+          { slug: 'knowstor', mcpUrl: 'https://knowstor.coloradostartups.workers.dev/mcp' },
+          { slug: 'knowstor', mcpUrl: 'https://knowstor.coloradostartups.workers.dev/mcp' },
+        ],
+      }),
+    );
+    assert.throws(() =>
+      parseHeroManifest({
+        schemaVersion: 'colorado-startups.composition/v1',
+        webseidon: { siteUrl: 'https://api.deepseek.com' },
+        workers: [{ slug: 'knowstor', mcpUrl: 'https://knowstor.coloradostartups.workers.dev/mcp' }],
+      }),
+    );
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('colympus-connect --manifest fails closed with zero partial writes on invalid, PRC, HTTP, loopback, or symlink targets', () => {
+  const dir = mkdtempSync(join(os.tmpdir(), 'colympus-batch-fail-'));
+  try {
+    const cfgPath = join(dir, 'mcp_config.json');
+    const before = '{\n  "mcpServers": {\n    "keep": { "command": "keep-mcp" }\n  }\n}\n';
+    writeFileSync(cfgPath, before, 'utf8');
+    const neverCreatedPath = join(dir, 'never-created.json');
+    const binPath = join(ROOT, 'dist-pkg', 'colympus-connect.mjs');
+
+    const badManifests: Array<[string, Record<string, string>]> = [
+      ['http', { legallas: 'https://legallas.coloradostartups.workers.dev/mcp', knowstor: 'http://knowstor.coloradostartups.workers.dev/mcp' }],
+      ['deepseek', { legallas: 'https://legallas.coloradostartups.workers.dev/mcp', knowstor: 'https://api.deepseek.com/mcp' }],
+      ['qwen', { legallas: 'https://legallas.coloradostartups.workers.dev/mcp', knowstor: 'https://chat.qwen.ai/mcp' }],
+      ['loopback', { legallas: 'https://legallas.coloradostartups.workers.dev/mcp', knowstor: 'https://127.0.0.1:8787/mcp' }],
+      ['creds', { legallas: 'https://legallas.coloradostartups.workers.dev/mcp', knowstor: 'https://user:pass@knowstor.coloradostartups.workers.dev/mcp' }],
+      ['placeholder', { legallas: 'https://legallas.coloradostartups.workers.dev/mcp', knowstor: 'https://example.com/mcp' }],
+      ['unknown-slug', { legallas: 'https://legallas.coloradostartups.workers.dev/mcp', 'unknown-hero': 'https://unknown.coloradostartups.workers.dev/mcp' }],
+    ];
+
+    for (const [label, body] of badManifests) {
+      const mPath = join(dir, `bad-${label}.json`);
+      writeFileSync(mPath, JSON.stringify(body), 'utf8');
+      assert.throws(
+        () => wireManifestClients({ manifestPath: mPath, clientId: 'antigravity', filePath: cfgPath }),
+        `Expected throw for invalid manifest: ${label}`,
+      );
+      assert.throws(
+        () => wireManifestClients({ manifestPath: mPath, clientId: 'antigravity', filePath: neverCreatedPath }),
+        `Expected throw for invalid manifest on new target: ${label}`,
+      );
+      const res = spawnSync(process.execPath, [binPath, '--manifest', mPath, '--client', 'antigravity', '--config-path', cfgPath], {
+        encoding: 'utf8',
+      });
+      assert.notEqual(res.status, 0, `Expected non-zero exit for ${label}`);
+      assert.equal(readFileSync(cfgPath, 'utf8'), before, `No partial writes allowed for ${label}`);
+      assert.equal(existsSync(neverCreatedPath), false, `Target file must not be created for ${label}`);
+      assert.equal(readdirSync(dir).filter((f) => f.includes('.bak.')).length, 0, `No .bak allowed for ${label}`);
+    }
+
+    // Symlink target fails closed before touching target or creating .bak.
+    const validPath = join(dir, 'valid.json');
+    writeFileSync(
+      validPath,
+      JSON.stringify({ legallas: 'https://legallas.coloradostartups.workers.dev/mcp' }),
+      'utf8',
+    );
+    const symPath = join(dir, 'sym.json');
+    symlinkSync(cfgPath, symPath);
+    assert.throws(
+      () => wireManifestClients({ manifestPath: validPath, clientId: 'antigravity', filePath: symPath }),
+      /symbolic link/,
+    );
+    assert.equal(readFileSync(cfgPath, 'utf8'), before);
+    assert.equal(readdirSync(dir).filter((f) => f.includes('.bak.')).length, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('colympus-connect --all --remove and --manifest --remove clean Colympus entries with one .bak and preserve other servers', () => {
+  const dir = mkdtempSync(join(os.tmpdir(), 'colympus-batch-rm-'));
+  try {
+    const cfgPath = join(dir, 'mcp_config.json');
+    writeFileSync(
+      cfgPath,
+      JSON.stringify({
+        mcpServers: {
+          'sqlite-helper': { command: 'sqlite-mcp-server', args: ['/work/app.db'] },
+          legallas: { serverUrl: 'https://legallas.coloradostartups.workers.dev/mcp' },
+          knowstor: { serverUrl: 'https://knowstor.coloradostartups.workers.dev/mcp' },
+          webseidon: { serverUrl: 'https://webseidon.coloradostartups.workers.dev/mcp' },
+          perkules: { serverUrl: 'https://perkules.coloradostartups.workers.dev/mcp' },
+          resourzeus: { serverUrl: 'https://resourzeus.coloradostartups.workers.dev/mcp' },
+        },
+      }, null, 2),
+      'utf8',
+    );
+    chmodSync(cfgPath, 0o644);
+    const beforeRm = readFileSync(cfgPath, 'utf8');
+
+    const binPath = join(ROOT, 'dist-pkg', 'colympus-connect.mjs');
+    const rmOut = execFileSync(
+      binPath,
+      ['--all', '--remove', '--client', 'antigravity', '--config-path', cfgPath],
+      { encoding: 'utf8' },
+    );
+    assert.match(rmOut, /Removed 5 Colympus entries/);
+    assert.equal(statSync(cfgPath).mode & 0o777, 0o600);
+    const afterRm = JSON.parse(readFileSync(cfgPath, 'utf8')) as {
+      mcpServers: Record<string, { command?: string; serverUrl?: string }>;
+    };
+    assert.deepEqual(Object.keys(afterRm.mcpServers), ['sqlite-helper']);
+    const rmBaks = readdirSync(dir).filter((f) => f.startsWith('mcp_config.json.bak.'));
+    assert.equal(rmBaks.length, 1);
+    assert.equal(statSync(join(dir, rmBaks[0]!)).mode & 0o777, 0o600);
+    assert.equal(readFileSync(join(dir, rmBaks[0]!), 'utf8'), beforeRm);
+
+    // Second --all --remove is a no-op with zero new .bak files.
+    const noopRm = removeBatchClients({ all: true, clientId: 'antigravity', filePath: cfgPath });
+    assert.equal(noopRm[0]?.changed, false);
+    assert.equal(noopRm[0]?.backupPath, null);
+    assert.equal(readdirSync(dir).filter((f) => f.startsWith('mcp_config.json.bak.')).length, 1);
+
+    // --all without --remove exits with status 2.
+    const badAll = spawnSync(process.execPath, [binPath, '--all', '--client', 'antigravity', '--config-path', cfgPath], {
+      encoding: 'utf8',
+    });
+    assert.equal(badAll.status, 2);
+
+    // --manifest --remove removes only listed heroes and creates one .bak.
+    const subsetCfg = join(dir, 'subset.json');
+    writeFileSync(
+      subsetCfg,
+      JSON.stringify({
+        mcpServers: {
+          legallas: { serverUrl: 'https://legallas.coloradostartups.workers.dev/mcp' },
+          knowstor: { serverUrl: 'https://knowstor.coloradostartups.workers.dev/mcp' },
+          webseidon: { serverUrl: 'https://webseidon.coloradostartups.workers.dev/mcp' },
+        },
+      }, null, 2),
+      'utf8',
+    );
+    const subsetManifest = join(dir, 'subset-manifest.json');
+    writeFileSync(
+      subsetManifest,
+      JSON.stringify({
+        legallas: 'https://legallas.coloradostartups.workers.dev/mcp',
+        webseidon: 'https://webseidon.coloradostartups.workers.dev/mcp',
+      }),
+      'utf8',
+    );
+    const subsetRes = removeBatchClients({
+      manifestPath: subsetManifest,
+      clientId: 'antigravity',
+      filePath: subsetCfg,
+    });
+    assert.deepEqual(subsetRes[0]?.removedSlugs, ['legallas', 'webseidon']);
+    assert.deepEqual(
+      Object.keys((JSON.parse(readFileSync(subsetCfg, 'utf8')) as { mcpServers: Record<string, unknown> }).mcpServers),
+      ['knowstor'],
+    );
+    assert.equal(readdirSync(dir).filter((f) => f.startsWith('subset.json.bak.')).length, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('colympus-connect --manifest --export-pack emits deterministic colympus-team-pack.zip and blocks PRC URLs', async () => {
+  const {
+    buildCompositionManifest,
+    evaluateComposition,
+    serializeCompositionManifest,
+  } = await import('../ui/src-ts/composition.ts');
+  const dir = mkdtempSync(join(os.tmpdir(), 'colympus-team-pack-'));
+  try {
+    const manifestA = join(dir, 'manifest-a.json');
+    const manifestB = join(dir, 'manifest-b.json');
+    writeFileSync(
+      manifestA,
+      JSON.stringify({
+        webseidon: 'https://webseidon.coloradostartups.workers.dev/mcp',
+        legallas: 'https://legallas.coloradostartups.workers.dev/mcp',
+        knowstor: 'https://knowstor.coloradostartups.workers.dev/mcp',
+      }),
+      'utf8',
+    );
+    writeFileSync(
+      manifestB,
+      JSON.stringify({
+        knowstor: 'https://knowstor.coloradostartups.workers.dev/mcp',
+        legallas: 'https://legallas.coloradostartups.workers.dev/mcp',
+        webseidon: 'https://webseidon.coloradostartups.workers.dev/mcp',
+      }),
+      'utf8',
+    );
+
+    const outA = join(dir, 'out-a');
+    const outB = join(dir, 'out-b');
+    const binPath = join(ROOT, 'dist-pkg', 'colympus-connect.mjs');
+    execFileSync(binPath, ['--manifest', manifestA, '--export-pack', outA], { encoding: 'utf8' });
+    const resB = exportTeamPack({ manifestPath: manifestB, outDir: outB });
+
+    const zipPathA = join(outA, TEAM_PACK_FILE_NAME);
+    assert.equal(existsSync(zipPathA), true);
+    assert.equal(resB.zipPath, join(outB, TEAM_PACK_FILE_NAME));
+
+    const bytesA = readFileSync(zipPathA);
+    const bytesB = readFileSync(resB.zipPath);
+    const hashA = createHash('sha256').update(bytesA).digest('hex');
+    const hashB = createHash('sha256').update(bytesB).digest('hex');
+    assert.equal(hashA, hashB, 'Team pack ZIP must be deterministic regardless of manifest key order');
+
+    const entries = readZipEntries(bytesA);
+    assert.equal(entries.has('composition.json'), false);
+    const readme = entries.get('README.md')!.toString('utf8');
+    assert.equal(readme.includes('\u2014'), false);
+    for (const slug of ['knowstor', 'legallas', 'webseidon']) {
+      assert.ok(readme.includes(slug));
+      for (const file of ['README.md', 'SKILL.md', 'agent-card.json', 'mcp-recipes.json']) {
+        assert.ok(entries.has(`heroes/${slug}/${file}`), `Missing heroes/${slug}/${file}`);
+      }
+      const card = JSON.parse(entries.get(`heroes/${slug}/agent-card.json`)!.toString('utf8')) as { schemaVersion: string };
+      assert.equal(card.schemaVersion, 'a2a/1.0');
+    }
+    const teamManifest = JSON.parse(entries.get('team-manifest.json')!.toString('utf8')) as {
+      schemaVersion: string;
+      heroes: Array<{ slug: string }>;
+    };
+    assert.equal(teamManifest.schemaVersion, TEAM_PACK_SCHEMA_VERSION);
+    assert.deepEqual(teamManifest.heroes.map((h) => h.slug), ['knowstor', 'legallas', 'webseidon']);
+
+    const urlsJson = JSON.parse(entries.get('urls.json')!.toString('utf8')) as Record<string, string>;
+    assert.equal(parseHeroManifest(urlsJson).entries.length, 3);
+
+    // CO-1 composition.json export includes composition.json inside colympus-team-pack.zip.
+    const webseidon = CHARACTERS.find((c) => c.slug === 'webseidon')!;
+    const comp = buildCompositionManifest(
+      evaluateComposition({
+        webseidonCharacter: webseidon,
+        characters: CHARACTERS,
+        webseidonSiteUrl: 'https://site.coloradostartups.org',
+        targets: [
+          { slug: 'knowstor', enabled: true, mcpUrl: 'https://knowstor.coloradostartups.workers.dev/mcp' },
+          { slug: 'perkules', enabled: true, mcpUrl: 'https://perkules.coloradostartups.workers.dev/mcp' },
+        ],
+      }),
+    );
+    const compPath = join(dir, 'composition.json');
+    writeFileSync(compPath, serializeCompositionManifest(comp).json, 'utf8');
+    const compOut = join(dir, 'out-comp');
+    const compExport = exportTeamPack({ manifestPath: compPath, outDir: compOut });
+    const compEntries = readZipEntries(readFileSync(compExport.zipPath));
+    assert.equal(compEntries.has('composition.json'), true);
+    assert.equal(
+      JSON.parse(compEntries.get('composition.json')!.toString('utf8')).schemaVersion,
+      'colorado-startups.composition/v1',
+    );
+    assert.equal(
+      createHash('sha256').update(buildTeamPack(parseHeroManifest(comp)).zip).digest('hex'),
+      createHash('sha256').update(compExport.pack.zip).digest('hex'),
+    );
+
+    // PRC URL blocks team pack export before creating outDir or ZIP file.
+    const badManifest = join(dir, 'prc.json');
+    writeFileSync(badManifest, JSON.stringify({ legallas: 'https://api.deepseek.com/mcp' }), 'utf8');
+    const badOut = join(dir, 'out-bad');
+    assert.throws(() => exportTeamPack({ manifestPath: badManifest, outDir: badOut }));
+    assert.equal(existsSync(badOut), false);
+    assert.equal(existsSync(join(badOut, TEAM_PACK_FILE_NAME)), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

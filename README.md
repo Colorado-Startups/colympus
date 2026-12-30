@@ -23,7 +23,7 @@ flowchart LR
 | Cross-Character Handoffs | Pass work between teammates (`Open in Desk`), isolated SHA-256 Wax Seal approvals, and 10-second Recall |
 | CO-1 Composition Linker | Link a deployed Webseidon site to `Knowstor`, `Leaderbeard`, `Perkules`, `Calendriel`, and `Guildalf` Workers with CK-3 `federation`/`embed`/`questHooks` validation, non-PRC/SSRF checks, partial-failure reporting, deterministic `composition.json` export (`save_download` + Blob fallback), and in-memory cross-Hero handoff suggestions |
 | Live Quests & XP | `createQuestEngine` progression and `#xpBadge` driven strictly by verified live desk turns, completed live handoffs, and live room-backed Legallas 4-Act milestones (`live-room:`, never Sample Mode), persisted via `state_save` |
-| Tier 5 CLI Auto-Wirer | `colympus-connect --character legallas --mcp-url https://... --client hermes` (or `--client auto`, `--list-clients`, `--confirm-endpoint-change`, powered by `@colorado-startups/ai-application-connectors@^0.3.0`; `--serve-local` for Tier 0) |
+| Tier 5 CLI Auto-Wirer | `colympus-connect --character legallas --mcp-url https://... --client hermes` (or `--manifest <urls.json\|composition.json>`, `--all --remove`, `--export-pack <dir>` emitting deterministic `colympus-team-pack.zip`, `--client auto`, `--list-clients`, `--confirm-endpoint-change`, powered by `@colorado-startups/ai-application-connectors@^0.3.0`; `--serve-local` for Tier 0) |
 | Linux Distribution | `$0` free open-source [v1.3.0 release](https://github.com/Colorado-Startups/colympus/releases/tag/v1.3.0) (`x64` and `arm64` `.AppImage`, `.deb`, and `SHA256SUMS-*.txt`, `AlwaysUnlocked`) |
 
 ## Install on Linux ($0 Free)
