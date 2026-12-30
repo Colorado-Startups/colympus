@@ -287,6 +287,7 @@ export function createHubDispatcher(config: HubDispatcherConfig): HubDispatcher 
           basePath: `/${slug}`,
           version,
           auth: { mode: 'none' },
+          cardAuthMode: effectiveMode,
           publicOrigin: config.publicOrigin,
           rateLimit: config.rateLimit,
         })
@@ -310,6 +311,9 @@ export function createHubDispatcher(config: HubDispatcherConfig): HubDispatcher 
     const pathname = url.pathname.length > 1 && url.pathname.endsWith('/')
       ? url.pathname.slice(0, -1)
       : url.pathname;
+    const normalizedRequest = pathname === url.pathname
+      ? request
+      : rewritePath(request, pathname);
 
     // 1. Hub health probe.
     if (pathname === '/health') {
@@ -367,7 +371,7 @@ export function createHubDispatcher(config: HubDispatcherConfig): HubDispatcher 
         return jsonResponse(prm, 200, undefined, { cacheControl: 'no-store' });
       }
       if (mounted.worker) {
-        return mounted.worker.handleRequest(request, runtimeCtx);
+        return mounted.worker.handleRequest(normalizedRequest, runtimeCtx);
       }
       return uniformNotFound();
     }
@@ -388,12 +392,12 @@ export function createHubDispatcher(config: HubDispatcherConfig): HubDispatcher 
       if (mounted.customHandler) {
         return await invokeCustomHandler(
           mounted.customHandler,
-          rewritePath(request, '/.well-known/agent-card.json'),
+          rewritePath(normalizedRequest, '/.well-known/agent-card.json'),
           { ...runtimeCtx, heroSlug: mounted.slug },
         );
       }
       if (mounted.worker) {
-        return mounted.worker.handleRequest(request, runtimeCtx);
+        return mounted.worker.handleRequest(normalizedRequest, runtimeCtx);
       }
       return uniformNotFound();
     }
@@ -410,7 +414,7 @@ export function createHubDispatcher(config: HubDispatcherConfig): HubDispatcher 
       if (!mounted.externalAuthGate) {
         return unconfiguredAuthResponse();
       }
-      const authResult = await mounted.externalAuthGate.authenticate(request, url);
+      const authResult = await mounted.externalAuthGate.authenticate(normalizedRequest, new URL(normalizedRequest.url));
       if (!authResult.ok) {
         const unauthRes = jsonResponse(
           { error: authResult.error ?? 'unauthorized' },
@@ -424,13 +428,13 @@ export function createHubDispatcher(config: HubDispatcherConfig): HubDispatcher 
       }
       return await invokeCustomHandler(
         mounted.customHandler,
-        rewritePath(request, '/mcp'),
+        rewritePath(normalizedRequest, '/mcp'),
         { ...runtimeCtx, auth: authResult, heroSlug: mounted.slug },
       );
     }
 
     if (mounted.worker) {
-      const response = await mounted.worker.handleRequest(request, runtimeCtx);
+      const response = await mounted.worker.handleRequest(normalizedRequest, runtimeCtx);
       if (mounted.authMode === 'oauth' && response.status === 401) {
         return rewriteOauthWwwAuthenticate(response, url.origin, mounted.slug);
       }

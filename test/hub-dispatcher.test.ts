@@ -67,7 +67,7 @@ test('standalone and Hub-routed Hero Workers pass character-kit MCP conformance'
 });
 
 test('Hub Dispatcher supports external custom standalone handlers, OAuth path-scoped PRM, and all 15 roster heroes', async () => {
-  // All 15 roster characters instantiate cleanly standalone.
+  // All 15 roster characters instantiate cleanly standalone and serve /.well-known/agent-card.json in default mode: 'none'.
   assert.equal(CHARACTERS.length, 15);
   for (const ch of CHARACTERS) {
     const worker = createStandaloneHeroWorker(ch.slug);
@@ -75,6 +75,12 @@ test('Hub Dispatcher supports external custom standalone handlers, OAuth path-sc
     assert.equal(worker.mcpPath, '/mcp');
     assert.equal(worker.agentCardPath, '/.well-known/agent-card.json');
   }
+  const defaultNoneCardRes = await createStandaloneHeroWorker('assistwen').fetch(
+    new Request('https://assistwen.coloradostartups.workers.dev/.well-known/agent-card.json'),
+  );
+  assert.equal(defaultNoneCardRes.status, 200);
+  const defaultNoneCard = await defaultNoneCardRes.json();
+  assert.deepEqual(Object.keys(defaultNoneCard.securitySchemes), ['none']);
 
   // Empty enabled list fails closed.
   assert.deepEqual(parseEnabledSlugs(''), []);
@@ -154,6 +160,11 @@ test('Hub Dispatcher supports external custom standalone handlers, OAuth path-sc
   assert.equal(prmEnabled.status, 200);
   const prmJson = await prmEnabled.json();
   assert.equal(prmJson.resource, 'https://hub.coloradostartups.workers.dev/assistwen/mcp');
+
+  const prmTrailingSlash = await oauthHub.handleRequest(
+    new Request('https://hub.coloradostartups.workers.dev/.well-known/oauth-protected-resource/assistwen/mcp/'),
+  );
+  assert.equal(prmTrailingSlash.status, 200);
 
   const prmDisabled = await oauthHub.handleRequest(
     new Request('https://hub.coloradostartups.workers.dev/.well-known/oauth-protected-resource/linken/mcp'),

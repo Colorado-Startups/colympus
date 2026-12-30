@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // Real workerd integration tests for the Colympus Hub Dispatcher Worker and shared SQLite DO scheduler.
 
-import { env, runDurableObjectAlarm } from 'cloudflare:test';
+import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import {
   createHubDispatcher,
   createStandaloneHeroWorker,
 } from '../src/dispatcher.ts';
-import workerEntry, { type HubDispatcherEnv } from '../src/index.ts';
+import workerEntry, { ColympusHubScheduler, type HubDispatcherEnv } from '../src/index.ts';
+import { createHubSchedulerController } from '../src/scheduler-do.ts';
+import {
+  getDurableObjectSqlUsage,
+  type DoAlarmStorageLike,
+} from '@colorado-startups/character-kit/worker/alarm-scheduler';
 
 const ORIGIN = 'https://hub.coloradostartups.workers.dev';
 const ASSISTWEN_AUTH = 'Bearer fixture-assistwen-bearer-value-0001';
@@ -224,17 +229,99 @@ describe('Colympus Hub Dispatcher Worker (workerd)', () => {
     );
     expect(crossBtoA.status).toBe(401);
 
-    // Enabled hero missing its bearer secret fails closed with 503
+    // Enabled hero missing its bearer secret fails closed with 503 and advertises bearer on agent card.
     const unconfiguredDispatcher = createHubDispatcher({
       enabledSlugs: ['assistwen'],
       authMode: 'bearer',
       authBySlug: {},
     });
+    const unconfCard = await unconfiguredDispatcher.handleRequest(
+      new Request(`${ORIGIN}/assistwen/.well-known/agent-card.json`),
+    );
+    expect(unconfCard.status).toBe(200);
+    const unconfCardJson = (await unconfCard.json()) as {
+      securitySchemes: Record<string, unknown>;
+    };
+    expect(Object.keys(unconfCardJson.securitySchemes)).toEqual(['bearer']);
+
     const unconfRes = await unconfiguredDispatcher.handleRequest(
       rpcPost('/assistwen/mcp', { jsonrpc: '2.0', id: 4, method: 'ping' }, ASSISTWEN_AUTH),
     );
     expect(unconfRes.status).toBe(503);
     expect(await unconfRes.json()).toEqual({ error: 'hero_auth_unconfigured' });
+
+    // Trailing-slash normalization forwards rewritten pathname to MCP and agent-card handlers.
+    const mcpSlash = await workerEntry.fetch(
+      rpcPost('/assistwen/mcp/', { jsonrpc: '2.0', id: 5, method: 'ping' }, ASSISTWEN_AUTH),
+      testEnv,
+      testCtx,
+    );
+    expect(mcpSlash.status).toBe(200);
+
+    const cardSlash = await workerEntry.fetch(
+      new Request(`${ORIGIN}/assistwen/.well-known/agent-card.json/`),
+      testEnv,
+      testCtx,
+    );
+    expect(cardSlash.status).toBe(200);
+    expect((await cardSlash.json()) as { slug: string }).toMatchObject({ slug: 'assistwen' });
+  });
+
+  it('cancels disabled hero jobs before handleAlarm without burning SQL budget or poisoning idempotency', async () => {
+    const ns = testEnv.HUB_SCHEDULER!;
+    const isolatedStub = ns.get(ns.idFromName('disabled-cancel-check')) as unknown as DurableObjectStub<ColympusHubScheduler>;
+
+    await runInDurableObject(isolatedStub, async (_instance, state) => {
+      const storage = state.storage as unknown as DoAlarmStorageLike;
+      let enabled: readonly string[] = ['assistwen'];
+      let nowMs = Date.parse('2026-12-29T18:00:00.000Z');
+      const controller = createHubSchedulerController(storage, {
+        getEnabledSlugs: () => enabled,
+        now: () => nowMs,
+      });
+      controller.init();
+
+      const scheduled = await controller.scheduleHeroJob('assistwen', {
+        taskName: 'digest',
+        intervalMs: 60_000,
+        initialDelayMs: 0,
+        idempotencyKey: 'digest-once-key',
+      });
+      expect(scheduled.ok).toBe(true);
+
+      // Disable assistwen before the alarm fires.
+      enabled = [];
+      const res = await controller.handleAlarm();
+      expect(res.ok).toBe(true);
+      expect(res.executed).toEqual([]);
+      expect(res.skipped).toEqual([]);
+      expect(controller.listHeroJobs('assistwen')).toEqual([]);
+      expect(controller.listHeroTicks('assistwen')).toEqual([]);
+      expect(await storage.getAlarm()).toBeNull();
+
+      // Zero SQL alarm budget burned and zero idempotency row poisoned.
+      const usage = getDurableObjectSqlUsage(storage, new Date(nowMs));
+      expect(usage.alarms).toBe(0);
+      const idemRows = storage.sql
+        .exec('SELECT idempotency_key FROM do_alarm_idempotency')
+        .toArray();
+      expect(idemRows).toEqual([]);
+
+      // Re-enabling assistwen allows reusing the same idempotencyKey cleanly.
+      enabled = ['assistwen'];
+      const rescheduled = await controller.scheduleHeroJob('assistwen', {
+        taskName: 'digest',
+        intervalMs: 60_000,
+        initialDelayMs: 0,
+        idempotencyKey: 'digest-once-key',
+      });
+      expect(rescheduled.ok).toBe(true);
+      expect('deduplicated' in rescheduled && rescheduled.deduplicated).toBe(false);
+      const secondRun = await controller.handleAlarm();
+      expect(secondRun.executed.length).toBe(1);
+      expect(controller.listHeroTicks('assistwen').length).toBe(1);
+      await controller.cancelHeroJob('assistwen', 'digest');
+    });
   });
 
   it('schedules, isolates, fires, and cancels shared SQLite DO alarms with 0 Cron Triggers', async () => {

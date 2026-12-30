@@ -241,15 +241,23 @@ export function createHubSchedulerController(
   async function handleAlarm(alarmInfo?: DoAlarmInfoLike) {
     init();
     const enabledSet = new Set(options.getEnabledSlugs());
-    const disabledJobsToCancel: string[] = [];
 
-    const result = await scheduler.handleAlarm(
+    // Cancel disabled or malformed jobs BEFORE calling scheduler.handleAlarm so they
+    // never burn CFG-7 SQL budget, mark executed, or poison 24h do_alarm_idempotency.
+    const activeJobs = scheduler.listJobs({ enabledOnly: true });
+    for (const job of activeJobs) {
+      const parsed = parseScopedHeroJob(job.jobId);
+      if (!parsed || !enabledSet.has(parsed.heroSlug)) {
+        await scheduler.cancelJob(job.jobId);
+      }
+    }
+
+    return scheduler.handleAlarm(
       {
         '*': async (execCtx) => {
           const parsed = parseScopedHeroJob(execCtx.jobId);
           if (!parsed || !enabledSet.has(parsed.heroSlug)) {
-            disabledJobsToCancel.push(execCtx.jobId);
-            return { skipped: true, reason: 'hero_disabled' };
+            throw new Error(`Hero Agent is disabled for job ${execCtx.jobId}`);
           }
           const executedAtMs = nowFn();
           const payloadJson = JSON.stringify(execCtx.payload ?? {});
@@ -288,21 +296,6 @@ export function createHubSchedulerController(
       },
       alarmInfo,
     );
-
-    for (const jobId of disabledJobsToCancel) {
-      await scheduler.cancelJob(jobId);
-    }
-
-    if (disabledJobsToCancel.length > 0) {
-      const sync = await scheduler.syncAlarm({ force: true });
-      return {
-        ...result,
-        nextAlarmAtMs: sync.nextAlarmAtMs,
-        alarmAction: sync.action,
-      };
-    }
-
-    return result;
   }
 
   return Object.freeze({

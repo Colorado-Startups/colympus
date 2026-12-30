@@ -9,6 +9,7 @@ import {
   createMcpWorkerHandler,
   jsonResponse,
   type AuthGateConfig,
+  type AuthMode,
   type McpToolDefinition,
   type RateLimitConfig,
 } from '@colorado-startups/character-kit/worker';
@@ -39,6 +40,8 @@ export interface StandaloneHeroWorkerOptions {
   readonly basePath?: string;
   readonly version?: string;
   readonly auth?: AuthGateConfig;
+  /** Optional auth mode advertised on A2A Agent Card when serving card-only (e.g. unconfigured hero). */
+  readonly cardAuthMode?: AuthMode;
   readonly extraTools?: readonly McpToolDefinition[];
   readonly publicOrigin?: string;
   readonly rateLimit?: RateLimitConfig | false;
@@ -108,11 +111,10 @@ function resolveHeroMetadata(slugOrMeta: string | HubHeroMetadata): HubHeroMetad
   return slugOrMeta;
 }
 
-function resolveAuthSchemes(auth: AuthGateConfig | undefined): readonly string[] {
-  const mode = auth?.mode ?? 'none';
+function resolveAuthSchemes(mode: AuthMode): readonly string[] {
   if (mode === 'oauth') return Object.freeze(['oauth2']);
   if (mode === 'bearer') return Object.freeze(['bearer']);
-  return Object.freeze([]);
+  return Object.freeze(['none']);
 }
 
 function buildBuiltinHeroTools(
@@ -293,7 +295,7 @@ export function createStandaloneHeroWorker(
   const agentCardPath = `${basePath}/.well-known/agent-card.json`;
   const publicOrigin = options.publicOrigin ? normalizeHttpsOrigin(options.publicOrigin) : undefined;
   const auth = options.auth ?? { mode: 'none' };
-  const authSchemes = resolveAuthSchemes(auth);
+  const authSchemes = resolveAuthSchemes(options.cardAuthMode ?? auth.mode ?? 'none');
 
   const getScheduler = (runtimeCtx: Record<string, unknown>): HeroSchedulerClient | null => {
     if (typeof options.schedulerResolver === 'function') {
