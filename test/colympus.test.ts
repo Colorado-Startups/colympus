@@ -5026,6 +5026,54 @@ test('Direct Desk transcript export records per-turn provenance and never mislab
     assert.ok(mixedExports[0]!.includes(`### ${hero.name} (\`sample\`)`));
     assert.ok(mixedExports[0]!.includes(`### ${hero.name} (\`anthropic\` / \`claude-sonnet-4-5\`)`));
     assert.equal(mixedExports[0]!.includes('openai'), false);
+
+    // Part 3: Rejected >32 KiB live prompt and failed live call must NOT credit requested model.
+    const errDom = createFakeDom(deskDomIds);
+    Object.defineProperty(globalThis, 'document', { value: errDom.doc, configurable: true });
+    const errExports: string[] = [];
+    const errIpc = {
+      saveDownload: async (_name: string, bytes: Uint8Array) => {
+        errExports.push(new TextDecoder().decode(bytes));
+        return '/tmp/err.md';
+      },
+      secretSet: async () => {},
+      characterDeskChat: async () => {
+        throw new Error('simulated upstream error');
+      },
+    };
+    const errProvider = errDom.byId.get('deskProviderSelect')!;
+    const errPrompt = errDom.byId.get('deskPromptInput')!;
+    const errForm = errDom.byId.get('deskForm')!;
+    const errExportBtn = errDom.byId.get('deskExportBtn')!;
+    errProvider.value = 'sample';
+
+    initDesk({
+      ipc: errIpc as unknown as Parameters<typeof initDesk>[0]['ipc'],
+      initialCharacter: hero,
+      initialUnlocked: true,
+      initialState: { consentedProviders: ['anthropic'] },
+      nowIso: () => '2026-12-30T14:22:33.000Z',
+    });
+
+    errProvider.value = 'anthropic';
+    errProvider.dispatch('change');
+    errPrompt.value = 'a'.repeat(33_000);
+    errForm.dispatch('submit', { preventDefault: () => {} });
+    await new Promise((r) => setTimeout(r, 15));
+
+    errPrompt.value = 'short prompt that fails';
+    errForm.dispatch('submit', { preventDefault: () => {} });
+    await new Promise((r) => setTimeout(r, 15));
+
+    errExportBtn.dispatch('click');
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(errExports.length, 1);
+    assert.ok(errExports[0]!.includes('- **Mode:** `sample`'));
+    assert.ok(errExports[0]!.includes('- **Model:** `sample`'));
+    assert.equal(errExports[0]!.includes('anthropic'), false);
+    assert.equal(errExports[0]!.includes('claude-sonnet-4-5'), false);
+    assert.ok(errExports[0]!.includes('Desk error: Prompt exceeds the 32 KiB limit'));
+    assert.ok(errExports[0]!.includes('Desk error: simulated upstream error'));
   } finally {
     if (prevDoc === undefined) {
       delete (globalThis as { document?: Document }).document;

@@ -797,7 +797,7 @@ test('Creative Terrace hides and disables native OAuth actions when __COLYMPUS_S
     await flushAsync();
     assert.equal(hfConnectCalls, 0);
 
-    // Explicit nativeOAuthEnabled: false works even without window.__COLYMPUS_STORE_ADAPTER__.
+    // Explicit nativeOAuthEnabled: false without onProxyUrlReady hides the dead proxy URL input too.
     Object.defineProperty(globalThis, 'window', { value: {}, configurable: true });
     const explicitRoot = new FakeEl('section');
     const explicitCtrl = createCreativeTerraceController({
@@ -808,7 +808,12 @@ test('Creative Terrace hides and disables native OAuth actions when __COLYMPUS_S
     explicitCtrl.render(magelin);
     assert.equal(explicitRoot.findById('ctCfConnectBtn')!.hidden, true);
     assert.equal(explicitRoot.findById('ctCfConnectBtn')!.disabled, true);
-    assert.ok(explicitRoot.findById('ctCfStoreGuidance'));
+    assert.equal(explicitRoot.findById('ctCfProxyUrlInput'), undefined);
+    assert.equal(explicitRoot.findById('ctCfSaveProxyUrlBtn'), undefined);
+    const explicitGuidance = explicitRoot.findById('ctCfStoreGuidance');
+    assert.ok(explicitGuidance);
+    assert.match(explicitGuidance.textContent, /HTTPS Remote \/mcp/);
+    assert.equal(explicitGuidance.textContent.includes('paste its HTTPS proxy URL below'), false);
   } finally {
     if (prevDoc === undefined) {
       delete (globalThis as { document?: Document }).document;

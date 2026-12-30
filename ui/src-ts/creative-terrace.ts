@@ -614,7 +614,9 @@ export function createCreativeTerraceController(
       const guidance = makeEl(
         'p',
         'consent-copy',
-        'Native Cloudflare PKCE OAuth is unavailable in this sandboxed build. Deploy your proxy Worker externally via CLI and paste its HTTPS proxy URL below, or use an HTTPS Remote /mcp URL in the Setup Wizard.',
+        onProxyUrlReady
+          ? 'Native Cloudflare PKCE OAuth is unavailable in this sandboxed build. Deploy your proxy Worker externally via CLI and paste its HTTPS proxy URL below, or use an HTTPS Remote /mcp URL in the Setup Wizard.'
+          : 'Native Cloudflare PKCE OAuth is unavailable in this sandboxed build. Deploy your proxy Worker externally via CLI and connect using its HTTPS Remote /mcp URL in the Setup Wizard.',
       );
       guidance.id = 'ctCfStoreGuidance';
       pane.appendChild(guidance);
@@ -794,35 +796,37 @@ export function createCreativeTerraceController(
     deployActions.append(deployBtn, nextBtn);
     pane.appendChild(deployActions);
 
-    const urlField = makeEl('label', 'terrace-field');
-    urlField.appendChild(makeEl('span', undefined, 'Existing Proxy Worker HTTPS URL (optional, if deployed via CLI)'));
-    const urlRow = makeEl('div', 'terrace-actions');
-    const urlInput = makeEl('input', 'input');
-    urlInput.type = 'url';
-    urlInput.id = 'ctCfProxyUrlInput';
-    urlInput.value = cfProxyUrlInputVal;
-    urlInput.placeholder = 'https://colympus-creative-proxy.your-subdomain.workers.dev';
-    urlInput.addEventListener('input', () => {
-      cfProxyUrlInputVal = urlInput.value;
-    });
-    const saveUrlBtn = makeEl('button', 'btn btn-ghost', 'Use Proxy URL');
-    saveUrlBtn.type = 'button';
-    saveUrlBtn.id = 'ctCfSaveProxyUrlBtn';
-    saveUrlBtn.addEventListener('click', () => {
-      const valid = validateProxyUrl(cfProxyUrlInputVal);
-      if (!valid) {
-        setStatus('warn', 'Enter a valid https:// Worker proxy URL with no embedded credentials.');
-      } else {
-        cfProxyUrl = valid;
-        cfProxyUrlInputVal = valid;
-        onProxyUrlReady?.(valid);
-        setStatus('ok', `Using Cloudflare Worker proxy ${valid}.`);
-      }
-      rerender();
-    });
-    urlRow.append(urlInput, saveUrlBtn);
-    urlField.appendChild(urlRow);
-    pane.appendChild(urlField);
+    if (nativeOAuthEnabled || onProxyUrlReady) {
+      const urlField = makeEl('label', 'terrace-field');
+      urlField.appendChild(makeEl('span', undefined, 'Existing Proxy Worker HTTPS URL (optional, if deployed via CLI)'));
+      const urlRow = makeEl('div', 'terrace-actions');
+      const urlInput = makeEl('input', 'input');
+      urlInput.type = 'url';
+      urlInput.id = 'ctCfProxyUrlInput';
+      urlInput.value = cfProxyUrlInputVal;
+      urlInput.placeholder = 'https://colympus-creative-proxy.your-subdomain.workers.dev';
+      urlInput.addEventListener('input', () => {
+        cfProxyUrlInputVal = urlInput.value;
+      });
+      const saveUrlBtn = makeEl('button', 'btn btn-ghost', 'Use Proxy URL');
+      saveUrlBtn.type = 'button';
+      saveUrlBtn.id = 'ctCfSaveProxyUrlBtn';
+      saveUrlBtn.addEventListener('click', () => {
+        const valid = validateProxyUrl(cfProxyUrlInputVal);
+        if (!valid) {
+          setStatus('warn', 'Enter a valid https:// Worker proxy URL with no embedded credentials.');
+        } else {
+          cfProxyUrl = valid;
+          cfProxyUrlInputVal = valid;
+          onProxyUrlReady?.(valid);
+          setStatus('ok', `Using Cloudflare Worker proxy ${valid}.`);
+        }
+        rerender();
+      });
+      urlRow.append(urlInput, saveUrlBtn);
+      urlField.appendChild(urlRow);
+      pane.appendChild(urlField);
+    }
 
     if (cfProxyUrl) {
       pane.appendChild(makeEl('p', 'terrace-status', `Active proxy: ${cfProxyUrl}`));

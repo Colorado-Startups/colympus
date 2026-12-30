@@ -1044,11 +1044,13 @@ export function createLegallasRoomWizardController(opts: {
     pane.appendChild(actions);
 
     const gates: string[] = [];
-    if (!bundlesConfigured) {
+    if (!nativeOAuthEnabled) {
+      gates.push('Native Cloudflare deploy is unavailable in this sandboxed build; connect via an HTTPS Remote /mcp URL in the Setup Wizard.');
+    } else if (!bundlesConfigured) {
       gates.push('Verified LG-3 Worker bundles (legallas_web, legallas_mcp, legallas_backup) are not loaded in this build (set COLYMPUS_LEGALLAS_BUNDLE_DIR).');
     }
     if (!disclosureAccepted) gates.push('Tick the non-lawyer acknowledgement above.');
-    if (cfTokenState !== 'active') gates.push('Connect Cloudflare in Step 1.');
+    if (nativeOAuthEnabled && cfTokenState !== 'active') gates.push('Connect Cloudflare in Step 1.');
     if (!authReadiness.ready) gates.push('Save RESEND_API_KEY or complete one OIDC provider in Step 2.');
     if (buildError) gates.push(buildError);
     if (gates.length > 0) {

@@ -188,7 +188,10 @@ export function formatTranscriptMarkdown(options: FormatTranscriptMarkdownOption
     modeHeader = `\`${provenancePairs[0]!.mode}\``;
     modelHeader = `\`${provenancePairs[0]!.model}\``;
   } else if (provenancePairs.length > 1) {
-    modeHeader = `\`mixed\` (${uniqueModes.map((m) => `\`${m}\``).join(', ')})`;
+    modeHeader =
+      uniqueModes.length === 1
+        ? `\`${uniqueModes[0]}\``
+        : `\`mixed\` (${uniqueModes.map((m) => `\`${m}\``).join(', ')})`;
     modelHeader = '`varies by turn`';
   }
 
@@ -462,7 +465,7 @@ export function initDesk(opts: {
     role: 'user' | 'assistant',
     text: string,
     provenance?: { mode?: DeskMode; model?: string },
-  ): void => {
+  ): TranscriptEntry => {
     const entries = ensureTranscript(character);
     const entry: TranscriptEntry = { role, text };
     if (provenance?.mode) entry.mode = provenance.mode;
@@ -472,7 +475,7 @@ export function initDesk(opts: {
       entries.splice(0, entries.length - MAX_TRANSCRIPT_ENTRIES);
     }
     if (character.slug !== activeCharacter.slug) {
-      return;
+      return entry;
     }
     appendBubble(transcript, role, text);
     while (transcript.children.length > MAX_TRANSCRIPT_ENTRIES) {
@@ -486,6 +489,7 @@ export function initDesk(opts: {
         break;
       }
     }
+    return entry;
   };
 
   const renderActiveTranscript = (): void => {
@@ -873,7 +877,6 @@ export function initDesk(opts: {
         targetCharacter,
         'assistant',
         `${targetCharacter.name} Desk error: Prompt exceeds the 32 KiB limit (${promptBytes} bytes). Edit your draft above before resending.`,
-        turnProvenance,
       );
       return;
     }
@@ -881,9 +884,9 @@ export function initDesk(opts: {
     promptInput.value = '';
     draftsBySlug.delete(activeCharacter.slug);
     emitState();
-    pushTranscript(targetCharacter, 'user', prompt, turnProvenance);
 
     if (!isLiveRequest) {
+      pushTranscript(targetCharacter, 'user', prompt, turnProvenance);
       const preview = getSampleReply(targetCharacter, prompt);
       const prefix = !isUnlocked && mode !== 'sample'
         ? `[Sample Mode: unlock ${targetCharacter.name} for live keys] `
@@ -893,6 +896,7 @@ export function initDesk(opts: {
       return;
     }
 
+    const userEntry = pushTranscript(targetCharacter, 'user', prompt);
     const cloudConsentGranted = isCloudProvider(mode) ? consentedProviders.has(mode) : false;
     const scopeKey = `${targetCharacter.slug}:${mode}`;
     const resetEpoch = resetEpochBySlug.get(targetCharacter.slug) ?? 0;
@@ -913,6 +917,10 @@ export function initDesk(opts: {
       });
       if ((resetEpochBySlug.get(targetCharacter.slug) ?? 0) !== resetEpoch) {
         return;
+      }
+      if (userEntry) {
+        userEntry.mode = turnProvenance.mode;
+        userEntry.model = turnProvenance.model;
       }
       lastReply = res.reply;
       const updatedTurns: DeskMessage[] = [
@@ -939,7 +947,6 @@ export function initDesk(opts: {
         targetCharacter,
         'assistant',
         `${targetCharacter.name} Desk error: ${err instanceof Error ? err.message : String(err)}`,
-        turnProvenance,
       );
     }
   });
