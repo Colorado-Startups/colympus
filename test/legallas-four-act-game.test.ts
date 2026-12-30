@@ -300,6 +300,12 @@ test('Act C evaluates Angel, Seed VC, and Venture Debt diligence simulator with 
   assert.equal(holidayFormD.rawDay15, '2026-12-25');
   assert.equal(holidayFormD.dueDate, '2026-12-28');
   assert.equal(holidayFormD.shifted, true);
+  // D.C. Emancipation Day (Thu 2026-04-16) is NOT a federal 5 U.S.C. 6103(a) holiday for SEC Form D
+  const apr16FormD = calculateFormDDeadline('2026-04-01');
+  assert.ok(apr16FormD);
+  assert.equal(apr16FormD.rawDay15, '2026-04-16');
+  assert.equal(apr16FormD.dueDate, '2026-04-16');
+  assert.equal(apr16FormD.shifted, false);
 
   const angel = evaluateActCFundraising({ ...sample.actC, track: 'angel', firstSaleDate: '2026-12-01' });
   assert.equal(angel.formDDueDate, '2026-12-16');
@@ -685,6 +691,16 @@ test('Legallas 4-Act UI panel stays hidden for other heroes, works offline in Sa
       } as unknown as LegallasWizardStateSnapshot['deployedResult'],
     });
     assert.equal(game.getState().state.roomOrigin, secondOrigin);
+    assert.equal(game.getState().state.liveRoomSyncedAt, null);
+    assert.equal(game.getState().state.syncedEndpoints.length, 0);
+
+    // Teardown (deployedResult = null) clears roomOrigin, atelierUrl, liveRoomSyncedAt, and syncedEndpoints
+    game.setWizardState({
+      ...wizardState,
+      deployedResult: null,
+    });
+    assert.equal(game.getState().state.roomOrigin, null);
+    assert.equal(game.getState().state.atelierUrl, null);
     assert.equal(game.getState().state.liveRoomSyncedAt, null);
     assert.equal(game.getState().state.syncedEndpoints.length, 0);
   });

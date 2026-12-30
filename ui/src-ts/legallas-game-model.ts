@@ -17,7 +17,6 @@ import {
   SECTION_83B_DAYS,
   addCalendarDays,
   calculateSection83bDeadline,
-  isWeekendOrLegalHolidayMs,
   parseIsoDayMs,
   type Section83bCalculationResult,
 } from '@colorado-startups/startup-legal-templates/section-83b';
@@ -438,9 +437,61 @@ export interface FormDDeadlineResult {
   readonly shiftDays: number;
 }
 
+function observedFixedHolidayMs(year: number, month: number, day: number): number {
+  const dayMs = 86_400_000;
+  const ms = Date.UTC(year, month - 1, day);
+  const dow = new Date(ms).getUTCDay();
+  if (dow === 6) return ms - dayMs;
+  if (dow === 0) return ms + dayMs;
+  return ms;
+}
+
+function nthWeekdayMs(year: number, month: number, weekday: number, nth: number): number {
+  const firstDow = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+  const offset = (weekday - firstDow + 7) % 7;
+  return Date.UTC(year, month - 1, 1 + offset + (nth - 1) * 7);
+}
+
+function lastWeekdayMs(year: number, month: number, weekday: number): number {
+  const lastDate = new Date(Date.UTC(year, month, 0));
+  const offset = (lastDate.getUTCDay() - weekday + 7) % 7;
+  return lastDate.getTime() - offset * 86_400_000;
+}
+
+function secFederalHolidaysForYear(year: number): Set<number> {
+  // 11 federal public holidays under 5 U.S.C. 6103(a) (excludes D.C.-only Emancipation Day and Inauguration Day).
+  return new Set<number>([
+    observedFixedHolidayMs(year, 1, 1), // New Year's Day
+    nthWeekdayMs(year, 1, 1, 3), // Martin Luther King Jr. Day
+    nthWeekdayMs(year, 2, 1, 3), // Washington's Birthday
+    lastWeekdayMs(year, 5, 1), // Memorial Day
+    observedFixedHolidayMs(year, 6, 19), // Juneteenth
+    observedFixedHolidayMs(year, 7, 4), // Independence Day
+    nthWeekdayMs(year, 9, 1, 1), // Labor Day
+    nthWeekdayMs(year, 10, 1, 2), // Columbus Day
+    observedFixedHolidayMs(year, 11, 11), // Veterans Day
+    nthWeekdayMs(year, 11, 4, 4), // Thanksgiving Day
+    observedFixedHolidayMs(year, 12, 25), // Christmas Day
+  ]);
+}
+
+function isSecNonBusinessDayMs(ms: number): boolean {
+  const dt = new Date(ms);
+  const dow = dt.getUTCDay();
+  if (dow === 0 || dow === 6) return true;
+  const year = dt.getUTCFullYear();
+  if (secFederalHolidaysForYear(year).has(ms)) return true;
+  // Dec 31 observes next year's Jan 1 New Year's Day when Jan 1 falls on Saturday.
+  if (dt.getUTCMonth() === 11 && dt.getUTCDate() === 31 && secFederalHolidaysForYear(year + 1).has(ms)) {
+    return true;
+  }
+  return false;
+}
+
 /**
- * Computes the 15-day SEC Form D filing deadline, rolling weekends and federal holidays
- * forward to the next SEC business day under 17 CFR 230.503(a)(1) and 17 CFR 230.100.
+ * Computes the 15-day SEC Form D filing deadline, rolling weekends and the 11 federal
+ * holidays under 5 U.S.C. 6103(a) forward to the next SEC/EDGAR business day under
+ * 17 CFR 230.503(a)(1) (excludes D.C. Emancipation Day Apr 16).
  */
 export function calculateFormDDeadline(firstSaleDate: string): FormDDeadlineResult | null {
   const clean = firstSaleDate.trim();
@@ -452,7 +503,7 @@ export function calculateFormDDeadline(firstSaleDate: string): FormDDeadlineResu
   if (rawMs === null) return null;
   const dayMs = 86_400_000;
   let dueMs = rawMs;
-  while (isWeekendOrLegalHolidayMs(dueMs)) dueMs += dayMs;
+  while (isSecNonBusinessDayMs(dueMs)) dueMs += dayMs;
   const dueDate = new Date(dueMs).toISOString().slice(0, 10);
   const shiftDays = Math.round((dueMs - rawMs) / dayMs);
   return {
@@ -948,7 +999,7 @@ export function mergeLiveRoomSnapshot(
   );
 
   const originChanged = derived?.origin !== undefined && derived.origin !== state.roomOrigin;
-  const originCleared = wizardWebUrl !== null && derived === null;
+  const originCleared = derived === null && (wizardWebUrl !== null || Boolean(input.wizardState));
   const baseState = originChanged || originCleared
     ? {
         ...createBlankLiveLegallasGameState(),
@@ -993,7 +1044,9 @@ export function mergeLiveRoomSnapshot(
   let counselRoomIsolated = baseState.actD.counselRoomIsolated;
   let dealRoomIsolated = baseState.actC.dealRoomIsolated;
 
-  const syncedSet = new Set<LiveAtelierEndpointKey>(baseState.syncedEndpoints);
+  const syncedSet = new Set<LiveAtelierEndpointKey>(
+    input.atelierApi ? [] : baseState.syncedEndpoints,
+  );
 
   const profile = input.atelierApi?.startupProfile;
   if (profile) {
@@ -1069,9 +1122,11 @@ export function mergeLiveRoomSnapshot(
     roomOrigin,
     atelierUrl,
     liveRoomSyncedAt:
-      input.syncedAt ?? (input.atelierApi && syncedEndpoints.length > baseState.syncedEndpoints.length
+      input.syncedAt ?? (input.atelierApi && syncedEndpoints.length > 0
         ? new Date().toISOString()
-        : baseState.liveRoomSyncedAt),
+        : input.atelierApi
+          ? null
+          : baseState.liveRoomSyncedAt),
     syncedEndpoints,
     actA: {
       healthVerified,
