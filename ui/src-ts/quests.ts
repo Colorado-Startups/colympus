@@ -176,6 +176,9 @@ export interface ColympusQuestController {
   recordCompletedHandoff(input: CompletedHandoffQuestInput): QuestAdvanceResult;
   recordLiveRoomAct(input: LiveRoomActQuestInput): QuestAdvanceResult;
   recordSignedQuestEvidence(input: SignedQuestEvidenceInput): Promise<SignedQuestAdvanceResult>;
+  filterCompleted(
+    completed?: Record<string, { completedAt?: string; evidence?: string }>,
+  ): PersistedQuestProgress;
   replaceCompleted(
     completed?: Record<string, { completedAt?: string; evidence?: string }>,
   ): QuestProgressSnapshot;
@@ -760,6 +763,26 @@ export function createColympusQuestController(opts: {
         issuer: verified.claims.iss,
         kid: verified.kid,
       };
+    },
+    filterCompleted(
+      completed?: Record<string, { completedAt?: string; evidence?: string }>,
+    ): PersistedQuestProgress {
+      const tempEngine = createQuestEngine(
+        definitions.map((q) => ({ id: q.id, xp: q.xp })),
+        {
+          xpPerLevel,
+          demoMode,
+          completed: sanitizeCompletedEntries(completed),
+        },
+      );
+      const out: Record<string, PersistedQuestCompletion> = {};
+      for (const [questId, entry] of Object.entries(tempEngine.snapshot().completed)) {
+        out[questId] = {
+          completedAt: entry.completedAt,
+          evidence: entry.evidence,
+        };
+      }
+      return { completed: out };
     },
     replaceCompleted(
       completed?: Record<string, { completedAt?: string; evidence?: string }>,

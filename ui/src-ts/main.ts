@@ -25,10 +25,7 @@ import {
   type CompositionHandoffSuggestion,
   type RecalledHandoffDraft,
 } from './handoffs.ts';
-import {
-  hasConfirmedClientForEndpoint,
-  invalidateStaleConfirmationsForSlug,
-} from './ai-client-wiring.ts';
+import { hasConfirmedClientForEndpoint } from './ai-client-wiring.ts';
 import { createLegallasFourActGameController } from './legallas-four-act-game.ts';
 import {
   createLegallasRoomWizardController,
@@ -41,6 +38,7 @@ import { createColympusQuestController, renderXpBadge } from './quests.ts';
 import {
   bindWorkspaceConfigControls,
   createColympusStateStore,
+  mergeImportedWorkspaceWithLocalConfirmations,
   validatePersistedMcpUrl,
 } from './state.ts';
 import type { UiRosterManifest } from './types.ts';
@@ -751,54 +749,51 @@ async function boot(): Promise<void> {
       };
     },
     onApplyImportedState: async (imported) => {
+      const nextActiveSlug = (characters.find((c) => c.slug === imported.activeSlug) ?? characters[0]).slug;
+      const verifiedQuestProgress = questController.filterCompleted(imported.questProgress.completed);
+      const merged = mergeImportedWorkspaceWithLocalConfirmations({
+        imported,
+        resolvedActiveSlug: nextActiveSlug,
+        localConfirmations: getWizardConfirmations(),
+        validSlugs: characters.map((c) => c.slug),
+        verifiedQuestProgress,
+      });
+
       for (const key of Object.keys(persistedWizardUrls)) {
         delete persistedWizardUrls[key];
       }
-      for (const [slug, url] of Object.entries(imported.wizardUrlsBySlug)) {
+      for (const [slug, url] of Object.entries(merged.state.wizardUrlsBySlug)) {
         persistedWizardUrls[slug] = url;
       }
       seedWizardUrls(persistedWizardUrls);
       legallasGame.setProbeResult(null);
-      let localConfirmations = { ...getWizardConfirmations() };
-      for (const character of characters) {
-        localConfirmations = invalidateStaleConfirmationsForSlug(
-          localConfirmations,
-          character.slug,
-          persistedWizardUrls[character.slug] ?? null,
-        );
-      }
-      for (const slug of Object.keys(localConfirmations)) {
-        if (!Object.hasOwn(persistedWizardUrls, slug)) {
-          delete localConfirmations[slug];
-        }
-      }
-      seedWizardConfirmations(localConfirmations);
+      seedWizardConfirmations(merged.localConfirmations);
       legallasGame.setConfiguredMcpUrl(persistedWizardUrls.legallas ?? null);
       legallasGame.setAiClientConnected(
         hasConfirmedClientForEndpoint(
-          localConfirmations,
+          merged.localConfirmations,
           'legallas',
           persistedWizardUrls.legallas ?? null,
         ),
       );
       desk.applyPersistedState({
-        provider: imported.deskProvider,
-        customModelsByProvider: imported.customModelsByProvider,
+        provider: merged.state.deskProvider,
+        customModelsByProvider: merged.state.customModelsByProvider,
         consentedProviders: [],
-        draftsBySlug: imported.deskDraftsBySlug,
+        draftsBySlug: merged.state.deskDraftsBySlug,
       });
-      const nextQuestSnap = questController.replaceCompleted(imported.questProgress.completed);
+      const nextQuestSnap = questController.replaceCompleted(merged.state.questProgress.completed);
       renderXpBadge(xpBadge, nextQuestSnap);
       handoffDraftsBySlug.clear();
-      for (const [slug, entry] of Object.entries(imported.handoffDraftsBySlug)) {
+      for (const [slug, entry] of Object.entries(merged.state.handoffDraftsBySlug)) {
         handoffDraftsBySlug.set(slug, { to: entry.to, summary: entry.summary });
       }
       recalledDrafts.splice(
         0,
         recalledDrafts.length,
-        ...imported.recalledDrafts.map((d) => ({ ...d })),
+        ...merged.state.recalledDrafts.map((d) => ({ ...d })),
       );
-      activeSlug = (characters.find((c) => c.slug === imported.activeSlug) ?? characters[0]).slug;
+      activeSlug = nextActiveSlug;
       selectActiveCharacter();
       const restoredHandoffDraft = handoffDraftsBySlug.get(activeSlug);
       if (restoredHandoffDraft) {
@@ -809,12 +804,7 @@ async function boot(): Promise<void> {
       } else {
         handoffSummary.value = '';
       }
-      stateStore.scheduleSave({
-        ...imported,
-        activeSlug,
-        aiClientConfirmations: localConfirmations,
-        questProgress: questController.toPersisted(),
-      });
+      stateStore.scheduleSave(merged.state);
       await stateStore.flush();
       return { appliedQuestCount: nextQuestSnap.completedCount };
     },

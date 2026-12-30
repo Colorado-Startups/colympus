@@ -6331,3 +6331,124 @@ test('workspace config controls handle saveDownload, Blob fallback, import succe
     }
   }
 });
+
+test('mergeImportedWorkspaceWithLocalConfirmations rejects near-limit overflow atomically and preserves drafts + matching confirmations within budget', async () => {
+  const {
+    createColympusStateStore,
+    DEFAULT_PERSISTED_STATE,
+    MAX_STATE_BYTES,
+    mergeImportedWorkspaceWithLocalConfirmations,
+  } = await import('../ui/src-ts/state.ts');
+  const { createColympusQuestController } = await import('../ui/src-ts/quests.ts');
+
+  const legallasUrl = 'https://legallas.coloradostartups.workers.dev/mcp';
+  const localConfs = {
+    legallas: {
+      hermes: {
+        clientId: 'hermes',
+        confirmedEndpoint: legallasUrl,
+        confirmedAt: '2026-12-30T10:00:00Z',
+        mode: 'auto_file' as const,
+      },
+      goose: {
+        clientId: 'goose',
+        confirmedEndpoint: legallasUrl,
+        confirmedAt: '2026-12-30T10:01:00Z',
+        mode: 'auto_file' as const,
+      },
+    },
+    linken: {
+      hermes: {
+        clientId: 'hermes',
+        confirmedEndpoint: 'https://linken.coloradostartups.workers.dev/mcp',
+        confirmedAt: '2026-12-30T10:02:00Z',
+        mode: 'auto_file' as const,
+      },
+    },
+    assistwen: {
+      hermes: {
+        clientId: 'hermes',
+        confirmedEndpoint: 'https://assistwen.coloradostartups.workers.dev/mcp',
+        confirmedAt: '2026-12-30T10:03:00Z',
+        mode: 'auto_file' as const,
+      },
+    },
+  };
+
+  const questCtrl = createColympusQuestController({ manifest: ROSTER_MANIFEST });
+  const verifiedQuestProgress = questCtrl.filterCompleted({
+    'knowstor-q1': {
+      completedAt: '2026-12-30T10:00:00Z',
+      evidence: 'live-desk:knowstor:ollama_local:llama3.2',
+    },
+    'fake-q1': {
+      completedAt: '2026-12-30T10:01:00Z',
+      evidence: 'live-desk:fake:ollama_local:llama3.2',
+    },
+  });
+  assert.deepEqual(Object.keys(verifiedQuestProgress.completed), ['knowstor-q1']);
+
+  const baseState = {
+    ...DEFAULT_PERSISTED_STATE,
+    activeSlug: 'legallas',
+    wizardUrlsBySlug: {
+      legallas: legallasUrl,
+      linken: 'https://different-linken.coloradostartups.workers.dev/mcp',
+    },
+    deskDraftsBySlug: { legallas: 'Short draft' },
+    questProgress: verifiedQuestProgress,
+  };
+  const emptyOverhead = Buffer.byteLength(JSON.stringify({ ...baseState, deskDraftsBySlug: { legallas: '' } }), 'utf8');
+  const nearLimitDraft = 'x'.repeat(MAX_STATE_BYTES - emptyOverhead - 80);
+  const nearLimitState = {
+    ...baseState,
+    deskDraftsBySlug: { legallas: nearLimitDraft },
+  };
+  assert.ok(Buffer.byteLength(JSON.stringify(nearLimitState), 'utf8') <= MAX_STATE_BYTES);
+
+  // Near-limit backup + matching local confirmations exceeding MAX_STATE_BYTES must throw RangeError before mutation.
+  assert.throws(
+    () =>
+      mergeImportedWorkspaceWithLocalConfirmations({
+        imported: nearLimitState,
+        resolvedActiveSlug: 'legallas',
+        localConfirmations: localConfs,
+        validSlugs: CHARACTERS.map((c) => c.slug),
+        verifiedQuestProgress,
+      }),
+    RangeError,
+  );
+
+  // Within-budget merge retains only matching legallas confirmations, drops changed/removed slugs, and persists drafts intact.
+  const withinBudget = {
+    ...baseState,
+    deskDraftsBySlug: { legallas: 'Keep intact after restart' },
+  };
+  const merged = mergeImportedWorkspaceWithLocalConfirmations({
+    imported: withinBudget,
+    resolvedActiveSlug: 'legallas',
+    localConfirmations: localConfs,
+    validSlugs: CHARACTERS.map((c) => c.slug),
+    verifiedQuestProgress,
+  });
+  assert.deepEqual(Object.keys(merged.localConfirmations), ['legallas']);
+  assert.deepEqual(Object.keys(merged.localConfirmations.legallas ?? {}).sort(), ['goose', 'hermes']);
+
+  let storedJson: string | null = null;
+  const store = createColympusStateStore(
+    {
+      stateLoad: async () => storedJson,
+      stateSave: async (raw: string) => {
+        storedJson = raw;
+      },
+    } as unknown as Parameters<typeof createColympusStateStore>[0],
+    5,
+  );
+  await store.load();
+  store.scheduleSave(merged.state);
+  await store.flush();
+  const reloaded = await store.load();
+  assert.equal(reloaded.deskDraftsBySlug.legallas, 'Keep intact after restart');
+  assert.deepEqual(Object.keys(reloaded.aiClientConfirmations), ['legallas']);
+  assert.deepEqual(Object.keys(reloaded.questProgress.completed), ['knowstor-q1']);
+});

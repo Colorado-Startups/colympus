@@ -4,6 +4,7 @@ import {
   type DeskProvider,
 } from '@colorado-startups/character-kit/app';
 import {
+  invalidateStaleConfirmationsForSlug,
   sanitizeAiClientConfirmations,
   type AiClientConfirmationState,
 } from './ai-client-wiring.ts';
@@ -608,6 +609,43 @@ export function parsePortableWorkspace(
     strippedConsentCount,
     rejectedUrlSlugs,
   };
+}
+
+export function mergeImportedWorkspaceWithLocalConfirmations(opts: {
+  imported: PersistedColympusState;
+  resolvedActiveSlug: string;
+  localConfirmations: AiClientConfirmationState;
+  validSlugs: readonly string[];
+  verifiedQuestProgress: PersistedQuestProgress;
+  maxBytes?: number;
+}): { state: PersistedColympusState; localConfirmations: AiClientConfirmationState } {
+  const maxBytes = opts.maxBytes ?? MAX_STATE_BYTES;
+  let retainedConfirmations: AiClientConfirmationState = { ...opts.localConfirmations };
+  for (const slug of opts.validSlugs) {
+    retainedConfirmations = invalidateStaleConfirmationsForSlug(
+      retainedConfirmations,
+      slug,
+      opts.imported.wizardUrlsBySlug[slug] ?? null,
+    );
+  }
+  for (const slug of Object.keys(retainedConfirmations)) {
+    if (!Object.hasOwn(opts.imported.wizardUrlsBySlug, slug)) {
+      delete retainedConfirmations[slug];
+    }
+  }
+  const merged = sanitizePersistedState({
+    ...opts.imported,
+    activeSlug: opts.resolvedActiveSlug,
+    aiClientConfirmations: retainedConfirmations,
+    questProgress: opts.verifiedQuestProgress,
+    consentedProviders: [],
+  });
+  if (utf8JsonBytes(merged) > maxBytes) {
+    throw new RangeError(
+      `Imported workspace combined with local client confirmations exceeds maximum size of ${maxBytes} bytes.`,
+    );
+  }
+  return { state: merged, localConfirmations: merged.aiClientConfirmations };
 }
 
 export interface WorkspaceConfigApplyResult {
