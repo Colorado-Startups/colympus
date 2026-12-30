@@ -3037,6 +3037,8 @@ test('Direct Desk Reset Chat confirmation clears only the active Hero Agent tran
     'voiceBtn',
   ]);
   const received: Array<{ slug: string; provider: string; messages: Array<{ role: string; content: string }> }> = [];
+  let deferNextReply: ((reply: { reply: string }) => void) | null = null;
+  let shouldDefer = false;
   const fakeIpc = {
     characterDeskChat: async (req: {
       characterSlug: string;
@@ -3048,6 +3050,11 @@ test('Direct Desk Reset Chat confirmation clears only the active Hero Agent tran
         provider: req.provider,
         messages: req.messages.map((m) => ({ ...m })),
       });
+      if (shouldDefer) {
+        return new Promise<{ reply: string }>((resolve) => {
+          deferNextReply = resolve;
+        });
+      }
       return { reply: `Reply for ${req.characterSlug} (${req.messages.length})` };
     },
     secretSet: async () => {},
@@ -3150,6 +3157,26 @@ test('Direct Desk Reset Chat confirmation clears only the active Hero Agent tran
     form.dispatch('submit', { preventDefault: () => {} });
     await new Promise((r) => setTimeout(r, 15));
     assert.equal(received[received.length - 1]!.messages.length, 3);
+
+    // In-flight reply resolving AFTER Reset Chat must not repopulate transcript or liveHistoryByScope.
+    shouldDefer = true;
+    promptInput.value = 'Hero B stale in-flight';
+    form.dispatch('submit', { preventDefault: () => {} });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.ok(deferNextReply);
+    resetBtn.dispatch('click');
+    confirmResetBtn.dispatch('click');
+    assert.equal(transcript.children.length, 1);
+    const resolveStaleReply = deferNextReply as (reply: { reply: string }) => void;
+    shouldDefer = false;
+    deferNextReply = null;
+    resolveStaleReply({ reply: 'Stale reply from before reset' });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(transcript.children.length, 1, 'Stale reply after reset must not append to transcript');
+    promptInput.value = 'Hero B after reset';
+    form.dispatch('submit', { preventDefault: () => {} });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(received[received.length - 1]!.messages.length, 1, 'Stale reply must not restore liveHistoryByScope');
   } finally {
     if (prevDoc === undefined) {
       delete (globalThis as { document?: Document }).document;
@@ -3219,6 +3246,12 @@ test('Direct Desk Markdown transcript export formats deterministically, redacts 
   assert.ok(redacted.includes('[REDACTED]'));
   assert.ok(redacted.includes('[REDACTED_TOKEN]'));
   assert.ok(redacted.includes('[REDACTED_PRIVATE_KEY]'));
+
+  // Repeated unclosed PEM headers remain linear and do not drop subsequent text.
+  const unclosedPem = '-----BEGIN PRIVATE KEY-----\n'.repeat(2000) + 'trailing safe text';
+  assert.ok(redactSecretsForExport(unclosedPem).endsWith('trailing safe text'));
+  const twoPems = `${pemBlock}\nmiddle\n${pemBlock}`;
+  assert.equal(redactSecretsForExport(twoPems), '[REDACTED_PRIVATE_KEY]\nmiddle\n[REDACTED_PRIVATE_KEY]');
 
   // Deterministic Markdown snapshot.
   const hero = CHARACTERS[0];

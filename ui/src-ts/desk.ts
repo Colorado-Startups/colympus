@@ -91,8 +91,8 @@ export const KEY_BY_PROVIDER: Readonly<Partial<Record<DeskProvider, string>>> = 
   openrouter: 'openrouter_api_key',
 };
 
-const PEM_PRIVATE_KEY_RE =
-  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g;
+const PEM_BEGIN_RE = /-----BEGIN [A-Z0-9 ]{0,64}PRIVATE KEY-----/g;
+const PEM_END_RE = /-----END [A-Z0-9 ]{0,64}PRIVATE KEY-----/g;
 const JWT_RE = /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g;
 const ANTHROPIC_KEY_RE = /\bsk-ant-[A-Za-z0-9_-]{12,}\b/g;
 const OPENROUTER_KEY_RE = /\bsk-or-v1-[A-Za-z0-9_-]{16,}\b/g;
@@ -104,9 +104,32 @@ const BEARER_TOKEN_RE = /(\bBearer\s+)[A-Za-z0-9._~+/=-]{16,}/gi;
 const ASSIGNMENT_SECRET_RE =
   /(\b(?:api[_-]?key|access[_-]?token|secret[_-]?key|auth[_-]?token)\s*[:=]\s*["']?)[A-Za-z0-9._~+/=-]{12,}(["']?)/gi;
 
+function redactPemPrivateKeys(text: string): string {
+  let cursor = 0;
+  let out = '';
+  while (cursor < text.length) {
+    PEM_BEGIN_RE.lastIndex = cursor;
+    const beginMatch = PEM_BEGIN_RE.exec(text);
+    if (!beginMatch) {
+      out += text.slice(cursor);
+      break;
+    }
+    const beginStart = beginMatch.index;
+    const bodyStart = beginStart + beginMatch[0].length;
+    PEM_END_RE.lastIndex = bodyStart;
+    const endMatch = PEM_END_RE.exec(text);
+    if (!endMatch) {
+      out += text.slice(cursor);
+      break;
+    }
+    out += `${text.slice(cursor, beginStart)}[REDACTED_PRIVATE_KEY]`;
+    cursor = endMatch.index + endMatch[0].length;
+  }
+  return out;
+}
+
 export function redactSecretsForExport(text: string): string {
-  return text
-    .replace(PEM_PRIVATE_KEY_RE, '[REDACTED_PRIVATE_KEY]')
+  return redactPemPrivateKeys(text)
     .replace(JWT_RE, '[REDACTED_TOKEN]')
     .replace(ANTHROPIC_KEY_RE, '[REDACTED]')
     .replace(OPENROUTER_KEY_RE, '[REDACTED]')
@@ -233,6 +256,7 @@ export function initDesk(opts: {
   const transcriptsBySlug = new Map<string, TranscriptEntry[]>();
   const draftsBySlug = new Map<string, string>();
   const liveHistoryByScope = new Map<string, DeskMessage[]>();
+  const resetEpochBySlug = new Map<string, number>();
   const consentedProviders = new Set<DeskProvider>();
   const customModelsByProvider = new Map<DeskProvider, string>();
 
@@ -623,6 +647,7 @@ export function initDesk(opts: {
   if (confirmResetChatBtn) {
     confirmResetChatBtn.addEventListener('click', () => {
       const targetSlug = activeCharacter.slug;
+      resetEpochBySlug.set(targetSlug, (resetEpochBySlug.get(targetSlug) ?? 0) + 1);
       transcriptsBySlug.delete(targetSlug);
       const scopePrefix = `${targetSlug}:`;
       for (const scopeKey of Array.from(liveHistoryByScope.keys())) {
@@ -678,6 +703,7 @@ export function initDesk(opts: {
       if (typeof Blob === 'function' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
         const blob = new Blob([bytes], { type: 'text/markdown;charset=utf-8' });
         const objectUrl = URL.createObjectURL(blob);
+        let clicked = false;
         try {
           const link = document.createElement('a') as HTMLAnchorElement & { click?: () => void };
           link.setAttribute('href', objectUrl);
@@ -685,6 +711,7 @@ export function initDesk(opts: {
           if (typeof link.click === 'function') {
             link.click();
           }
+          clicked = true;
           setActionStatus('valid', `Downloaded transcript: ${filename}`);
         } catch (err) {
           setActionStatus(
@@ -693,7 +720,11 @@ export function initDesk(opts: {
           );
         } finally {
           if (typeof URL.revokeObjectURL === 'function') {
-            URL.revokeObjectURL(objectUrl);
+            if (clicked) {
+              setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+            } else {
+              URL.revokeObjectURL(objectUrl);
+            }
           }
         }
       } else {
@@ -791,6 +822,7 @@ export function initDesk(opts: {
 
     const cloudConsentGranted = isCloudProvider(mode) ? consentedProviders.has(mode) : false;
     const scopeKey = `${targetCharacter.slug}:${mode}`;
+    const resetEpoch = resetEpochBySlug.get(targetCharacter.slug) ?? 0;
     const priorLiveTurns = liveHistoryByScope.get(scopeKey) ?? [];
     const outgoingMessages: DeskMessage[] = [
       ...priorLiveTurns,
@@ -807,6 +839,9 @@ export function initDesk(opts: {
         cloudConsentGranted,
         messages: outgoingMessages,
       });
+      if ((resetEpochBySlug.get(targetCharacter.slug) ?? 0) !== resetEpoch) {
+        return;
+      }
       lastReply = res.reply;
       const updatedTurns: DeskMessage[] = [
         ...priorLiveTurns,
@@ -825,6 +860,9 @@ export function initDesk(opts: {
         });
       }
     } catch (err) {
+      if ((resetEpochBySlug.get(targetCharacter.slug) ?? 0) !== resetEpoch) {
+        return;
+      }
       pushTranscript(
         targetCharacter,
         'assistant',
