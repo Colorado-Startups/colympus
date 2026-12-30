@@ -13,7 +13,7 @@ flowchart TB
 
 | Layer | Repository | Visibility | Scope |
 | --- | --- | --- | --- |
-| Coworking UI, Roster, CLI & Linux Shell | [`Colorado-Startups/colympus`](https://github.com/Colorado-Startups/colympus) | Public (`Apache-2.0`) | Shared coworking UI, 6-step Legallas Data Room Setup Wizard (`LG-3`, `@colorado-startups/cloudflare-free-tier-guard@^1.0.0`, `@colorado-startups/startup-legal-templates@^0.2.2`), Hermes-first setup wizard, `colympus-connect` CLI auto-wirer, and `$0` Free Linux `x64`/`arm64` desktop bundles ([`v1.3.0`](https://github.com/Colorado-Startups/colympus/releases/tag/v1.3.0)) |
+| Coworking UI, Roster, CLI & Linux Shell | [`Colorado-Startups/colympus`](https://github.com/Colorado-Startups/colympus) | Public (`Apache-2.0`) | Shared coworking UI, 6-step Legallas Data Room Setup Wizard (`LG-3`, `@colorado-startups/cloudflare-free-tier-guard@^1.0.0`, `@colorado-startups/startup-legal-templates@^0.2.2`), Legallas 4-Act Character Game (Chambers Atelier `/adventure/`), optional 1-Worker Hub Dispatcher (`worker/`), Hermes-first setup wizard, `colympus-connect` CLI auto-wirer, and `$0` Free Linux `x64`/`arm64` desktop bundles ([`v1.3.0`](https://github.com/Colorado-Startups/colympus/releases/tag/v1.3.0)) |
 | Shared Platform Base | [`Colorado-Startups/character-kit`](https://github.com/Colorado-Startups/character-kit) | Public (`Apache-2.0`) | Core Tauri plugin (`tauri-plugin-character-kit`), Worker MCP & Tier 0 local SQLite/MCP base (`v1.8.1`), `23` non-PRC AI connectors, and Linux build workflows |
 
 ## 15 Hero Agents (10 Hall + 5 Creative Studio Terrace)
@@ -30,7 +30,7 @@ flowchart TB
 | `gameia` | Gameia | World Builder | WebGL stages, playtest loops, SFX, and interactive launches | `webseidon`, `perkules`, `linken` |
 | `guildalf` | Guildalf | Community Wizard | Peer circles, mentor matching, and community health | `calendriel`, `leaderbeard`, `perkules` |
 | `leaderbeard` | Leaderbeard | Chronicler of Reach | Ecosystem directories, milestone rankings, and transparent KPIs | `linken`, `knowstor`, `guildalf` |
-| `legallas` | Legallas | Shield of Counsel | NDA triage, privacy disclosures, OSS license audits, and risk tables | `assistwen`, `webseidon`, `knowstor` |
+| `legallas` | Legallas | Shield of Counsel | Legallas Data Room Setup Wizard, 4-Act Character Game (Chambers Atelier `/adventure/`), NDA triage, privacy disclosures, and OSS license audits | `assistwen`, `webseidon`, `knowstor` |
 | `linken` | Linken | Herald of Signal | Release notes, founder stories, and human-clicked publishing | `webseidon`, `calendriel`, `leaderbeard` |
 | `perkules` | Perkules | Champion of Runway | Cloud credits, free tiers, and zero-overage tooling | `knowstor`, `calendriel`, `gameia` |
 | `knowstor` | Knowstor | Keeper of Guides & Resources | AI-searchable guides, verified resource hubs, and canonical startup playbooks | `perkules`, `legallas`, `leaderbeard` |
