@@ -13,7 +13,7 @@ flowchart LR
 
 | Capability | Included in Colympus OSS |
 |---|---|
-| Teammate Roster | 10 Hall Hero Agents (`Assistwen`, `Calendriel`, `Gameia`, `Guildalf`, `Leaderbeard`, `Legallas`, `Linken`, `Perkules`, `Knowstor`, `Webseidon`) + 5 Creative Studio Terrace Hero Agents (`Magelin`, `Vidionys`, `Foloki`, `Songstrider`, `Vocalrie` on buyer-rented Crusoe Cloud `l40s-48gb.1x`) |
+| Teammate Roster | 10 Hall Hero Agents (`Assistwen`, `Calendriel`, `Gameia`, `Guildalf`, `Leaderbeard`, `Legallas`, `Linken`, `Perkules`, `Knowstor`, `Webseidon`) + 5 Creative Studio Terrace Hero Agents (`Magelin`, `Vidionys`, `Foloki`, `Songstrider`, `Vocalrie` with 2-step Cloudflare + unified Hugging Face ZeroGPU Space onboarding at `$0/mo` idle and Crusoe `l40s-48gb.1x` inside an expandable `Advanced: Dedicated VM` drawer) |
 | Direct Character Desk | Instant Sample Mode, local Ollama (`127.0.0.1:11434`, any open-weight model), and Keychain-backed BYOK with explicit consent |
 | Featured AI Host | **Hermes Desktop (MIT)** first, with 22 additional non-PRC hosts inside a clean expandable drawer (`23` total via `@colorado-startups/ai-application-connectors@^0.3.0`), in-app native auto-wire (Linux OSS only, Wax Seal approval, fresh confirmation on endpoint changes), manual handoffs for `boodlebox`, `m365-copilot`, and `github-copilot`, and portable A2A Teammate Pack ZIP export (`save_download`) |
 | Tier 0 Local-First Live Mode | Zero-cloud-account local MCP bridge (`colympus-connect --character legallas --serve-local`, loopback `127.0.0.1:8787` or stdio) backed by persistent SQLite (`~/.local/share/colympus/tier0/<slug>.sqlite`) |

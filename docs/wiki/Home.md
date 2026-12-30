@@ -1,6 +1,6 @@
 # Colympus Wiki
 
-> Open-source (`Apache-2.0`) desktop coworking space uniting all 15 Colorado Startups Hero Agents powered by AI (`10` Hall + `5` Creative Studio Terrace on buyer-rented Crusoe Cloud `l40s-48gb.1x`, [Board #48](https://github.com/orgs/Colorado-Startups/projects/48)).
+> Open-source (`Apache-2.0`) desktop coworking space uniting all 15 Colorado Startups Hero Agents powered by AI (`10` Hall + `5` Creative Studio Terrace with 2-step Cloudflare + unified Hugging Face ZeroGPU Space onboarding at `$0/mo` idle and Crusoe `l40s-48gb.1x` fallback, [Board #48](https://github.com/orgs/Colorado-Startups/projects/48)).
 
 ```mermaid
 flowchart TB
@@ -13,7 +13,7 @@ flowchart TB
 
 | Layer | Repository | Visibility | Scope |
 | --- | --- | --- | --- |
-| Coworking UI, Roster, CLI & Linux Shell | [`Colorado-Startups/colympus`](https://github.com/Colorado-Startups/colympus) | Public (`Apache-2.0`) | Shared coworking UI, 7-step Legallas Data Room Setup Wizard (`LG-3`, buyer room PQ native auth via `pq-auth-native`/`pq-auth-tauri` `v0.2.0`, non-destructive cloud folder sync, `@colorado-startups/cloudflare-free-tier-guard@^1.0.0`, `@colorado-startups/startup-legal-templates@^0.2.2`), Legallas 4-Act Character Game (Chambers Atelier `/adventure/`), optional 1-Worker Hub Dispatcher (`worker/`), Hermes-first setup wizard, 23-app AI client auto-wiring (`@colorado-startups/ai-application-connectors@^0.3.0`), `colympus-connect` CLI auto-wirer, and `$0` Free Linux `x64`/`arm64` desktop bundles ([`v1.3.0`](https://github.com/Colorado-Startups/colympus/releases/tag/v1.3.0)) |
+| Coworking UI, Roster, CLI & Linux Shell | [`Colorado-Startups/colympus`](https://github.com/Colorado-Startups/colympus) | Public (`Apache-2.0`) | Shared coworking UI, 2-step Creative Terrace onboarding (Cloudflare Worker proxy + unified Hugging Face ZeroGPU Space at `$0/mo` idle, Crusoe `l40s-48gb.1x` in Advanced drawer), 7-step Legallas Data Room Setup Wizard (`LG-3`, buyer room PQ native auth via `pq-auth-native`/`pq-auth-tauri` `v0.2.0`, non-destructive cloud folder sync, `@colorado-startups/cloudflare-free-tier-guard@^1.0.0`, `@colorado-startups/startup-legal-templates@^0.2.2`), Legallas 4-Act Character Game (Chambers Atelier `/adventure/`), optional 1-Worker Hub Dispatcher (`worker/`), Hermes-first setup wizard, 23-app AI client auto-wiring (`@colorado-startups/ai-application-connectors@^0.3.0`), `colympus-connect` CLI auto-wirer, and `$0` Free Linux `x64`/`arm64` desktop bundles ([`v1.3.0`](https://github.com/Colorado-Startups/colympus/releases/tag/v1.3.0)) |
 | Shared Platform Base | [`Colorado-Startups/character-kit`](https://github.com/Colorado-Startups/character-kit) | Public (`Apache-2.0`) | Core Tauri plugin (`tauri-plugin-character-kit`), Worker MCP & Tier 0 local SQLite/MCP base (`v1.9.0`), `23` non-PRC AI connectors, and Linux build workflows |
 
 ## 15 Hero Agents (10 Hall + 5 Creative Studio Terrace)
@@ -44,4 +44,4 @@ flowchart TB
 | [[Architecture]] | Module layout, `@colorado-startups/character-kit` IPC seams, strict CSP, and adapter contract |
 | [[Autonomous-Developer-Runbook]] | Agent execution playbook: test commands, code invariants, Board `#48` vs Issues, DCO, and wiki mirror rules |
 | [[Security-and-Privacy]] | Write-only BYOK Keychain, per-provider cloud consent, Ollama loopback guard, Wax Seal approval window, and OSS purity checks |
-| [[Roadmap]] | Live mirror of ordered Board `#48` feature mini-plans (`PVTI_...`) and open Issues (`#5`) |
+| [[Roadmap]] | Live mirror of ordered Board `#48` feature mini-plans (`PVTI_...`) and open Issues (`#86`, `#5`) |
