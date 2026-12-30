@@ -18,6 +18,7 @@ export interface DeskController {
   setUnlocked(unlocked: boolean): void;
   setConnectionStatus(result: EndpointProbeResult | null): void;
   loadPrompt(text: string): void;
+  applyPersistedState(next: Partial<DeskPersistedState>): void;
   getMode(): DeskMode;
 }
 
@@ -104,9 +105,10 @@ const OPENAI_KEY_RE = /\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{16,}\b/g;
 const GEMINI_KEY_RE = /\bAIza[0-9A-Za-z_-]{20,}\b/g;
 const GITHUB_TOKEN_RE = /\b(?:(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g;
 const HF_TOKEN_RE = /\bhf_[A-Za-z0-9]{20,}\b/g;
+const LEGALLAS_SYNC_TOKEN_RE = /\blgsync_[A-Za-z0-9_-]{24,240}(?![A-Za-z0-9_-])/g;
 const BEARER_TOKEN_RE = /(\bBearer\s+)[A-Za-z0-9._~+/=-]{16,}/gi;
 const ASSIGNMENT_SECRET_RE =
-  /(\b[a-z0-9_]{0,32}(?:api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|bearer[_-]?token|client[_-]?secret|secret[_-]?key|private[_-]?key|webhook[_-]?secret|signing[_-]?secret|password|passwd|pwd)["']?[ \t]{0,16}[:=][ \t]{0,16}["']?)[A-Za-z0-9._~+/=-]{12,}(["']?)/gi;
+  /(\b[a-z0-9_]{0,32}(?:api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|bearer[_-]?token|sync[_-]?token|client[_-]?secret|secret[_-]?key|private[_-]?key|webhook[_-]?secret|signing[_-]?secret|password|passwd|pwd)["']?[ \t]{0,16}[:=][ \t]{0,16}["']?)[A-Za-z0-9._~+/=-]{12,}(["']?)/gi;
 
 function redactPemPrivateKeys(text: string): string {
   let cursor = 0;
@@ -141,6 +143,7 @@ export function redactSecretsForExport(text: string): string {
     .replace(GEMINI_KEY_RE, '[REDACTED]')
     .replace(GITHUB_TOKEN_RE, '[REDACTED]')
     .replace(HF_TOKEN_RE, '[REDACTED]')
+    .replace(LEGALLAS_SYNC_TOKEN_RE, '[REDACTED]')
     .replace(BEARER_TOKEN_RE, '$1[REDACTED]')
     .replace(ASSIGNMENT_SECRET_RE, '$1[REDACTED]$2');
 }
@@ -954,7 +957,11 @@ export function initDesk(opts: {
   return {
     setCharacter(character: UiCharacter): void {
       if (character.slug !== activeCharacter.slug) {
-        draftsBySlug.set(activeCharacter.slug, promptInput.value);
+        if (promptInput.value.trim()) {
+          draftsBySlug.set(activeCharacter.slug, promptInput.value);
+        } else {
+          draftsBySlug.delete(activeCharacter.slug);
+        }
         activeCharacter = character;
         promptInput.value = draftsBySlug.get(character.slug) ?? '';
         hideResetConfirm();
@@ -973,6 +980,32 @@ export function initDesk(opts: {
       draftsBySlug.set(activeCharacter.slug, next);
       emitState();
       promptInput.focus();
+    },
+    applyPersistedState(next: Partial<DeskPersistedState>): void {
+      customModelsByProvider.clear();
+      if (next.customModelsByProvider) {
+        for (const [provider, model] of Object.entries(next.customModelsByProvider)) {
+          const clean = model.trim();
+          if (provider !== 'sample' && clean) {
+            customModelsByProvider.set(provider as DeskProvider, clean);
+          }
+        }
+      }
+      consentedProviders.clear();
+      if (Array.isArray(next.consentedProviders)) {
+        for (const provider of next.consentedProviders) {
+          if (isCloudProvider(provider)) consentedProviders.add(provider);
+        }
+      }
+      draftsBySlug.clear();
+      if (next.draftsBySlug) {
+        for (const [slug, text] of Object.entries(next.draftsBySlug)) {
+          if (slug && text.trim()) draftsBySlug.set(slug, text);
+        }
+      }
+      providerSelect.value = next.provider ?? 'sample';
+      promptInput.value = draftsBySlug.get(activeCharacter.slug) ?? '';
+      syncProviderUi();
     },
     getMode(): DeskMode {
       return (providerSelect.value as DeskMode) || 'sample';

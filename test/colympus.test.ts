@@ -5743,3 +5743,712 @@ test('state.ts preserves 11-field allowlist, persists signed receipts, drops tra
     ['assistwen-q1', 'knowstor-q1', 'legallas-act-a'],
   );
 });
+
+test('portable workspace serialize/parse round-trips non-secret state, strips consent and secrets, and redacts drafts', async () => {
+  const {
+    buildWorkspaceBackupFilename,
+    DEFAULT_PERSISTED_STATE,
+    parsePortableWorkspace,
+    PORTABLE_WORKSPACE_FORMAT,
+    PORTABLE_WORKSPACE_SCHEMA_VERSION,
+    serializePortableWorkspace,
+  } = await import('../ui/src-ts/state.ts');
+
+  const filename = buildWorkspaceBackupFilename('2026-12-30T12:34:56.789Z');
+  assert.equal(filename, 'colympus-workspace-2026-12-30T12-34-56Z.json');
+  assert.equal(filename.includes(':'), false);
+
+  const signedReceipt =
+    'signed-evidence:ml-dsa-65:assistwen_q1:hero-k1:0123456789abcdef@assistwen.coloradostartups.org';
+  const sourceState = {
+    ...DEFAULT_PERSISTED_STATE,
+    activeSlug: 'legallas',
+    wizardUrlsBySlug: {
+      legallas: 'https://legallas.coloradostartups.workers.dev/mcp',
+      resourzeus: 'https://resourzeus.coloradostartups.org/mcp',
+    },
+    deskProvider: 'anthropic' as const,
+    customModelsByProvider: {
+      ollama_local: 'qwen3:8b',
+      anthropic: 'claude-sonnet-4-5-custom',
+    },
+    consentedProviders: ['anthropic', 'openai'] as Array<'anthropic' | 'openai'>,
+    deskDraftsBySlug: {
+      legallas: 'Check key sk-ant-api03-secretvalue1234567890 and sync lgsync_abcdef1234567890abcdef1234567890 and lgsync_aaaaaaaaaaaaaaaaaaaaaaa- and sync_token=tok9876543210fedcba before sharing',
+    },
+    handoffDraftsBySlug: {
+      legallas: { to: 'linken', summary: 'Review token api_key=abcd1234efgh5678' },
+    },
+    recalledDrafts: [
+      { id: 'rec-1', from: 'assistwen', to: 'webseidon', summary: 'Verify TLS cert' },
+    ],
+    questProgress: {
+      completed: {
+        'knowstor-q1': {
+          completedAt: '2026-12-30T10:00:00Z',
+          evidence: 'live-desk:knowstor:ollama_local:llama3.2',
+        },
+        'assistwen-q1': {
+          completedAt: '2026-12-30T11:00:00Z',
+          evidence: signedReceipt,
+        },
+      },
+    },
+    aiClientConfirmations: {
+      legallas: {
+        hermes: {
+          clientId: 'hermes',
+          confirmedEndpoint: 'https://legallas.coloradostartups.workers.dev/mcp',
+          confirmedAt: '2026-12-30T09:00:00Z',
+          mode: 'auto_file' as const,
+        },
+      },
+    },
+    ...({
+      anthropic_api_key: 'sk-ant-should-never-export',
+      apiKey: 'secret-value-nope',
+      token: 'tok-should-drop',
+    } as Record<string, unknown>),
+  };
+
+  const exportedJson = serializePortableWorkspace(sourceState, {
+    exportedAt: '2026-12-30T12:34:56Z',
+  });
+  assert.equal(exportedJson.includes('consentedProviders'), false);
+  assert.equal(exportedJson.includes('aiClientConfirmations'), false);
+  assert.equal(exportedJson.includes('anthropic_api_key'), false);
+  assert.equal(exportedJson.includes('apiKey'), false);
+  assert.equal(exportedJson.includes('sk-ant-should-never-export'), false);
+  assert.equal(exportedJson.includes('sk-ant-api03-secretvalue1234567890'), false);
+  assert.equal(exportedJson.includes('lgsync_abcdef1234567890abcdef1234567890'), false);
+  assert.equal(exportedJson.includes('lgsync_aaaaaaaaaaaaaaaaaaaaaaa-'), false);
+  assert.equal(exportedJson.includes('tok9876543210fedcba'), false);
+  assert.equal(exportedJson.includes('abcd1234efgh5678'), false);
+  assert.ok(exportedJson.includes('[REDACTED]'));
+
+  const envelope = JSON.parse(exportedJson) as Record<string, unknown>;
+  assert.equal(envelope.format, PORTABLE_WORKSPACE_FORMAT);
+  assert.equal(envelope.schemaVersion, PORTABLE_WORKSPACE_SCHEMA_VERSION);
+  assert.equal(envelope.exportedAt, '2026-12-30T12:34:56Z');
+  assert.equal('consentedProviders' in (envelope.workspace as Record<string, unknown>), false);
+  assert.equal('aiClientConfirmations' in (envelope.workspace as Record<string, unknown>), false);
+
+  const imported = parsePortableWorkspace(exportedJson);
+  assert.equal(imported.exportedAt, '2026-12-30T12:34:56Z');
+  assert.equal(imported.strippedConsentCount, 0);
+  assert.deepEqual(imported.rejectedUrlSlugs, []);
+  assert.equal(imported.state.activeSlug, 'legallas');
+  assert.deepEqual(imported.state.wizardUrlsBySlug, {
+    legallas: 'https://legallas.coloradostartups.workers.dev/mcp',
+    knowstor: 'https://knowstor.coloradostartups.org/mcp',
+  });
+  assert.equal(imported.state.deskProvider, 'anthropic');
+  assert.deepEqual(imported.state.customModelsByProvider, {
+    ollama_local: 'qwen3:8b',
+    anthropic: 'claude-sonnet-4-5-custom',
+  });
+  assert.deepEqual(imported.state.consentedProviders, []);
+  assert.deepEqual(
+    Object.keys(imported.state.questProgress.completed).sort(),
+    ['assistwen-q1', 'knowstor-q1'],
+  );
+  assert.deepEqual(imported.state.aiClientConfirmations, {});
+  assert.equal(imported.state.recalledDrafts[0]?.summary, 'Verify TLS cert');
+
+  // Hand-edited backup injecting consentedProviders or aiClientConfirmations must still strip both.
+  const tampered = JSON.stringify({
+    ...envelope,
+    workspace: {
+      ...(envelope.workspace as Record<string, unknown>),
+      consentedProviders: ['anthropic', 'openai'],
+      aiClientConfirmations: sourceState.aiClientConfirmations,
+    },
+  });
+  const importedTampered = parsePortableWorkspace(tampered);
+  assert.deepEqual(importedTampered.state.consentedProviders, []);
+  assert.deepEqual(importedTampered.state.aiClientConfirmations, {});
+  assert.equal(importedTampered.strippedConsentCount, 2);
+});
+
+test('portable workspace enforces MAX_STATE_BYTES, blocks prototype pollution and unsafe URLs, and rejects invalid envelopes', async () => {
+  const {
+    DEFAULT_PERSISTED_STATE,
+    MAX_STATE_BYTES,
+    parsePortableWorkspace,
+    PORTABLE_WORKSPACE_FORMAT,
+    PORTABLE_WORKSPACE_SCHEMA_VERSION,
+    serializePortableWorkspace,
+  } = await import('../ui/src-ts/state.ts');
+
+  const hugeSerialized = serializePortableWorkspace({
+    ...DEFAULT_PERSISTED_STATE,
+    deskProvider: 'openai',
+    deskDraftsBySlug: { assistwen: 'd'.repeat(140_000) },
+    recalledDrafts: [
+      { id: 'big', from: 'assistwen', to: 'legallas', summary: 'r'.repeat(130_000) },
+    ],
+  });
+  assert.ok(Buffer.byteLength(hugeSerialized, 'utf8') <= MAX_STATE_BYTES);
+  const parsedHuge = parsePortableWorkspace(hugeSerialized);
+  assert.equal(parsedHuge.state.deskProvider, 'openai');
+  assert.equal(parsedHuge.state.deskDraftsBySlug.assistwen, undefined);
+  assert.equal(parsedHuge.state.recalledDrafts.length, 0);
+
+  const cjkSerialized = serializePortableWorkspace({
+    ...DEFAULT_PERSISTED_STATE,
+    deskDraftsBySlug: { legallas: '中'.repeat(45_000) },
+  });
+  assert.ok(Buffer.byteLength(cjkSerialized, 'utf8') <= MAX_STATE_BYTES);
+  assert.equal(parsePortableWorkspace(cjkSerialized).state.deskDraftsBySlug.legallas, undefined);
+
+  // Compact JSON fallback keeps payload <= maxBytes when pretty formatting would exceed it.
+  const prettyLimitTarget = serializePortableWorkspace(
+    { ...DEFAULT_PERSISTED_STATE, activeSlug: 'legallas' },
+    { exportedAt: '2026-12-30T12:00:00Z' },
+  );
+  const compactTarget = JSON.stringify(JSON.parse(prettyLimitTarget));
+  const compactBytes = Buffer.byteLength(compactTarget, 'utf8');
+  const prettyBytes = Buffer.byteLength(prettyLimitTarget, 'utf8');
+  assert.ok(compactBytes < prettyBytes);
+  const compactSerialized = serializePortableWorkspace(
+    { ...DEFAULT_PERSISTED_STATE, activeSlug: 'legallas' },
+    { exportedAt: '2026-12-30T12:00:00Z', maxBytes: compactBytes },
+  );
+  assert.equal(compactSerialized, compactTarget);
+  assert.ok(Buffer.byteLength(compactSerialized, 'utf8') <= compactBytes);
+
+  assert.throws(
+    () => parsePortableWorkspace('x'.repeat(MAX_STATE_BYTES + 1)),
+    RangeError,
+  );
+
+  // Prototype-pollution attempt across envelope and nested objects.
+  const protoPayload = `{
+    "format": "${PORTABLE_WORKSPACE_FORMAT}",
+    "schemaVersion": ${PORTABLE_WORKSPACE_SCHEMA_VERSION},
+    "exportedAt": "2026-12-30T12:00:00Z",
+    "__proto__": { "pollutedRoot": true },
+    "constructor": { "prototype": { "pollutedCtor": true } },
+    "workspace": {
+      "schemaVersion": 1,
+      "activeSlug": "__proto__",
+      "__proto__": { "pollutedWorkspace": true },
+      "wizardUrlsBySlug": {
+        "__proto__": "https://evil.workers.dev/mcp",
+        "constructor": "https://evil2.workers.dev/mcp",
+        "prototype": "https://evil3.workers.dev/mcp",
+        "legallas": "https://legallas.coloradostartups.workers.dev/mcp",
+        "bad_http": "http://insecure.local/mcp",
+        "bad_creds": "https://user:pass@legallas.coloradostartups.workers.dev/mcp",
+        "bad_example": "https://example.com/mcp",
+        "bad_trailing": "https://example.com./mcp",
+        "bad_prc": "https://api.deepseek.com/mcp",
+        "bad_loopback": "https://127.0.0.1/mcp",
+        "bad_localhost": "https://localhost/mcp",
+        "bad_meta": "https://169.254.169.254/latest/meta-data",
+        "bad_ipv6": "https://[::1]/mcp",
+        "bad_chars": "https://legallas.coloradostartups.workers.dev/mcp$evil"
+      },
+      "deskDraftsBySlug": {
+        "__proto__": "nope",
+        "constructor": "nope",
+        "legallas": "Keep safe draft"
+      },
+      "handoffDraftsBySlug": {
+        "__proto__": { "to": "linken", "summary": "nope" },
+        "legallas": { "to": "__proto__", "summary": "drop target proto" },
+        "linken": { "to": "webseidon", "summary": "Keep handoff" }
+      },
+      "recalledDrafts": [
+        { "id": "bad1", "from": "constructor", "to": "legallas", "summary": "drop" },
+        { "id": "ok1", "from": "assistwen", "to": "webseidon", "summary": "keep" }
+      ],
+      "questProgress": {
+        "completed": {
+          "__proto__": { "completedAt": "2026-12-30T00:00:00Z", "evidence": "live-desk:x:ollama_local:bad" }
+        }
+      }
+    }
+  }`;
+  const protoResult = parsePortableWorkspace(protoPayload);
+  assert.equal(({} as Record<string, unknown>).pollutedRoot, undefined);
+  assert.equal(({} as Record<string, unknown>).pollutedCtor, undefined);
+  assert.equal(({} as Record<string, unknown>).pollutedWorkspace, undefined);
+  assert.equal(protoResult.state.activeSlug, '');
+  assert.deepEqual(protoResult.state.wizardUrlsBySlug, {
+    legallas: 'https://legallas.coloradostartups.workers.dev/mcp',
+  });
+  assert.deepEqual(
+    protoResult.rejectedUrlSlugs,
+    [
+      'bad_http',
+      'bad_creds',
+      'bad_example',
+      'bad_trailing',
+      'bad_prc',
+      'bad_loopback',
+      'bad_localhost',
+      'bad_meta',
+      'bad_ipv6',
+      'bad_chars',
+    ],
+  );
+  assert.deepEqual(protoResult.state.deskDraftsBySlug, { legallas: 'Keep safe draft' });
+  assert.deepEqual(protoResult.state.handoffDraftsBySlug, {
+    linken: { to: 'webseidon', summary: 'Keep handoff' },
+  });
+  assert.equal(protoResult.state.recalledDrafts.length, 1);
+  assert.equal(protoResult.state.recalledDrafts[0]?.id, 'ok1');
+  assert.equal(Object.hasOwn(protoResult.state.questProgress.completed, '__proto__'), false);
+
+  // Reject empty, malformed, non-object, wrong format, wrong version, and unrelated JSON.
+  const invalidPayloads = [
+    '',
+    '   ',
+    '{not-json',
+    '[]',
+    '"hello"',
+    JSON.stringify({ name: 'some-package' }),
+    JSON.stringify({ format: 'wrong/v1', schemaVersion: 1, workspace: {} }),
+    JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 2, workspace: {} }),
+    JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 1 }),
+    JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 1, workspace: { schemaVersion: 9 } }),
+    JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 1, workspace: { deskDraftsBySlug: [] } }),
+    JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 1, workspace: { wizardUrlsBySlug: [] } }),
+    JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 1, workspace: { customModelsByProvider: 'bad' } }),
+    JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 1, workspace: { handoffDraftsBySlug: [] } }),
+    JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 1, workspace: { recalledDrafts: {} } }),
+    JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 1, workspace: { questProgress: [] } }),
+    JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 1, workspace: { questProgress: { completed: [] } } }),
+    JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 1, workspace: { activeSlug: 123 } }),
+    JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 1, workspace: { deskProvider: 42 } }),
+    JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 1, workspace: { consentedProviders: 'anthropic' } }),
+    JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 1, workspace: { aiClientConfirmations: [] } }),
+  ];
+  for (const bad of invalidPayloads) {
+    assert.throws(() => parsePortableWorkspace(bad), `Expected invalid payload to throw: ${bad}`);
+  }
+});
+
+test('workspace config controls handle saveDownload, Blob fallback, import success, and import error reporting', async () => {
+  const indexHtml = readFileSync(join(ROOT, 'ui', 'index.html'), 'utf8');
+  assert.ok(indexHtml.includes('id="exportConfigBtn"'));
+  assert.ok(indexHtml.includes('id="importConfigBtn"'));
+  assert.ok(indexHtml.includes('id="importConfigInput"'));
+  assert.ok(indexHtml.includes('id="workspaceConfigStatus"'));
+  assert.match(indexHtml, /default-src 'self'/);
+
+  const {
+    bindWorkspaceConfigControls,
+    DEFAULT_PERSISTED_STATE,
+    MAX_STATE_BYTES,
+    parsePortableWorkspace,
+    PORTABLE_WORKSPACE_FORMAT,
+    PORTABLE_WORKSPACE_SCHEMA_VERSION,
+  } = await import('../ui/src-ts/state.ts');
+  const { initDesk } = await import('../ui/src-ts/desk.ts');
+  const { createColympusQuestController } = await import('../ui/src-ts/quests.ts');
+
+  const ids = [
+    'exportConfigBtn',
+    'importConfigBtn',
+    'importConfigInput',
+    'workspaceConfigStatus',
+    'deskProviderSelect',
+    'deskModelInput',
+    'byokConsentBox',
+    'byokConsentCopy',
+    'cloudConsentCheck',
+    'byokConsentCheckLabel',
+    'byokKeyInput',
+    'saveKeyBtn',
+    'deskTranscript',
+    'deskForm',
+    'deskPromptInput',
+    'micBtn',
+    'voiceBtn',
+  ];
+  const dom = createFakeDom(ids);
+  const exportBtn = dom.byId.get('exportConfigBtn')!;
+  const importBtn = dom.byId.get('importConfigBtn')!;
+  const importInput = dom.byId.get('importConfigInput')! as FakeElement & {
+    files?: Array<{ size: number; text: () => Promise<string> }>;
+  };
+  const statusEl = dom.byId.get('workspaceConfigStatus')!;
+
+  const prevDoc = globalThis.document;
+  const prevWin = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const prevCreateUrl = URL.createObjectURL;
+  const prevRevokeUrl = URL.revokeObjectURL;
+  Object.defineProperty(globalThis, 'document', { value: dom.doc, configurable: true });
+  Object.defineProperty(globalThis, 'window', { value: {}, configurable: true });
+
+  try {
+    // 1. saveDownload success, cancel, and failure.
+    const savedCalls: Array<{ filename: string; bytes: Uint8Array }> = [];
+    let saveMode: 'ok' | 'cancel' | 'fail' = 'ok';
+    const appliedStates: Array<typeof DEFAULT_PERSISTED_STATE> = [];
+
+    bindWorkspaceConfigControls({
+      exportBtn: exportBtn as unknown as HTMLButtonElement,
+      importBtn: importBtn as unknown as HTMLButtonElement,
+      importInput: importInput as unknown as HTMLInputElement,
+      statusEl: statusEl as unknown as HTMLElement,
+      nowIso: () => '2026-12-30T15:00:00.000Z',
+      saveDownload: async (filename, bytes) => {
+        savedCalls.push({ filename, bytes });
+        if (saveMode === 'cancel') throw new Error('Save cancelled');
+        if (saveMode === 'fail') throw new Error('disk full');
+        return `/tmp/${filename}`;
+      },
+      getExportState: () => ({
+        ...DEFAULT_PERSISTED_STATE,
+        activeSlug: 'legallas',
+        wizardUrlsBySlug: { legallas: 'https://legallas.coloradostartups.workers.dev/mcp' },
+        consentedProviders: ['anthropic'],
+      }),
+      onApplyImportedState: async (state) => {
+        appliedStates.push(state);
+        return {
+          appliedQuestCount: Object.keys(state.questProgress.completed).filter((id) => id !== 'fake-q1').length,
+        };
+      },
+    });
+
+    exportBtn.dispatch('click');
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(savedCalls.length, 1);
+    assert.equal(savedCalls[0]!.filename, 'colympus-workspace-2026-12-30T15-00-00Z.json');
+    const roundTripped = parsePortableWorkspace(new TextDecoder().decode(savedCalls[0]!.bytes));
+    assert.deepEqual(roundTripped.state.consentedProviders, []);
+    assert.equal(statusEl.hidden, false);
+    assert.equal(statusEl.dataset.state, 'valid');
+    assert.ok(statusEl.textContent.includes('API keys and cloud consent excluded'));
+    assert.equal(exportBtn.disabled, false);
+
+    saveMode = 'cancel';
+    exportBtn.dispatch('click');
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(statusEl.dataset.state, 'info');
+    assert.ok(statusEl.textContent.includes('cancelled'));
+
+    saveMode = 'fail';
+    exportBtn.dispatch('click');
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(statusEl.dataset.state, 'error');
+    assert.ok(statusEl.textContent.includes('disk full'));
+
+    // 2. Import success (including stripping injected consent and skipping invalid URL).
+    importBtn.dispatch('click');
+    assert.equal(importInput.clicked, true);
+    const validImportJson = JSON.stringify({
+      format: PORTABLE_WORKSPACE_FORMAT,
+      schemaVersion: PORTABLE_WORKSPACE_SCHEMA_VERSION,
+      exportedAt: '2026-12-30T14:00:00Z',
+      workspace: {
+        schemaVersion: 1,
+        activeSlug: 'legallas',
+        wizardUrlsBySlug: {
+          legallas: 'https://legallas.coloradostartups.workers.dev/mcp',
+          bad: 'http://insecure.local/mcp',
+        },
+        deskProvider: 'openai',
+        customModelsByProvider: { openai: 'gpt-5-custom' },
+        consentedProviders: ['openai'],
+        questProgress: {
+          completed: {
+            'knowstor-q1': {
+              completedAt: '2026-12-30T10:00:00Z',
+              evidence: 'live-desk:knowstor:ollama_local:llama3.2',
+            },
+            'fake-q1': {
+              completedAt: '2026-12-30T10:01:00Z',
+              evidence: 'live-desk:fake:ollama_local:llama3.2',
+            },
+          },
+        },
+      },
+    });
+    importInput.value = 'backup.json';
+    importInput.files = [{ size: validImportJson.length, text: async () => validImportJson }];
+    importInput.dispatch('change');
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(appliedStates.length, 1);
+    assert.deepEqual(appliedStates[0]!.consentedProviders, []);
+    assert.equal(statusEl.dataset.state, 'valid');
+    assert.ok(statusEl.textContent.includes('1 MCP URL'));
+    assert.ok(statusEl.textContent.includes('1 custom model'));
+    assert.ok(statusEl.textContent.includes('1 quest'));
+    assert.ok(statusEl.textContent.includes('skipped 1 invalid URL'));
+    assert.ok(statusEl.textContent.includes('skipped 1 unverified quest'));
+    assert.ok(statusEl.textContent.includes('stripped 1 consent flag'));
+    assert.equal(importInput.value, '');
+
+    // 3. Import error cases: malformed JSON, wrong format, oversized file (without calling text()).
+    importInput.files = [{ size: 10, text: async () => '{bad' }];
+    importInput.dispatch('change');
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(appliedStates.length, 1);
+    assert.equal(statusEl.dataset.state, 'error');
+    assert.ok(statusEl.textContent.includes('Invalid JSON'));
+
+    let textCalledOnOversized = false;
+    importInput.files = [
+      {
+        size: MAX_STATE_BYTES + 1,
+        text: async () => {
+          textCalledOnOversized = true;
+          return '{}';
+        },
+      },
+    ];
+    importInput.dispatch('change');
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(textCalledOnOversized, false);
+    assert.equal(appliedStates.length, 1);
+    assert.equal(statusEl.dataset.state, 'error');
+    assert.ok(statusEl.textContent.includes('maximum size'));
+
+    // 4. Browser Blob fallback when saveDownload is null.
+    const blobDom = createFakeDom(['exportConfigBtn', 'workspaceConfigStatus']);
+    const prevCreatedLen = blobDom.created.length;
+    const blobExportBtn = blobDom.byId.get('exportConfigBtn')!;
+    const blobStatusEl = blobDom.byId.get('workspaceConfigStatus')!;
+    let createdBlobUrl = '';
+    let revokedBlobUrl = '';
+    Object.defineProperty(globalThis, 'document', { value: blobDom.doc, configurable: true });
+    URL.createObjectURL = () => {
+      createdBlobUrl = 'blob:colympus-test';
+      return createdBlobUrl;
+    };
+    URL.revokeObjectURL = (u: string) => {
+      revokedBlobUrl = u;
+    };
+    bindWorkspaceConfigControls({
+      exportBtn: blobExportBtn as unknown as HTMLButtonElement,
+      importBtn: null,
+      importInput: null,
+      statusEl: blobStatusEl as unknown as HTMLElement,
+      saveDownload: null,
+      nowIso: () => '2026-12-30T16:00:00Z',
+      getExportState: () => DEFAULT_PERSISTED_STATE,
+      onApplyImportedState: () => {},
+    });
+    blobExportBtn.dispatch('click');
+    await new Promise((r) => setTimeout(r, 15));
+    const anchor = blobDom.created.slice(prevCreatedLen).find((el) => el.tagName === 'A');
+    assert.ok(anchor);
+    assert.equal(anchor.getAttribute('href'), 'blob:colympus-test');
+    assert.equal(anchor.getAttribute('download'), 'colympus-workspace-2026-12-30T16-00-00Z.json');
+    assert.equal(anchor.clicked, true);
+    assert.equal(revokedBlobUrl, 'blob:colympus-test');
+    assert.equal(blobStatusEl.dataset.state, 'valid');
+    assert.ok(blobStatusEl.textContent.includes('Downloaded non-secret workspace config'));
+
+    // 5. desk.applyPersistedState and questController.replaceCompleted rehydrate live state without consent/keys.
+    Object.defineProperty(globalThis, 'document', { value: dom.doc, configurable: true });
+    const keyInput = dom.byId.get('byokKeyInput')!;
+    const consentCheck = dom.byId.get('cloudConsentCheck')!;
+    const providerSelect = dom.byId.get('deskProviderSelect')!;
+    const modelInput = dom.byId.get('deskModelInput')!;
+    const promptInput = dom.byId.get('deskPromptInput')!;
+    keyInput.value = 'typed-unsaved-key';
+
+    const desk = initDesk({
+      ipc: null,
+      initialCharacter: CHARACTERS[0],
+      initialUnlocked: true,
+      initialState: {
+        provider: 'anthropic',
+        consentedProviders: ['anthropic'],
+      },
+    });
+    assert.equal(consentCheck.checked, true);
+    desk.applyPersistedState({
+      provider: 'openai',
+      customModelsByProvider: { openai: 'gpt-5-imported' },
+      consentedProviders: [],
+      draftsBySlug: { [CHARACTERS[0].slug]: 'Imported draft' },
+    });
+    assert.equal(providerSelect.value, 'openai');
+    assert.equal(modelInput.value, 'gpt-5-imported');
+    assert.equal(consentCheck.checked, false);
+    assert.equal(promptInput.value, 'Imported draft');
+    assert.equal(keyInput.value, 'typed-unsaved-key');
+
+    const quests = createColympusQuestController({ manifest: ROSTER_MANIFEST });
+    quests.setDemoMode(true);
+    const replaced = quests.replaceCompleted({
+      'knowstor-q1': {
+        completedAt: '2026-12-30T10:00:00Z',
+        evidence: 'live-desk:knowstor:ollama_local:llama3.2',
+      },
+      'assistwen-q1': {
+        completedAt: '2026-12-30T10:01:00Z',
+        evidence: 'sample:forged',
+      },
+    });
+    assert.equal(replaced.completedCount, 1);
+    assert.equal(replaced.earnedXp, 115);
+    const demoAttempt = quests.recordLiveDeskTurn({
+      characterSlug: 'assistwen',
+      provider: 'ollama_local',
+      model: 'llama3.2',
+      isUnlocked: true,
+      hasLiveIpc: true,
+      reply: 'Should not award while demoMode is true',
+    });
+    assert.equal(demoAttempt.awarded, false);
+
+    // normalizeMcpEndpoint blocks private/metadata HTTPS hosts while preserving Tier 0 loopback.
+    const { normalizeMcpEndpoint, sanitizeAiClientConfirmations } = await import('../ui/src-ts/ai-client-wiring.ts');
+    assert.equal(normalizeMcpEndpoint('http://127.0.0.1:8787/mcp'), 'http://127.0.0.1:8787/mcp');
+    assert.throws(() => normalizeMcpEndpoint('https://169.254.169.254/latest/meta-data'));
+    assert.throws(() => normalizeMcpEndpoint('https://127.0.0.1/mcp'));
+    const cleanedConfs = sanitizeAiClientConfirmations({
+      legallas: {
+        hermes: {
+          clientId: 'hermes',
+          confirmedEndpoint: 'https://169.254.169.254/mcp',
+          confirmedAt: '2026-12-30T10:00:00Z',
+          mode: 'auto_file',
+        },
+      },
+    });
+    assert.deepEqual(cleanedConfs, {});
+  } finally {
+    URL.createObjectURL = prevCreateUrl;
+    URL.revokeObjectURL = prevRevokeUrl;
+    if (prevDoc === undefined) {
+      delete (globalThis as { document?: Document }).document;
+    } else {
+      Object.defineProperty(globalThis, 'document', { value: prevDoc, configurable: true });
+    }
+    if (prevWin) {
+      Object.defineProperty(globalThis, 'window', prevWin);
+    } else {
+      delete (globalThis as { window?: Window }).window;
+    }
+  }
+});
+
+test('mergeImportedWorkspaceWithLocalConfirmations rejects near-limit overflow atomically and preserves drafts + matching confirmations within budget', async () => {
+  const {
+    createColympusStateStore,
+    DEFAULT_PERSISTED_STATE,
+    MAX_STATE_BYTES,
+    mergeImportedWorkspaceWithLocalConfirmations,
+  } = await import('../ui/src-ts/state.ts');
+  const { createColympusQuestController } = await import('../ui/src-ts/quests.ts');
+
+  const legallasUrl = 'https://legallas.coloradostartups.workers.dev/mcp';
+  const localConfs = {
+    legallas: {
+      hermes: {
+        clientId: 'hermes',
+        confirmedEndpoint: legallasUrl,
+        confirmedAt: '2026-12-30T10:00:00Z',
+        mode: 'auto_file' as const,
+      },
+      goose: {
+        clientId: 'goose',
+        confirmedEndpoint: legallasUrl,
+        confirmedAt: '2026-12-30T10:01:00Z',
+        mode: 'auto_file' as const,
+      },
+    },
+    linken: {
+      hermes: {
+        clientId: 'hermes',
+        confirmedEndpoint: 'https://linken.coloradostartups.workers.dev/mcp',
+        confirmedAt: '2026-12-30T10:02:00Z',
+        mode: 'auto_file' as const,
+      },
+    },
+    assistwen: {
+      hermes: {
+        clientId: 'hermes',
+        confirmedEndpoint: 'https://assistwen.coloradostartups.workers.dev/mcp',
+        confirmedAt: '2026-12-30T10:03:00Z',
+        mode: 'auto_file' as const,
+      },
+    },
+  };
+
+  const questCtrl = createColympusQuestController({ manifest: ROSTER_MANIFEST });
+  const verifiedQuestProgress = questCtrl.filterCompleted({
+    'knowstor-q1': {
+      completedAt: '2026-12-30T10:00:00Z',
+      evidence: 'live-desk:knowstor:ollama_local:llama3.2',
+    },
+    'fake-q1': {
+      completedAt: '2026-12-30T10:01:00Z',
+      evidence: 'live-desk:fake:ollama_local:llama3.2',
+    },
+  });
+  assert.deepEqual(Object.keys(verifiedQuestProgress.completed), ['knowstor-q1']);
+
+  const baseState = {
+    ...DEFAULT_PERSISTED_STATE,
+    activeSlug: 'legallas',
+    wizardUrlsBySlug: {
+      legallas: legallasUrl,
+      linken: 'https://different-linken.coloradostartups.workers.dev/mcp',
+    },
+    deskDraftsBySlug: { legallas: 'Short draft' },
+    questProgress: verifiedQuestProgress,
+  };
+  const emptyOverhead = Buffer.byteLength(JSON.stringify({ ...baseState, deskDraftsBySlug: { legallas: '' } }), 'utf8');
+  const nearLimitDraft = 'x'.repeat(MAX_STATE_BYTES - emptyOverhead - 80);
+  const nearLimitState = {
+    ...baseState,
+    deskDraftsBySlug: { legallas: nearLimitDraft },
+  };
+  assert.ok(Buffer.byteLength(JSON.stringify(nearLimitState), 'utf8') <= MAX_STATE_BYTES);
+
+  // Near-limit backup + matching local confirmations exceeding MAX_STATE_BYTES must throw RangeError before mutation.
+  assert.throws(
+    () =>
+      mergeImportedWorkspaceWithLocalConfirmations({
+        imported: nearLimitState,
+        resolvedActiveSlug: 'legallas',
+        localConfirmations: localConfs,
+        validSlugs: CHARACTERS.map((c) => c.slug),
+        verifiedQuestProgress,
+      }),
+    RangeError,
+  );
+
+  // Within-budget merge retains only matching legallas confirmations, drops changed/removed slugs, and persists drafts intact.
+  const withinBudget = {
+    ...baseState,
+    deskDraftsBySlug: { legallas: 'Keep intact after restart' },
+  };
+  const merged = mergeImportedWorkspaceWithLocalConfirmations({
+    imported: withinBudget,
+    resolvedActiveSlug: 'legallas',
+    localConfirmations: localConfs,
+    validSlugs: CHARACTERS.map((c) => c.slug),
+    verifiedQuestProgress,
+  });
+  assert.deepEqual(Object.keys(merged.localConfirmations), ['legallas']);
+  assert.deepEqual(Object.keys(merged.localConfirmations.legallas ?? {}).sort(), ['goose', 'hermes']);
+
+  let storedJson: string | null = null;
+  const store = createColympusStateStore(
+    {
+      stateLoad: async () => storedJson,
+      stateSave: async (raw: string) => {
+        storedJson = raw;
+      },
+    } as unknown as Parameters<typeof createColympusStateStore>[0],
+    5,
+  );
+  await store.load();
+  store.scheduleSave(merged.state);
+  await store.flush();
+  const reloaded = await store.load();
+  assert.equal(reloaded.deskDraftsBySlug.legallas, 'Keep intact after restart');
+  assert.deepEqual(Object.keys(reloaded.aiClientConfirmations), ['legallas']);
+  assert.deepEqual(Object.keys(reloaded.questProgress.completed), ['knowstor-q1']);
+});

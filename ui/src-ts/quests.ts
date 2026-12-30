@@ -176,6 +176,12 @@ export interface ColympusQuestController {
   recordCompletedHandoff(input: CompletedHandoffQuestInput): QuestAdvanceResult;
   recordLiveRoomAct(input: LiveRoomActQuestInput): QuestAdvanceResult;
   recordSignedQuestEvidence(input: SignedQuestEvidenceInput): Promise<SignedQuestAdvanceResult>;
+  filterCompleted(
+    completed?: Record<string, { completedAt?: string; evidence?: string }>,
+  ): PersistedQuestProgress;
+  replaceCompleted(
+    completed?: Record<string, { completedAt?: string; evidence?: string }>,
+  ): QuestProgressSnapshot;
   snapshot(): QuestProgressSnapshot;
   toPersisted(): PersistedQuestProgress;
 }
@@ -453,36 +459,46 @@ export function createColympusQuestController(opts: {
       ? opts.manifest.endowedXp
       : 0;
 
-  const sanitizedInitial: Record<string, { completedAt?: string; evidence?: string }> = {};
   const forbiddenKeys = new Set(['__proto__', 'constructor', 'prototype']);
-  if (opts.initialCompleted && typeof opts.initialCompleted === 'object' && !Array.isArray(opts.initialCompleted)) {
-    for (const [questId, entry] of Object.entries(opts.initialCompleted)) {
-      if (forbiddenKeys.has(questId)) continue;
-      if (!entry || typeof entry !== 'object' || typeof entry.evidence !== 'string') continue;
-      const trimmedEvidence = entry.evidence.trim();
-      if (!isVerifiedQuestEvidence(trimmedEvidence, siteQuestCatalog)) continue;
-      const legacyMapped = Object.hasOwn(LEGACY_QUEST_ID_MAP, questId)
-        ? LEGACY_QUEST_ID_MAP[questId]!
-        : questId;
-      const targetId = localIdBySiteQuestId.get(legacyMapped) ?? legacyMapped;
-      const signedReceipt = parseSignedQuestEvidenceReceipt(trimmedEvidence);
-      if (signedReceipt && signedReceipt.questId !== toSiteQuestId(targetId)) {
-        continue;
+  const sanitizeCompletedEntries = (
+    raw?: Record<string, { completedAt?: string; evidence?: string }>,
+  ): Record<string, { completedAt?: string; evidence?: string }> => {
+    const out: Record<string, { completedAt?: string; evidence?: string }> = {};
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      let count = 0;
+      for (const [questId, entry] of Object.entries(raw)) {
+        if (count >= MAX_PERSISTED_QUEST_ENTRIES) break;
+        if (forbiddenKeys.has(questId)) continue;
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry) || typeof entry.evidence !== 'string') continue;
+        const trimmedEvidence = entry.evidence.trim();
+        if (!isVerifiedQuestEvidence(trimmedEvidence, siteQuestCatalog)) continue;
+        const legacyMapped = Object.hasOwn(LEGACY_QUEST_ID_MAP, questId)
+          ? LEGACY_QUEST_ID_MAP[questId]!
+          : questId;
+        const targetId = localIdBySiteQuestId.get(legacyMapped) ?? legacyMapped;
+        const signedReceipt = parseSignedQuestEvidenceReceipt(trimmedEvidence);
+        if (signedReceipt && signedReceipt.questId !== toSiteQuestId(targetId)) {
+          continue;
+        }
+        if (targetId !== questId && Object.hasOwn(out, targetId)) continue;
+        const isNewEntry = !Object.hasOwn(out, targetId);
+        out[targetId] = {
+          completedAt: typeof entry.completedAt === 'string' ? entry.completedAt : undefined,
+          evidence: trimmedEvidence,
+        };
+        if (isNewEntry) count += 1;
       }
-      if (targetId !== questId && Object.hasOwn(sanitizedInitial, targetId)) continue;
-      sanitizedInitial[targetId] = {
-        completedAt: typeof entry.completedAt === 'string' ? entry.completedAt : undefined,
-        evidence: trimmedEvidence,
-      };
     }
-  }
+    return out;
+  };
 
-  const engine = createQuestEngine(
+  let demoMode = false;
+  let engine = createQuestEngine(
     definitions.map((q) => ({ id: q.id, xp: q.xp })),
     {
       xpPerLevel,
-      demoMode: false,
-      completed: sanitizedInitial,
+      demoMode,
+      completed: sanitizeCompletedEntries(opts.initialCompleted),
     },
   );
 
@@ -583,6 +599,7 @@ export function createColympusQuestController(opts: {
     definitions,
     siteQuestCatalog,
     setDemoMode(isDemo: boolean): void {
+      demoMode = isDemo;
       engine.setDemoMode(isDemo);
     },
     recordLiveDeskTurn(input: LiveDeskQuestInput): QuestAdvanceResult {
@@ -746,6 +763,39 @@ export function createColympusQuestController(opts: {
         issuer: verified.claims.iss,
         kid: verified.kid,
       };
+    },
+    filterCompleted(
+      completed?: Record<string, { completedAt?: string; evidence?: string }>,
+    ): PersistedQuestProgress {
+      const tempEngine = createQuestEngine(
+        definitions.map((q) => ({ id: q.id, xp: q.xp })),
+        {
+          xpPerLevel,
+          demoMode,
+          completed: sanitizeCompletedEntries(completed),
+        },
+      );
+      const out: Record<string, PersistedQuestCompletion> = {};
+      for (const [questId, entry] of Object.entries(tempEngine.snapshot().completed)) {
+        out[questId] = {
+          completedAt: entry.completedAt,
+          evidence: entry.evidence,
+        };
+      }
+      return { completed: out };
+    },
+    replaceCompleted(
+      completed?: Record<string, { completedAt?: string; evidence?: string }>,
+    ): QuestProgressSnapshot {
+      engine = createQuestEngine(
+        definitions.map((q) => ({ id: q.id, xp: q.xp })),
+        {
+          xpPerLevel,
+          demoMode,
+          completed: sanitizeCompletedEntries(completed),
+        },
+      );
+      return snapshot();
     },
     snapshot,
     toPersisted,

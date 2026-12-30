@@ -2089,6 +2089,47 @@ button:disabled {
   font-weight: 700;
 }
 
+.workspace-config-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-sm {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.workspace-config-status {
+  max-width: 1380px;
+  margin: 12px auto 0;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: var(--line-edge) solid var(--c-border);
+  background: var(--c-link-mist);
+  color: var(--c-text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.workspace-config-status[data-state="valid"] {
+  background: var(--c-pine-mist);
+  border-color: var(--c-pine);
+  color: var(--c-pine);
+}
+
+.workspace-config-status[data-state="error"] {
+  background: var(--c-danger-mist);
+  border-color: var(--c-danger);
+  color: var(--c-danger);
+}
+
+.workspace-config-status[data-state="info"] {
+  background: var(--c-link-mist);
+  border-color: var(--c-border);
+  color: var(--c-text);
+}
+
 @media (max-width: 900px) {
   .lg-game-act-rail,
   .lg-game-wing-strip,
