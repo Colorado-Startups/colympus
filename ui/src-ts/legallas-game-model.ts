@@ -17,9 +17,15 @@ import {
   SECTION_83B_DAYS,
   addCalendarDays,
   calculateSection83bDeadline,
+  isWeekendOrLegalHolidayMs,
+  parseIsoDayMs,
   type Section83bCalculationResult,
 } from '@colorado-startups/startup-legal-templates/section-83b';
 import type { LegallasWizardStateSnapshot } from './legallas-room-wizard.ts';
+import {
+  parseInvitesListResponse,
+  type InvitesListResponse,
+} from './legallas-setup-contract.ts';
 import type { EndpointProbeResult } from './probe.ts';
 import { isSafeLiveRoomOrigin } from './quests.ts';
 import type {
@@ -267,12 +273,36 @@ export interface ActDLitigationInput {
   readonly noAiBarrierActive: boolean;
 }
 
+export type LiveAtelierEndpointKey =
+  | 'startupProfile'
+  | 'starterFolders'
+  | 'hold'
+  | 'rooms'
+  | 'litigation'
+  | 'invites';
+
+export const REQUIRED_LIVE_ENDPOINTS_BY_ACT: Readonly<Record<LegallasActId, readonly LiveAtelierEndpointKey[]>> = Object.freeze({
+  'act-a': Object.freeze(['invites'] as const),
+  'act-b': Object.freeze(['startupProfile', 'starterFolders'] as const),
+  'act-c': Object.freeze(['startupProfile', 'rooms'] as const),
+  'act-d': Object.freeze(['hold', 'litigation', 'invites', 'rooms'] as const),
+});
+
+export function hasRequiredEndpointsForAct(
+  actId: LegallasActId,
+  syncedEndpoints: readonly LiveAtelierEndpointKey[],
+): boolean {
+  const syncedSet = new Set(syncedEndpoints);
+  return REQUIRED_LIVE_ENDPOINTS_BY_ACT[actId].every((ep) => syncedSet.has(ep));
+}
+
 export interface LegallasGameState {
   readonly activeAct: LegallasActId;
   readonly companyLabel: string;
   readonly roomOrigin: string | null;
   readonly atelierUrl: string | null;
   readonly liveRoomSyncedAt: string | null;
+  readonly syncedEndpoints: readonly LiveAtelierEndpointKey[];
   readonly actA: ActASetupState;
   readonly actB: ActBIncorporationInput;
   readonly actC: ActCFundraisingInput;
@@ -400,6 +430,50 @@ export function getFounderDocsForEntity(entityForm: EntityForm): readonly Legall
   return LEGALLAS_ACT_TEMPLATES.filter((t) => t.actId === 'act-b' && keep.has(t.filePath));
 }
 
+export interface FormDDeadlineResult {
+  readonly firstSaleDate: string;
+  readonly rawDay15: string;
+  readonly dueDate: string;
+  readonly shifted: boolean;
+  readonly shiftDays: number;
+}
+
+/**
+ * Computes the 15-day SEC Form D filing deadline, rolling weekends and federal holidays
+ * forward to the next SEC business day under 17 CFR 230.503(a)(1) and 17 CFR 230.100.
+ */
+export function calculateFormDDeadline(firstSaleDate: string): FormDDeadlineResult | null {
+  const clean = firstSaleDate.trim();
+  const startMs = parseIsoDayMs(clean);
+  if (startMs === null) return null;
+  const rawDay15 = addCalendarDays(clean, FORM_D_DAYS);
+  if (!rawDay15) return null;
+  const rawMs = parseIsoDayMs(rawDay15);
+  if (rawMs === null) return null;
+  const dayMs = 86_400_000;
+  let dueMs = rawMs;
+  while (isWeekendOrLegalHolidayMs(dueMs)) dueMs += dayMs;
+  const dueDate = new Date(dueMs).toISOString().slice(0, 10);
+  const shiftDays = Math.round((dueMs - rawMs) / dayMs);
+  return {
+    firstSaleDate: clean,
+    rawDay15,
+    dueDate,
+    shifted: shiftDays > 0,
+    shiftDays,
+  };
+}
+
+export function getCharterDocIdsForEntity(entityForm: EntityForm): readonly string[] {
+  if (entityForm === 'co-llc') {
+    return ['founders/colorado-llc-articles', 'founders/colorado-llc-operating-agreement'];
+  }
+  if (entityForm === 'co-corp') {
+    return ['founders/colorado-corporation-articles', 'founders/colorado-corporation-bylaws'];
+  }
+  return ['founders/delaware-corporation-certificate', 'founders/delaware-corporation-bylaws'];
+}
+
 export function createBlankLiveLegallasGameState(): LegallasGameState {
   return {
     activeAct: 'act-a',
@@ -407,6 +481,7 @@ export function createBlankLiveLegallasGameState(): LegallasGameState {
     roomOrigin: null,
     atelierUrl: null,
     liveRoomSyncedAt: null,
+    syncedEndpoints: [],
     actA: {
       healthVerified: false,
       pqStrongFactorEnrolled: false,
@@ -453,6 +528,7 @@ export function createSampleLegallasGameState(): LegallasGameState {
     roomOrigin: null,
     atelierUrl: null,
     liveRoomSyncedAt: null,
+    syncedEndpoints: [],
     actA: {
       healthVerified: false,
       pqStrongFactorEnrolled: false,
@@ -507,13 +583,13 @@ export function evaluateActBIncorporation(input: ActBIncorporationInput): ActBMi
   }));
   const requiredDocs = getFounderDocsForEntity(input.entityForm);
   const selectedSet = new Set(input.selectedDocIds);
-  const selectedCount = requiredDocs.filter((doc) => selectedSet.has(doc.id)).length;
+  const charterDocIds = getCharterDocIdsForEntity(input.entityForm);
   const section83b = input.equityGrantDate.trim()
     ? calculateSection83bDeadline(input.equityGrantDate.trim())
     : null;
 
   const entityReady = selectedSet.has('founders/entity-comparison') || Boolean(input.entityForm);
-  const charterDocsReady = selectedCount >= Math.min(4, requiredDocs.length);
+  const charterDocsReady = charterDocIds.every((id) => selectedSet.has(id));
   const ipAssigned = selectedSet.has('founders/invention-assignment');
   const clock83bReady = Boolean(section83b) || input.section83bFiled;
   const ipAnd83bReady = ipAssigned && clock83bReady;
@@ -610,9 +686,10 @@ export function evaluateVentureDebtDiligence(input: ActCFundraisingInput): Ventu
 }
 
 export function evaluateActCFundraising(input: ActCFundraisingInput): ActCFundraisingEvaluation {
-  const formDDueDate = input.firstSaleDate.trim()
-    ? addCalendarDays(input.firstSaleDate.trim(), FORM_D_DAYS)
+  const formD = input.firstSaleDate.trim()
+    ? calculateFormDDeadline(input.firstSaleDate.trim())
     : null;
+  const formDDueDate = formD?.dueDate ?? null;
   const formDStatus: DiligenceStamp = input.formDFiled
     ? 'SEALED'
     : formDDueDate
@@ -783,11 +860,17 @@ export function computeLegallasCampaignProgress(
   };
 }
 
+/**
+ * Derives the Chambers Atelier origin strictly from an explicit verified Web Worker URL.
+ * Never substitutes an MCP Worker URL unless the caller passes explicit same-origin confirmation.
+ */
 export function deriveAtelierOriginFromUrls(
   webUrl: string | null | undefined,
-  mcpUrl: string | null | undefined,
+  mcpUrl?: string | null | undefined,
+  opts?: { allowMcpFallback?: boolean },
 ): { origin: string; atelierUrl: string } | null {
-  for (const candidate of [webUrl, mcpUrl]) {
+  const candidates = opts?.allowMcpFallback ? [webUrl, mcpUrl] : [webUrl];
+  for (const candidate of candidates) {
     if (typeof candidate !== 'string' || !candidate.trim()) continue;
     if (!isSafeLiveRoomOrigin(candidate)) continue;
     try {
@@ -821,9 +904,20 @@ export interface LiveAtelierApiSnapshot {
     hold?: { active?: unknown; custodians?: unknown };
     impact?: { matterRooms?: unknown };
   } | null;
-  readonly invites?: {
-    invites?: Array<{ role?: unknown; status?: unknown }>;
-  } | null;
+  readonly invites?: InvitesListResponse | Record<string, unknown> | null;
+}
+
+function flattenCanonicalInvites(raw: unknown): Array<{ role: string; status: string }> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  try {
+    const parsed = parseInvitesListResponse(raw);
+    if (!parsed) return null;
+    return parsed.rooms.flatMap((room) =>
+      room.invites.map((inv) => ({ role: inv.role, status: 'active' })),
+    );
+  } catch {
+    return null;
+  }
 }
 
 export function mergeLiveRoomSnapshot(
@@ -833,6 +927,8 @@ export function mergeLiveRoomSnapshot(
     probeResult?: EndpointProbeResult | null;
     configuredMcpUrl?: string | null;
     atelierApi?: LiveAtelierApiSnapshot | null;
+    aiClientVerified?: boolean;
+    allowMcpAsWebOrigin?: boolean;
     syncedAt?: string;
   },
 ): LegallasGameState {
@@ -848,9 +944,20 @@ export function mergeLiveRoomSnapshot(
   const derived = deriveAtelierOriginFromUrls(
     wizardWebUrl,
     wizardMcpUrl ?? input.configuredMcpUrl ?? null,
+    { allowMcpFallback: Boolean(input.allowMcpAsWebOrigin) },
   );
-  const roomOrigin = derived?.origin ?? state.roomOrigin;
-  const atelierUrl = derived?.atelierUrl ?? state.atelierUrl;
+
+  const originChanged = derived?.origin !== undefined && derived.origin !== state.roomOrigin;
+  const originCleared = wizardWebUrl !== null && derived === null;
+  const baseState = originChanged || originCleared
+    ? {
+        ...createBlankLiveLegallasGameState(),
+        activeAct: state.activeAct,
+      }
+    : state;
+
+  const roomOrigin = derived?.origin ?? (originCleared ? null : baseState.roomOrigin);
+  const atelierUrl = derived?.atelierUrl ?? (originCleared ? null : baseState.atelierUrl);
 
   const healthVerified = Boolean(
     (wizard?.webHealth?.ok && wizard?.mcpHealth?.ok) ||
@@ -861,34 +968,36 @@ export function mergeLiveRoomSnapshot(
       wizard?.totpVerified ||
       wizard?.mfaEnforced,
   );
-  const aiClientConnected = Boolean(
-    input.configuredMcpUrl &&
-      isSafeLiveRoomOrigin(input.configuredMcpUrl) &&
-      (input.probeResult?.state === 'connected' || Boolean(wizard?.mcpHealth?.ok)),
-  );
-  const wizardInvitesFlat =
-    wizard?.invitesList?.rooms?.flatMap((room) =>
-      room.invites.map((inv) => ({ role: inv.role, status: 'active' })),
-    ) ?? [];
-  const inviteCount = input.atelierApi?.invites?.invites?.length ?? wizardInvitesFlat.length;
-  const guestInviteCreated = Boolean(inviteCount > 0 || wizard?.lastInviteCreated);
+  const aiClientConnected = Boolean(input.aiClientVerified);
 
-  let entityForm: EntityForm = state.actB.entityForm;
-  let section83bFiled = state.actB.section83bFiled;
-  let equityGrantDate = state.actB.equityGrantDate;
-  let firstSaleDate = state.actC.firstSaleDate;
-  let formDFiled = state.actC.formDFiled;
-  let starterFoldersReady = state.actB.starterFoldersReady;
-  let legalHoldActive = wizard?.deployedResult
-    ? Boolean(wizard.legalHoldActive)
-    : state.actD.legalHoldActive;
-  let custodianCount = state.actD.custodianCount;
-  let activeInvestorInvites = state.actD.activeInvestorInvites;
-  let counselRoomIsolated = state.actD.counselRoomIsolated;
-  let dealRoomIsolated = state.actC.dealRoomIsolated;
+  const parsedApiInvites = input.atelierApi?.invites !== undefined && input.atelierApi?.invites !== null
+    ? flattenCanonicalInvites(input.atelierApi.invites)
+    : null;
+  const wizardInvitesFlat = wizard?.invitesList
+    ? flattenCanonicalInvites(wizard.invitesList)
+    : null;
+  const effectiveInvites = parsedApiInvites ?? wizardInvitesFlat;
+  const guestInviteCreated = Boolean(
+    (effectiveInvites && effectiveInvites.length > 0) || wizard?.lastInviteCreated,
+  );
+
+  let entityForm: EntityForm = baseState.actB.entityForm;
+  let section83bFiled = baseState.actB.section83bFiled;
+  let equityGrantDate = baseState.actB.equityGrantDate;
+  let firstSaleDate = baseState.actC.firstSaleDate;
+  let formDFiled = baseState.actC.formDFiled;
+  let starterFoldersReady = baseState.actB.starterFoldersReady;
+  let legalHoldActive = baseState.actD.legalHoldActive;
+  let custodianCount = baseState.actD.custodianCount;
+  let activeInvestorInvites = baseState.actD.activeInvestorInvites;
+  let counselRoomIsolated = baseState.actD.counselRoomIsolated;
+  let dealRoomIsolated = baseState.actC.dealRoomIsolated;
+
+  const syncedSet = new Set<LiveAtelierEndpointKey>(baseState.syncedEndpoints);
 
   const profile = input.atelierApi?.startupProfile;
   if (profile) {
+    syncedSet.add('startupProfile');
     if (profile.entityType === 'colorado-llc') entityForm = 'co-llc';
     else if (profile.entityType === 'colorado-corporation') entityForm = 'co-corp';
     else if (profile.entityType === 'delaware-c-corporation') entityForm = 'de-corp';
@@ -910,6 +1019,7 @@ export function mergeLiveRoomSnapshot(
 
   const folders = input.atelierApi?.starterFolders?.folders;
   if (Array.isArray(folders)) {
+    syncedSet.add('starterFolders');
     starterFoldersReady = folders.filter(
       (f) => Boolean(f.guidePresent) || (typeof f.fileCount === 'number' && f.fileCount > 0),
     ).length;
@@ -917,12 +1027,14 @@ export function mergeLiveRoomSnapshot(
 
   const holdApi = input.atelierApi?.hold;
   if (holdApi) {
+    syncedSet.add('hold');
     legalHoldActive = Boolean(holdApi.hold);
     if (Array.isArray(holdApi.custodians)) custodianCount = holdApi.custodians.length;
   }
 
   const litApi = input.atelierApi?.litigation;
   if (litApi) {
+    syncedSet.add('litigation');
     if (typeof litApi.hold?.active === 'boolean') legalHoldActive = litApi.hold.active;
     if (typeof litApi.hold?.custodians === 'number') custodianCount = litApi.hold.custodians;
     if (litApi.converted || (typeof litApi.impact?.matterRooms === 'number' && litApi.impact.matterRooms > 0)) {
@@ -932,6 +1044,7 @@ export function mergeLiveRoomSnapshot(
 
   const roomsApi = input.atelierApi?.rooms?.rooms;
   if (Array.isArray(roomsApi)) {
+    syncedSet.add('rooms');
     const activeRooms = roomsApi.filter((r) => r.archivedAt === null || r.archivedAt === undefined);
     if (activeRooms.some((r) => r.kind === 'deal' || r.kind === 'fund' || r.kind === 'investor')) {
       dealRoomIsolated = true;
@@ -941,18 +1054,25 @@ export function mergeLiveRoomSnapshot(
     }
   }
 
-  const apiInvites = input.atelierApi?.invites?.invites ?? (wizard?.invitesList ? wizardInvitesFlat : undefined);
-  if (Array.isArray(apiInvites)) {
-    activeInvestorInvites = apiInvites.filter(
+  if (parsedApiInvites !== null) {
+    syncedSet.add('invites');
+  }
+  if (effectiveInvites !== null) {
+    activeInvestorInvites = effectiveInvites.filter(
       (inv) => inv.role === 'investor' && (inv.status === 'active' || inv.status === 'invited'),
     ).length;
   }
 
+  const syncedEndpoints = Array.from(syncedSet);
   return {
-    ...state,
+    ...baseState,
     roomOrigin,
     atelierUrl,
-    liveRoomSyncedAt: input.syncedAt ?? (input.atelierApi ? new Date().toISOString() : state.liveRoomSyncedAt),
+    liveRoomSyncedAt:
+      input.syncedAt ?? (input.atelierApi && syncedEndpoints.length > baseState.syncedEndpoints.length
+        ? new Date().toISOString()
+        : baseState.liveRoomSyncedAt),
+    syncedEndpoints,
     actA: {
       healthVerified,
       pqStrongFactorEnrolled,
@@ -960,20 +1080,20 @@ export function mergeLiveRoomSnapshot(
       guestInviteCreated,
     },
     actB: {
-      ...state.actB,
+      ...baseState.actB,
       entityForm,
       equityGrantDate,
       section83bFiled,
       starterFoldersReady,
     },
     actC: {
-      ...state.actC,
+      ...baseState.actC,
       firstSaleDate,
       formDFiled,
       dealRoomIsolated,
     },
     actD: {
-      ...state.actD,
+      ...baseState.actD,
       legalHoldActive,
       custodianCount,
       activeInvestorInvites,

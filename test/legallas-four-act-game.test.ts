@@ -17,13 +17,16 @@ import {
   NO_INVESTOR_MATCHING_NOTICE,
   SAMPLE_FIXTURE_MATTER,
   buildActDeskPrompt,
+  calculateFormDDeadline,
   computeLegallasCampaignProgress,
+  createBlankLiveLegallasGameState,
   createSampleLegallasGameState,
   deriveAtelierOriginFromUrls,
   evaluateActBIncorporation,
   evaluateActCFundraising,
   evaluateActDLitigationWarRoom,
   evaluateVentureDebtDiligence,
+  hasRequiredEndpointsForAct,
   mergeLiveRoomSnapshot,
 } from '../ui/src-ts/legallas-game-model.ts';
 import type { LegallasWizardStateSnapshot } from '../ui/src-ts/legallas-room-wizard.ts';
@@ -244,6 +247,21 @@ test('Act B evaluates ENTITY_MATRIX and real 30-day IRC 83(b) holiday shifts wit
   assert.equal(coLlcEval.entityLabel, 'Colorado LLC');
   assert.equal(coLlcEval.section83b, null);
   assert.ok(coLlcEval.requiredDocs.some((d) => d.id === 'founders/colorado-llc-articles'));
+
+  // 4 non-charter docs must NOT satisfy charterDocsReady
+  const nonCharterEval = evaluateActBIncorporation({
+    entityForm: 'de-corp',
+    equityGrantDate: '2026-12-15',
+    selectedDocIds: [
+      'founders/entity-comparison',
+      'founders/founder-stock-purchase',
+      'founders/invention-assignment',
+      'founders/section-83b-election',
+    ],
+    section83bFiled: false,
+    starterFoldersReady: 0,
+  });
+  assert.equal(nonCharterEval.charterDocsReady, false);
 });
 
 test('Act C evaluates Angel, Seed VC, and Venture Debt diligence simulator with arithmetic and non-adviser disclosures', () => {
@@ -268,6 +286,20 @@ test('Act C evaluates Angel, Seed VC, and Venture Debt diligence simulator with 
   assert.equal(vd.arithmeticDisclosure, PRODUCT_NOTICES.arithmeticDisclosure);
   assert.equal(vd.investmentAdviceDisclosure, PRODUCT_NOTICES.investmentAdviceDisclosure);
   assert.equal(vd.noInvestorMatchingNotice, NO_INVESTOR_MATCHING_NOTICE);
+
+  // Form D 15-day next-business-day rollover: Fri 2026-12-04 + 15 = Sat 2026-12-19 -> Mon 2026-12-21
+  const weekendFormD = calculateFormDDeadline('2026-12-04');
+  assert.ok(weekendFormD);
+  assert.equal(weekendFormD.rawDay15, '2026-12-19');
+  assert.equal(weekendFormD.dueDate, '2026-12-21');
+  assert.equal(weekendFormD.shifted, true);
+  assert.equal(weekendFormD.shiftDays, 2);
+  // Holiday rollover: 2026-12-10 + 15 = Fri 2026-12-25 (Christmas) -> Mon 2026-12-28
+  const holidayFormD = calculateFormDDeadline('2026-12-10');
+  assert.ok(holidayFormD);
+  assert.equal(holidayFormD.rawDay15, '2026-12-25');
+  assert.equal(holidayFormD.dueDate, '2026-12-28');
+  assert.equal(holidayFormD.shifted, true);
 
   const angel = evaluateActCFundraising({ ...sample.actC, track: 'angel', firstSaleDate: '2026-12-01' });
   assert.equal(angel.formDDueDate, '2026-12-16');
@@ -483,7 +515,22 @@ test('Legallas 4-Act UI panel stays hidden for other heroes, works offline in Sa
           return { status: 200, body: JSON.stringify({ converted: true, hold: { active: true, custodians: 2 }, impact: { matterRooms: 1 } }) };
         }
         if (url.endsWith('/api/invites')) {
-          return { status: 200, body: JSON.stringify({ invites: [{ role: 'counsel', status: 'active' }] }) };
+          return {
+            status: 200,
+            body: JSON.stringify({
+              schema: 'colorado-startups.legallas-invites/v1',
+              roomsEnabled: true,
+              members: [],
+              rooms: [
+                {
+                  id: 'matter-1',
+                  name: 'Counsel Matter Room',
+                  kind: 'matter',
+                  invites: [{ email: 'counsel@example.org', role: 'counsel', expiresAt: null }],
+                },
+              ],
+            }),
+          };
         }
         return { status: 404, body: '{}' };
       },
@@ -603,7 +650,8 @@ test('Legallas 4-Act UI panel stays hidden for other heroes, works offline in Sa
     assert.equal(game.getState().state.actD.manifestSealed, false);
     assert.equal(container.findById('lgGameRecordXpBtn')?.disabled, true);
 
-    // Explicit live sync pulls /adventure/ state and unlocks Act A live XP
+    // Explicit live sync pulls /adventure/ state and unlocks Act A live XP once AI host connection is verified
+    game.setAiClientConnected(true);
     container.findById('lgGameSyncBtn')?.dispatch('click');
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(fetchedUrls.length, 6);
@@ -625,6 +673,20 @@ test('Legallas 4-Act UI panel stays hidden for other heroes, works offline in Sa
       webHealth: { ok: false } as unknown as LegallasWizardStateSnapshot['webHealth'],
     });
     assert.equal(game.getState().state.actA.healthVerified, false);
+
+    // Switching to a second room origin resets synced endpoints and liveRoomSyncedAt
+    const secondOrigin = 'https://room-two.coloradostartups.workers.dev';
+    game.setWizardState({
+      ...wizardState,
+      deployedResult: {
+        roomPrefix: 'room-two',
+        web: { scriptName: 'room-two-web', workerUrl: secondOrigin, workersDevUrl: secondOrigin },
+        mcp: { scriptName: 'room-two-mcp', workerUrl: `${secondOrigin}/mcp`, workersDevUrl: `${secondOrigin}/mcp` },
+      } as unknown as LegallasWizardStateSnapshot['deployedResult'],
+    });
+    assert.equal(game.getState().state.roomOrigin, secondOrigin);
+    assert.equal(game.getState().state.liveRoomSyncedAt, null);
+    assert.equal(game.getState().state.syncedEndpoints.length, 0);
   });
 });
 
@@ -637,10 +699,20 @@ test('deriveAtelierOriginFromUrls, mergeLiveRoomSnapshot, and buildActDeskPrompt
     },
   );
   assert.equal(deriveAtelierOriginFromUrls('http://insecure.local', 'https://example.com/mcp'), null);
+  // MCP URL alone never substitutes for an explicit web Worker origin by default
+  assert.equal(deriveAtelierOriginFromUrls(null, 'https://mcp-only.coloradostartups.workers.dev/mcp'), null);
+  assert.deepEqual(
+    deriveAtelierOriginFromUrls(null, 'https://same-origin.coloradostartups.workers.dev/mcp', { allowMcpFallback: true }),
+    {
+      origin: 'https://same-origin.coloradostartups.workers.dev',
+      atelierUrl: 'https://same-origin.coloradostartups.workers.dev/adventure/',
+    },
+  );
 
-  const sample = createSampleLegallasGameState();
-  const merged = mergeLiveRoomSnapshot(sample, {
+  const blank = createBlankLiveLegallasGameState();
+  const merged = mergeLiveRoomSnapshot(blank, {
     configuredMcpUrl: 'https://room.coloradostartups.workers.dev/mcp',
+    allowMcpAsWebOrigin: true,
     atelierApi: {
       startupProfile: { entityType: 'colorado-llc', election83bFiled: false },
       starterFolders: { folders: [{ guidePresent: true, fileCount: 2 }] },
@@ -651,7 +723,21 @@ test('deriveAtelierOriginFromUrls, mergeLiveRoomSnapshot, and buildActDeskPrompt
   assert.equal(merged.actB.starterFoldersReady, 1);
   assert.equal(merged.actD.legalHoldActive, true);
   assert.equal(merged.actD.custodianCount, 1);
+  assert.equal(hasRequiredEndpointsForAct('act-b', merged.syncedEndpoints), true);
+  assert.equal(hasRequiredEndpointsForAct('act-d', merged.syncedEndpoints), false);
+  // Local wizard teardown checkbox never flips server-synced legalHoldActive
+  const holdUnchanged = mergeLiveRoomSnapshot(
+    { ...blank, actD: { ...blank.actD, legalHoldActive: false } },
+    {
+      wizardState: {
+        deployedResult: { web: { workerUrl: 'https://room.coloradostartups.workers.dev' }, mcp: { workerUrl: 'https://mcp.coloradostartups.workers.dev/mcp' } },
+        legalHoldActive: true,
+      } as unknown as LegallasWizardStateSnapshot,
+    },
+  );
+  assert.equal(holdUnchanged.actD.legalHoldActive, false);
 
+  const sample = createSampleLegallasGameState();
   const progress = computeLegallasCampaignProgress(sample, new Set());
   assert.ok(progress.endowedProgressPct >= 6);
   assert.equal(progress.wings.length, 6);

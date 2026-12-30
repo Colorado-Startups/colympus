@@ -16,6 +16,7 @@ import {
   computeLegallasCampaignProgress,
   createBlankLiveLegallasGameState,
   createSampleLegallasGameState,
+  hasRequiredEndpointsForAct,
   mergeLiveRoomSnapshot,
   type EntityForm,
   type FundraisingTrack,
@@ -42,6 +43,7 @@ export interface LegallasFourActGameController {
   setWizardState(wizardState: LegallasWizardStateSnapshot | null): void;
   setConfiguredMcpUrl(url: string | null): void;
   setProbeResult(result: EndpointProbeResult | null): void;
+  setAiClientConnected(connected: boolean): void;
   isLiveRoomBacked(): boolean;
   getState(): LegallasGameUiSnapshot;
 }
@@ -131,6 +133,7 @@ export function createLegallasFourActGameController(opts: {
   let lastWizardState: LegallasWizardStateSnapshot | null = null;
   let configuredMcpUrl: string | null = null;
   let lastProbeResult: EndpointProbeResult | null = null;
+  let aiClientVerified = false;
   let syncing = false;
   let syncStatusKind: 'info' | 'ok' | 'warn' | 'danger' = 'info';
   let syncStatusMessage =
@@ -148,13 +151,7 @@ export function createLegallasFourActGameController(opts: {
       lastWizardState?.deployedResult?.web?.workerUrl ??
       lastWizardState?.deployedResult?.web?.workersDevUrl ??
       null;
-    const hasWizardLive = Boolean(webUrl && isSafeLiveRoomOrigin(webUrl));
-    const hasProbeLive = Boolean(
-      lastProbeResult?.state === 'connected' &&
-        configuredMcpUrl &&
-        isSafeLiveRoomOrigin(configuredMcpUrl),
-    );
-    return hasWizardLive || hasProbeLive;
+    return Boolean(webUrl && isSafeLiveRoomOrigin(webUrl));
   };
 
   const isLiveRoomBacked = (): boolean =>
@@ -178,6 +175,7 @@ export function createLegallasFourActGameController(opts: {
       wizardState: lastWizardState,
       probeResult: lastProbeResult,
       configuredMcpUrl,
+      aiClientVerified,
     });
   };
 
@@ -244,6 +242,7 @@ export function createLegallasFourActGameController(opts: {
         wizardState: lastWizardState,
         probeResult: lastProbeResult,
         configuredMcpUrl,
+        aiClientVerified,
         atelierApi,
         syncedAt: new Date().toISOString(),
       });
@@ -955,8 +954,9 @@ export function createLegallasFourActGameController(opts: {
     else activeCard.appendChild(buildActDView(cur, progress));
 
     // Action footer
+    const actEndpointsSynced = hasRequiredEndpointsForAct(cur.activeAct, liveState.syncedEndpoints);
     const eligibleForLiveXp =
-      liveActive && liveSynced && activeSummary.readyForLiveXp && Boolean(liveState.roomOrigin);
+      liveActive && liveSynced && actEndpointsSynced && activeSummary.readyForLiveXp && Boolean(liveState.roomOrigin);
     const footer = makeEl('div', 'lg-game-footer');
     const loadDeskBtn = makeEl('button', 'btn btn-secondary', 'Load Act Prompt in Desk');
     loadDeskBtn.type = 'button';
@@ -979,15 +979,21 @@ export function createLegallasFourActGameController(opts: {
     recordXpBtn.disabled = !eligibleForLiveXp;
     recordXpBtn.title = !liveActive
       ? 'Sample Mode awards 0 XP. Switch to verified Live Room-Backed Mode to earn quest XP.'
-      : !liveSynced
-        ? 'Click Sync Live Chambers Atelier (/adventure/) to verify live room state before awarding XP.'
+      : !liveSynced || !actEndpointsSynced
+        ? 'Click Sync Live Chambers Atelier (/adventure/) to verify all endpoints backing this Act before awarding XP.'
         : activeSummary.questCompleted
           ? 'XP already recorded for this Act.'
           : !activeSummary.readyForLiveXp
             ? `Complete all ${activeSummary.stepsTotal} steps in ${activeSummary.act.label} in the live room first.`
             : `Record live room-backed completion for ${activeSummary.act.label}`;
     recordXpBtn.addEventListener('click', () => {
-      if (!isLiveRoomBacked() || !liveState.liveRoomSyncedAt || !liveState.roomOrigin || !activeSummary.readyForLiveXp) {
+      if (
+        !isLiveRoomBacked() ||
+        !liveState.liveRoomSyncedAt ||
+        !hasRequiredEndpointsForAct(activeSummary.act.id, liveState.syncedEndpoints) ||
+        !liveState.roomOrigin ||
+        !activeSummary.readyForLiveXp
+      ) {
         return;
       }
       onVerifyLiveAct?.({
@@ -1042,6 +1048,13 @@ export function createLegallasFourActGameController(opts: {
         mode = 'sample';
         onLiveModeChange?.(false);
       }
+      if (activeCharacter?.slug === 'legallas') {
+        renderPanel();
+      }
+    },
+    setAiClientConnected(connected: boolean): void {
+      aiClientVerified = Boolean(connected);
+      syncFromKnownSources();
       if (activeCharacter?.slug === 'legallas') {
         renderPanel();
       }
