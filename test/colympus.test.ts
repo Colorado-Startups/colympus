@@ -5774,7 +5774,7 @@ test('portable workspace serialize/parse round-trips non-secret state, strips co
     },
     consentedProviders: ['anthropic', 'openai'] as Array<'anthropic' | 'openai'>,
     deskDraftsBySlug: {
-      legallas: 'Check key sk-ant-api03-secretvalue1234567890 and sync lgsync_abcdef1234567890abcdef1234567890 before sharing',
+      legallas: 'Check key sk-ant-api03-secretvalue1234567890 and sync lgsync_abcdef1234567890abcdef1234567890 and lgsync_aaaaaaaaaaaaaaaaaaaaaaa- and sync_token=tok9876543210fedcba before sharing',
     },
     handoffDraftsBySlug: {
       legallas: { to: 'linken', summary: 'Review token api_key=abcd1234efgh5678' },
@@ -5821,6 +5821,8 @@ test('portable workspace serialize/parse round-trips non-secret state, strips co
   assert.equal(exportedJson.includes('sk-ant-should-never-export'), false);
   assert.equal(exportedJson.includes('sk-ant-api03-secretvalue1234567890'), false);
   assert.equal(exportedJson.includes('lgsync_abcdef1234567890abcdef1234567890'), false);
+  assert.equal(exportedJson.includes('lgsync_aaaaaaaaaaaaaaaaaaaaaaa-'), false);
+  assert.equal(exportedJson.includes('tok9876543210fedcba'), false);
   assert.equal(exportedJson.includes('abcd1234efgh5678'), false);
   assert.ok(exportedJson.includes('[REDACTED]'));
 

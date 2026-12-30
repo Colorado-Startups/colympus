@@ -105,7 +105,7 @@ const OPENAI_KEY_RE = /\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{16,}\b/g;
 const GEMINI_KEY_RE = /\bAIza[0-9A-Za-z_-]{20,}\b/g;
 const GITHUB_TOKEN_RE = /\b(?:(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g;
 const HF_TOKEN_RE = /\bhf_[A-Za-z0-9]{20,}\b/g;
-const LEGALLAS_SYNC_TOKEN_RE = /\blgsync_[A-Za-z0-9_-]{24,240}\b/g;
+const LEGALLAS_SYNC_TOKEN_RE = /\blgsync_[A-Za-z0-9_-]{24,240}(?![A-Za-z0-9_-])/g;
 const BEARER_TOKEN_RE = /(\bBearer\s+)[A-Za-z0-9._~+/=-]{16,}/gi;
 const ASSIGNMENT_SECRET_RE =
   /(\b[a-z0-9_]{0,32}(?:api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|bearer[_-]?token|sync[_-]?token|client[_-]?secret|secret[_-]?key|private[_-]?key|webhook[_-]?secret|signing[_-]?secret|password|passwd|pwd)["']?[ \t]{0,16}[:=][ \t]{0,16}["']?)[A-Za-z0-9._~+/=-]{12,}(["']?)/gi;
