@@ -482,7 +482,12 @@ export function serializePortableWorkspace(
       ? opts.exportedAt.trim().slice(0, 64)
       : new Date().toISOString();
 
-  let serialized = JSON.stringify(buildPortableEnvelope(working, exportedAt), null, 2);
+  const pretty = JSON.stringify(buildPortableEnvelope(working, exportedAt), null, 2);
+  if (STATE_UTF8.encode(pretty).length <= maxBytes) {
+    return pretty;
+  }
+
+  let serialized = JSON.stringify(buildPortableEnvelope(working, exportedAt));
   while (STATE_UTF8.encode(serialized).length > maxBytes) {
     const currentBytes = STATE_UTF8.encode(serialized).length;
     const overage = currentBytes - maxBytes;
@@ -493,9 +498,6 @@ export function serializePortableWorkspace(
       break;
     }
     working = trimmed;
-    serialized = JSON.stringify(buildPortableEnvelope(working, exportedAt), null, 2);
-  }
-  if (STATE_UTF8.encode(serialized).length > maxBytes) {
     serialized = JSON.stringify(buildPortableEnvelope(working, exportedAt));
   }
   if (STATE_UTF8.encode(serialized).length > maxBytes) {
