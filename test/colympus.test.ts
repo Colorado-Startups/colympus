@@ -4428,6 +4428,35 @@ test('colympus-connect --manifest accepts CO-1 composition.json and --client aut
         workers: [{ slug: 'knowstor', mcpUrl: 'https://knowstor.coloradostartups.workers.dev/mcp' }],
       }),
     );
+    assert.throws(() =>
+      parseHeroManifest({
+        schemaVersion: 'colorado-startups.composition/v1',
+        workers: [{
+          slug: 'knowstor',
+          mcpUrl: 'https://knowstor.coloradostartups.workers.dev/mcp',
+          agentCardUrl: 'https://api.deepseek.com/.well-known/agent-card.json',
+        }],
+      }),
+    );
+    assert.throws(() =>
+      buildTeamPack({
+        format: 'composition-v1',
+        entries: [{
+          slug: 'knowstor',
+          name: 'Knowstor',
+          mcpUrl: 'https://knowstor.coloradostartups.workers.dev/mcp',
+          character: CHARACTERS.find((c) => c.slug === 'knowstor')!,
+        }],
+        compositionManifest: {
+          schemaVersion: 'colorado-startups.composition/v1',
+          workers: [{
+            slug: 'knowstor',
+            mcpUrl: 'https://knowstor.coloradostartups.workers.dev/mcp',
+            agentCardUrl: 'https://api.deepseek.com/.well-known/agent-card.json',
+          }],
+        },
+      }),
+    );
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
@@ -4575,6 +4604,29 @@ test('colympus-connect --all --remove and --manifest --remove clean Colympus ent
       ['knowstor'],
     );
     assert.equal(readdirSync(dir).filter((f) => f.startsWith('subset.json.bak.')).length, 1);
+
+    // --client auto --all --remove cleans legacy ~/.gemini/config/mcp_config.json even when ~/.gemini/antigravity is absent.
+    const legacyHome = join(dir, 'legacy-home');
+    const legacyCfg = join(legacyHome, '.gemini', 'config', 'mcp_config.json');
+    mkdirSync(dirname(legacyCfg), { recursive: true });
+    writeFileSync(
+      legacyCfg,
+      JSON.stringify({
+        mcpServers: {
+          keep: { command: 'keep-mcp' },
+          linken: { url: 'https://linken.coloradostartups.workers.dev/mcp' },
+        },
+      }, null, 2),
+      'utf8',
+    );
+    const legacyRm = removeBatchClients({ all: true, clientId: 'auto', homeDir: legacyHome });
+    assert.equal(legacyRm.length, 1);
+    assert.equal(legacyRm[0]?.filePath, legacyCfg);
+    assert.deepEqual(legacyRm[0]?.removedSlugs, ['linken']);
+    assert.deepEqual(
+      Object.keys((JSON.parse(readFileSync(legacyCfg, 'utf8')) as { mcpServers: Record<string, unknown> }).mcpServers),
+      ['keep'],
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -4680,8 +4732,12 @@ test('colympus-connect --manifest --export-pack emits deterministic colympus-tea
     writeFileSync(badManifest, JSON.stringify({ legallas: 'https://api.deepseek.com/mcp' }), 'utf8');
     const badOut = join(dir, 'out-bad');
     assert.throws(() => exportTeamPack({ manifestPath: badManifest, outDir: badOut }));
+    // Oversized manifest and directory path fail closed before readFileSync/output write.
+    const bigManifest = join(dir, 'big.json');
+    writeFileSync(bigManifest, ' '.repeat(1_048_577), 'utf8');
+    assert.throws(() => exportTeamPack({ manifestPath: bigManifest, outDir: badOut }), /exceeds/);
+    assert.throws(() => exportTeamPack({ manifestPath: dir, outDir: badOut }), /regular file/);
     assert.equal(existsSync(badOut), false);
-    assert.equal(existsSync(join(badOut, TEAM_PACK_FILE_NAME)), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

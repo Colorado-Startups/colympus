@@ -3,7 +3,7 @@
 // Tier 5 local MCP config auto-wirer (23 apps via @colorado-startups/ai-application-connectors)
 // and portable Teammate Pack exporter.
 
-import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import {
@@ -627,6 +627,9 @@ export function parseHeroManifest(raw: unknown): ParsedHeroManifest {
         throw new TypeError(`workers[${i}] must be an object`);
       }
       const entry = resolveValidatedHeroEntry(worker.slug, worker.mcpUrl, `workers[${i}].mcpUrl`);
+      if (worker.agentCardUrl !== undefined) {
+        validateManifestHttpsUrl(worker.agentCardUrl, `workers[${i}].agentCardUrl`);
+      }
       if (seen.has(entry.slug)) {
         throw new TypeError(`Duplicate Hero Agent slug in manifest: ${entry.slug}`);
       }
@@ -696,6 +699,7 @@ function normalizeParsedManifest(input: ParsedHeroManifest | Record<string, unkn
     if (!isPlainObject(input.compositionManifest)) {
       throw new TypeError('compositionManifest must be an object');
     }
+    parseHeroManifest(input.compositionManifest);
     return {
       format: 'composition-v1',
       entries,
@@ -713,6 +717,16 @@ export function readHeroManifest(manifestPath: string): ParsedHeroManifest {
     throw new TypeError('manifestPath must be a non-empty file path');
   }
   const resolved = resolve(manifestPath);
+  const st = statSync(resolved);
+  if (!st.isFile()) {
+    throw new TypeError(`Manifest path must be a regular file: ${resolved}`);
+  }
+  if (st.size === 0) {
+    throw new TypeError(`Manifest file is empty: ${resolved}`);
+  }
+  if (st.size > MAX_MANIFEST_BYTES) {
+    throw new RangeError(`Manifest file exceeds ${MAX_MANIFEST_BYTES} bytes: ${resolved}`);
+  }
   const buf = readFileSync(resolved);
   if (buf.byteLength === 0) {
     throw new TypeError(`Manifest file is empty: ${resolved}`);
@@ -784,10 +798,8 @@ function resolveBatchTargets(opts: {
           filePath: entry.configPath,
         });
       }
-      if (entry.id === 'antigravity') {
-        pushLegacyIfPresent();
-      }
     }
+    pushLegacyIfPresent();
     return { writable, manual };
   }
 
