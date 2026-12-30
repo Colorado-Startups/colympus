@@ -24,6 +24,8 @@ export interface DeskController {
 interface TranscriptEntry {
   role: 'user' | 'assistant';
   text: string;
+  mode?: DeskMode;
+  model?: string;
 }
 
 const MAX_TRANSCRIPT_ENTRIES = 40;
@@ -72,6 +74,8 @@ export function resolveModelForProvider(
 export interface TranscriptExportEntry {
   readonly role: 'user' | 'assistant';
   readonly text: string;
+  readonly mode?: DeskMode;
+  readonly model?: string;
 }
 
 export interface FormatTranscriptMarkdownOptions {
@@ -160,13 +164,41 @@ export function buildTranscriptFilename(characterSlug: string, exportedAtIso: st
 export function formatTranscriptMarkdown(options: FormatTranscriptMarkdownOptions): string {
   const name = options.characterName.trim() || options.characterSlug;
   const title = options.characterTitle.trim() || 'Hero Agent';
+  const provenancePairs: Array<{ mode: DeskMode; model: string }> = [];
+  const seenPairs = new Set<string>();
+  const uniqueModes: DeskMode[] = [];
+  const seenModes = new Set<DeskMode>();
+  for (const entry of options.entries) {
+    if (!entry.mode) continue;
+    const entryModel = entry.mode === 'sample' ? 'sample' : (entry.model?.trim() || 'unknown');
+    const pairKey = `${entry.mode}\0${entryModel}`;
+    if (!seenPairs.has(pairKey)) {
+      seenPairs.add(pairKey);
+      provenancePairs.push({ mode: entry.mode, model: entryModel });
+    }
+    if (!seenModes.has(entry.mode)) {
+      seenModes.add(entry.mode);
+      uniqueModes.push(entry.mode);
+    }
+  }
+
+  let modeHeader = `\`${options.mode}\``;
+  let modelHeader = `\`${options.model}\``;
+  if (provenancePairs.length === 1) {
+    modeHeader = `\`${provenancePairs[0]!.mode}\``;
+    modelHeader = `\`${provenancePairs[0]!.model}\``;
+  } else if (provenancePairs.length > 1) {
+    modeHeader = `\`mixed\` (${uniqueModes.map((m) => `\`${m}\``).join(', ')})`;
+    modelHeader = '`varies by turn`';
+  }
+
   const header = [
     `# Colympus Direct Desk Transcript: ${name}`,
     '',
     `- **Hero Agent:** ${name} (${title})`,
     `- **Slug:** \`${options.characterSlug}\``,
-    `- **Mode:** \`${options.mode}\``,
-    `- **Model:** \`${options.model}\``,
+    `- **Mode:** ${modeHeader}`,
+    `- **Model:** ${modelHeader}`,
     `- **Exported:** \`${options.exportedAtIso}\``,
     '- **Privacy:** Local Markdown export only (retains up to latest 40 transcript entries per session). OS Keychain secrets and raw tokens are excluded.',
     '',
@@ -183,13 +215,20 @@ export function formatTranscriptMarkdown(options: FormatTranscriptMarkdownOption
   const blocks: string[] = [];
   for (const entry of options.entries) {
     const label = entry.role === 'user' ? 'You' : name;
+    let heading = label;
+    if (entry.role === 'assistant' && entry.mode) {
+      heading =
+        entry.mode === 'sample'
+          ? `${label} (\`sample\`)`
+          : `${label} (\`${entry.mode}\` / \`${entry.model?.trim() || 'unknown'}\`)`;
+    }
     const normalized = entry.text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
     const stripped =
       entry.role === 'assistant' && normalized.startsWith(prefix)
         ? normalized.slice(prefix.length)
         : normalized;
     const safeBody = redactSecretsForExport(stripped);
-    blocks.push(`### ${label}\n\n${safeBody}`);
+    blocks.push(`### ${heading}\n\n${safeBody}`);
   }
 
   return `${header.join('\n')}\n\n${blocks.join('\n\n')}\n`;
@@ -412,15 +451,23 @@ export function initDesk(opts: {
     let entries = transcriptsBySlug.get(character.slug);
     if (!entries) {
       const greeting = getSampleReply(character, '');
-      entries = [{ role: 'assistant', text: `${character.name}: ${greeting}` }];
+      entries = [{ role: 'assistant', text: `${character.name}: ${greeting}`, mode: 'sample', model: 'sample' }];
       transcriptsBySlug.set(character.slug, entries);
     }
     return entries;
   };
 
-  const pushTranscript = (character: UiCharacter, role: 'user' | 'assistant', text: string): void => {
+  const pushTranscript = (
+    character: UiCharacter,
+    role: 'user' | 'assistant',
+    text: string,
+    provenance?: { mode?: DeskMode; model?: string },
+  ): void => {
     const entries = ensureTranscript(character);
-    entries.push({ role, text });
+    const entry: TranscriptEntry = { role, text };
+    if (provenance?.mode) entry.mode = provenance.mode;
+    if (provenance?.model) entry.model = provenance.model;
+    entries.push(entry);
     if (entries.length > MAX_TRANSCRIPT_ENTRIES) {
       entries.splice(0, entries.length - MAX_TRANSCRIPT_ENTRIES);
     }
@@ -812,14 +859,21 @@ export function initDesk(opts: {
     if (!prompt) return;
 
     const targetCharacter = activeCharacter;
-    const mode = providerSelect.value as DeskMode;
+    const mode = ((providerSelect.value as DeskMode) || 'sample');
     const isLiveRequest = mode !== 'sample' && isUnlocked && Boolean(opts.ipc);
+    const resolvedModel = isLiveRequest
+      ? ((modelInput.value ?? '').trim() || resolveModelForProvider(mode as DeskProvider, customModelsByProvider))
+      : 'sample';
+    const turnProvenance = isLiveRequest
+      ? { mode, model: resolvedModel }
+      : { mode: 'sample' as const, model: 'sample' };
     const promptBytes = utf8ByteLength(prompt);
     if (isLiveRequest && promptBytes > MAX_NATIVE_PROMPT_BYTES) {
       pushTranscript(
         targetCharacter,
         'assistant',
         `${targetCharacter.name} Desk error: Prompt exceeds the 32 KiB limit (${promptBytes} bytes). Edit your draft above before resending.`,
+        turnProvenance,
       );
       return;
     }
@@ -827,15 +881,15 @@ export function initDesk(opts: {
     promptInput.value = '';
     draftsBySlug.delete(activeCharacter.slug);
     emitState();
-    pushTranscript(targetCharacter, 'user', prompt);
+    pushTranscript(targetCharacter, 'user', prompt, turnProvenance);
 
-    if (mode === 'sample' || !isUnlocked || !opts.ipc) {
+    if (!isLiveRequest) {
       const preview = getSampleReply(targetCharacter, prompt);
       const prefix = !isUnlocked && mode !== 'sample'
         ? `[Sample Mode: unlock ${targetCharacter.name} for live keys] `
         : '';
       lastReply = `${prefix}${preview}`;
-      pushTranscript(targetCharacter, 'assistant', `${targetCharacter.name}: ${lastReply}`);
+      pushTranscript(targetCharacter, 'assistant', `${targetCharacter.name}: ${lastReply}`, turnProvenance);
       return;
     }
 
@@ -849,8 +903,7 @@ export function initDesk(opts: {
     ];
 
     try {
-      const resolvedModel = modelInput.value.trim() || resolveModelForProvider(mode, customModelsByProvider);
-      const res = await opts.ipc.characterDeskChat({
+      const res = await opts.ipc!.characterDeskChat({
         provider: mode,
         model: resolvedModel,
         systemPrompt: targetCharacter.systemPrompt,
@@ -868,7 +921,7 @@ export function initDesk(opts: {
         { role: 'assistant', content: clipHistoryContent(res.reply) },
       ];
       liveHistoryByScope.set(scopeKey, updatedTurns.slice(-MAX_LIVE_MESSAGES));
-      pushTranscript(targetCharacter, 'assistant', `${targetCharacter.name}: ${res.reply}`);
+      pushTranscript(targetCharacter, 'assistant', `${targetCharacter.name}: ${res.reply}`, turnProvenance);
       if (typeof res.reply === 'string' && res.reply.trim().length > 0) {
         opts.onLiveTurnComplete?.({
           characterSlug: targetCharacter.slug,
@@ -886,6 +939,7 @@ export function initDesk(opts: {
         targetCharacter,
         'assistant',
         `${targetCharacter.name} Desk error: ${err instanceof Error ? err.message : String(err)}`,
+        turnProvenance,
       );
     }
   });

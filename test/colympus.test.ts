@@ -4830,3 +4830,212 @@ test('colympus-connect batch regressions: full removal preflight, platform confi
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('stageCompositionHandoffDraft preserves occupied Webseidon draft in recovery queue before overwriting', async () => {
+  const {
+    createHandoffDraftState,
+    restoreRecalledHandoffDraft,
+    saveCharacterHandoffDraft,
+    stageCompositionHandoffDraft,
+  } = await import('../ui/src-ts/handoff-state.ts');
+
+  const state = createHandoffDraftState();
+  saveCharacterHandoffDraft(state, 'webseidon', 'legallas', 'Check privacy disclosures');
+
+  // Staging a different suggestion moves the displaced draft into recalledDrafts[0].
+  const staged = stageCompositionHandoffDraft(
+    state,
+    {
+      from: 'webseidon',
+      to: 'knowstor',
+      summary: 'Wire directories feed from Knowstor',
+    },
+    'legallas',
+    'Check privacy disclosures',
+  );
+  assert.equal(staged.activeSlug, 'webseidon');
+  assert.equal(staged.to, 'knowstor');
+  assert.equal(staged.summary, 'Wire directories feed from Knowstor');
+  assert.ok(staged.preservedDraft);
+  assert.equal(state.recalledDrafts.length, 1);
+  assert.equal(state.recalledDrafts[0]!.from, 'webseidon');
+  assert.equal(state.recalledDrafts[0]!.to, 'legallas');
+  assert.equal(state.recalledDrafts[0]!.summary, 'Check privacy disclosures');
+  assert.deepEqual(state.handoffDraftsBySlug.get('webseidon'), {
+    to: 'knowstor',
+    summary: 'Wire directories feed from Knowstor',
+  });
+
+  // Staging an identical suggestion does not create a duplicate recovery entry.
+  const identical = stageCompositionHandoffDraft(
+    state,
+    {
+      from: 'webseidon',
+      to: 'knowstor',
+      summary: 'Wire directories feed from Knowstor',
+    },
+    'knowstor',
+    'Wire directories feed from Knowstor',
+  );
+  assert.equal(identical.preservedDraft, null);
+  assert.equal(state.recalledDrafts.length, 1);
+
+  // Restoring the displaced draft recovers original target/summary and preserves the staged draft.
+  const restored = restoreRecalledHandoffDraft(
+    state,
+    state.recalledDrafts[0]!,
+    'knowstor',
+    'Wire directories feed from Knowstor',
+  );
+  assert.equal(restored.activeSlug, 'webseidon');
+  assert.equal(restored.to, 'legallas');
+  assert.equal(restored.summary, 'Check privacy disclosures');
+  assert.equal(state.recalledDrafts.length, 1);
+  assert.equal(state.recalledDrafts[0]!.to, 'knowstor');
+
+  // Staging when no draft exists adds zero recovery entries.
+  const emptyState = createHandoffDraftState();
+  const emptyRes = stageCompositionHandoffDraft(
+    emptyState,
+    {
+      from: 'webseidon',
+      to: 'perkules',
+      summary: 'Stage perks directory',
+    },
+    'perkules',
+    '   ',
+  );
+  assert.equal(emptyRes.preservedDraft, null);
+  assert.equal(emptyState.recalledDrafts.length, 0);
+});
+
+test('Direct Desk transcript export records per-turn provenance and never mislabels Sample Mode after provider switch', async () => {
+  const { initDesk } = await import('../ui/src-ts/desk.ts');
+  const deskDomIds = [
+    'deskProviderSelect',
+    'deskModelInput',
+    'byokConsentBox',
+    'cloudConsentCheck',
+    'byokKeyInput',
+    'saveKeyBtn',
+    'deskExportBtn',
+    'deskActionStatus',
+    'deskTranscript',
+    'deskForm',
+    'deskPromptInput',
+    'micBtn',
+    'voiceBtn',
+  ];
+  const prevDoc = globalThis.document;
+  const prevWin = Object.getOwnPropertyDescriptor(globalThis, 'window');
+
+  try {
+    // Part 1: Sample Mode turn (plus locked-character fallback with cloud provider selected),
+    // then switch provider dropdown to anthropic before exporting.
+    const sampleDom = createFakeDom(deskDomIds);
+    Object.defineProperty(globalThis, 'document', { value: sampleDom.doc, configurable: true });
+    Object.defineProperty(globalThis, 'window', { value: {}, configurable: true });
+    const sampleExports: string[] = [];
+    const sampleIpc = {
+      saveDownload: async (_name: string, bytes: Uint8Array) => {
+        sampleExports.push(new TextDecoder().decode(bytes));
+        return '/tmp/sample.md';
+      },
+      secretSet: async () => {},
+      characterDeskChat: async () => ({ reply: 'should not be called for locked hero' }),
+    };
+
+    const providerSelect = sampleDom.byId.get('deskProviderSelect')!;
+    const modelInput = sampleDom.byId.get('deskModelInput')!;
+    const promptInput = sampleDom.byId.get('deskPromptInput')!;
+    const form = sampleDom.byId.get('deskForm')!;
+    const exportBtn = sampleDom.byId.get('deskExportBtn')!;
+    providerSelect.value = 'sample';
+
+    const hero = CHARACTERS[0];
+    initDesk({
+      ipc: sampleIpc as unknown as Parameters<typeof initDesk>[0]['ipc'],
+      initialCharacter: hero,
+      initialUnlocked: false,
+      nowIso: () => '2026-12-30T14:22:33.000Z',
+    });
+
+    promptInput.value = 'Hello in sample mode';
+    form.dispatch('submit', { preventDefault: () => {} });
+    await new Promise((r) => setTimeout(r, 15));
+
+    // Switch dropdown to anthropic (still locked, so reply falls back to Sample Mode).
+    providerSelect.value = 'anthropic';
+    providerSelect.dispatch('change');
+    assert.equal(modelInput.value, 'claude-sonnet-4-5');
+    promptInput.value = 'Fallback while locked';
+    form.dispatch('submit', { preventDefault: () => {} });
+    await new Promise((r) => setTimeout(r, 15));
+
+    exportBtn.dispatch('click');
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(sampleExports.length, 1);
+    assert.ok(sampleExports[0]!.includes('- **Mode:** `sample`'));
+    assert.ok(sampleExports[0]!.includes('- **Model:** `sample`'));
+    assert.ok(sampleExports[0]!.includes(`### ${hero.name} (\`sample\`)`));
+    assert.equal(sampleExports[0]!.includes('anthropic'), false);
+    assert.equal(sampleExports[0]!.includes('claude-sonnet-4-5'), false);
+
+    // Part 2: Mixed session (Sample Mode greeting + live anthropic turn), then switch to openai before export.
+    const mixedDom = createFakeDom(deskDomIds);
+    Object.defineProperty(globalThis, 'document', { value: mixedDom.doc, configurable: true });
+    const mixedExports: string[] = [];
+    const mixedIpc = {
+      saveDownload: async (_name: string, bytes: Uint8Array) => {
+        mixedExports.push(new TextDecoder().decode(bytes));
+        return '/tmp/mixed.md';
+      },
+      secretSet: async () => {},
+      characterDeskChat: async () => ({ reply: 'Live anthropic response.' }),
+    };
+    const mixedProvider = mixedDom.byId.get('deskProviderSelect')!;
+    const mixedModel = mixedDom.byId.get('deskModelInput')!;
+    const mixedPrompt = mixedDom.byId.get('deskPromptInput')!;
+    const mixedForm = mixedDom.byId.get('deskForm')!;
+    const mixedExportBtn = mixedDom.byId.get('deskExportBtn')!;
+    mixedProvider.value = 'sample';
+
+    initDesk({
+      ipc: mixedIpc as unknown as Parameters<typeof initDesk>[0]['ipc'],
+      initialCharacter: hero,
+      initialUnlocked: true,
+      initialState: { consentedProviders: ['anthropic'] },
+      nowIso: () => '2026-12-30T14:22:33.000Z',
+    });
+
+    mixedProvider.value = 'anthropic';
+    mixedProvider.dispatch('change');
+    assert.equal(mixedModel.value, 'claude-sonnet-4-5');
+    mixedPrompt.value = 'Run live check';
+    mixedForm.dispatch('submit', { preventDefault: () => {} });
+    await new Promise((r) => setTimeout(r, 15));
+
+    mixedProvider.value = 'openai';
+    mixedProvider.dispatch('change');
+    mixedExportBtn.dispatch('click');
+    await new Promise((r) => setTimeout(r, 15));
+
+    assert.equal(mixedExports.length, 1);
+    assert.ok(mixedExports[0]!.includes('- **Mode:** `mixed` (`sample`, `anthropic`)'));
+    assert.ok(mixedExports[0]!.includes('- **Model:** `varies by turn`'));
+    assert.ok(mixedExports[0]!.includes(`### ${hero.name} (\`sample\`)`));
+    assert.ok(mixedExports[0]!.includes(`### ${hero.name} (\`anthropic\` / \`claude-sonnet-4-5\`)`));
+    assert.equal(mixedExports[0]!.includes('openai'), false);
+  } finally {
+    if (prevDoc === undefined) {
+      delete (globalThis as { document?: Document }).document;
+    } else {
+      Object.defineProperty(globalThis, 'document', { value: prevDoc, configurable: true });
+    }
+    if (prevWin) {
+      Object.defineProperty(globalThis, 'window', prevWin);
+    } else {
+      delete (globalThis as { window?: Window }).window;
+    }
+  }
+});

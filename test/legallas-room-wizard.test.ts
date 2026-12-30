@@ -809,3 +809,136 @@ test('wizard DOM controller walks full end-to-end flow with zero secrets leaked 
     }
   }
 });
+
+test('Legallas room wizard hides and disables native OAuth/PQ actions when __COLYMPUS_STORE_ADAPTER__ is present', async () => {
+  const prevDoc = globalThis.document;
+  const prevWin = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  let cfConnectCalls = 0;
+  let pqLoginCalls = 0;
+  let pqStatusCalls = 0;
+
+  try {
+    Object.defineProperty(globalThis, 'document', {
+      value: { createElement: (tag: string) => new FakeEl(tag) },
+      configurable: true,
+    });
+    Object.defineProperty(globalThis, 'window', {
+      value: { __COLYMPUS_STORE_ADAPTER__: { mount: async () => null } },
+      configurable: true,
+    });
+
+    const legallas = CHARACTERS.find((c) => c.slug === 'legallas')!;
+    const stubIpc = {
+      secretHas: async () => false,
+      cfConnect: async () => {
+        cfConnectCalls += 1;
+        return true;
+      },
+      pqAuthStartLogin: async () => {
+        pqLoginCalls += 1;
+        return { authenticated: true };
+      },
+      pqAuthSessionStatus: async () => {
+        pqStatusCalls += 1;
+        return { authenticated: false };
+      },
+    } as unknown as CharacterKitIpc;
+
+    const container = new FakeEl('section');
+    const wizard = createLegallasRoomWizardController({
+      container: container as unknown as HTMLElement,
+      ipc: stubIpc,
+      bundlesConfigured: true,
+    });
+    wizard.render(legallas);
+    await flushMicrotasks();
+
+    // Step 0: Cloudflare OAuth buttons hidden and disabled with Remote /mcp guidance.
+    for (const id of ['lwCfConnectBtn', 'lwCfRevokeBtn']) {
+      const btn = container.findById(id)!;
+      assert.ok(btn, `missing ${id}`);
+      assert.equal(btn.hidden, true, `${id} must be hidden`);
+      assert.equal(btn.disabled, true, `${id} must be disabled`);
+    }
+    const cfGuidance = container.findById('lwCfStoreGuidance');
+    assert.ok(cfGuidance);
+    assert.match(cfGuidance.textContent, /HTTPS Remote \/mcp/);
+    container.findById('lwCfConnectBtn')!.dispatch('click');
+    await flushMicrotasks();
+
+    // Step 2: Deploy button hidden and disabled.
+    container.find((el) => el.dataset.stepBtn === '2')!.dispatch('click');
+    const deployBtn = container.findById('lwDeployBtn')!;
+    assert.equal(deployBtn.hidden, true);
+    assert.equal(deployBtn.disabled, true);
+
+    // Step 3: PQ Auth & Passkey buttons hidden and disabled with Remote /mcp guidance.
+    container.find((el) => el.dataset.stepBtn === '3')!.dispatch('click');
+    for (const id of [
+      'lwSavePqRoomBtn',
+      'lwPqLoginBtn',
+      'lwPasskeyLoginBtn',
+      'lwPqStatusBtn',
+      'lwPqLogoutBtn',
+      'lwPasskeyEnrollBtn',
+      'lwTotpVerifyBtn',
+    ]) {
+      const btn = container.findById(id)!;
+      assert.ok(btn, `missing ${id}`);
+      assert.equal(btn.hidden, true, `${id} must be hidden`);
+      assert.equal(btn.disabled, true, `${id} must be disabled`);
+    }
+    const pqGuidance = container.findById('lwPqStoreGuidance');
+    assert.ok(pqGuidance);
+    assert.match(pqGuidance.textContent, /HTTPS Remote \/mcp/);
+    container.findById('lwPqLoginBtn')!.dispatch('click');
+    container.findById('lwPqStatusBtn')!.dispatch('click');
+    await flushMicrotasks();
+
+    // Step 4: Invites buttons hidden and disabled.
+    container.find((el) => el.dataset.stepBtn === '4')!.dispatch('click');
+    for (const id of ['lwInvitesRefreshBtn', 'lwInviteSubmitBtn']) {
+      const btn = container.findById(id)!;
+      assert.ok(btn, `missing ${id}`);
+      assert.equal(btn.hidden, true, `${id} must be hidden`);
+      assert.equal(btn.disabled, true, `${id} must be disabled`);
+    }
+
+    // Step 5: Teardown button hidden and disabled even after typing prefix.
+    container.find((el) => el.dataset.stepBtn === '5')!.dispatch('click');
+    const confirmInput = container.findById('lwTeardownConfirmInput')!;
+    confirmInput.value = 'legallas-room';
+    confirmInput.dispatch('input');
+    const removeBtn = container.findById('lwRemoveWorkersBtn')!;
+    assert.equal(removeBtn.hidden, true);
+    assert.equal(removeBtn.disabled, true);
+
+    assert.equal(cfConnectCalls, 0);
+    assert.equal(pqLoginCalls, 0);
+    assert.equal(pqStatusCalls, 0);
+
+    // Explicit nativeOAuthEnabled: false works even without window.__COLYMPUS_STORE_ADAPTER__.
+    Object.defineProperty(globalThis, 'window', { value: {}, configurable: true });
+    const explicitContainer = new FakeEl('section');
+    const explicitWizard = createLegallasRoomWizardController({
+      container: explicitContainer as unknown as HTMLElement,
+      ipc: stubIpc,
+      nativeOAuthEnabled: false,
+    });
+    explicitWizard.render(legallas);
+    assert.equal(explicitContainer.findById('lwCfConnectBtn')!.hidden, true);
+    assert.equal(explicitContainer.findById('lwCfConnectBtn')!.disabled, true);
+    assert.ok(explicitContainer.findById('lwCfStoreGuidance'));
+  } finally {
+    if (prevDoc === undefined) {
+      delete (globalThis as { document?: Document }).document;
+    } else {
+      Object.defineProperty(globalThis, 'document', { value: prevDoc, configurable: true });
+    }
+    if (prevWin) {
+      Object.defineProperty(globalThis, 'window', prevWin);
+    } else {
+      delete (globalThis as { window?: Window }).window;
+    }
+  }
+});

@@ -231,11 +231,16 @@ export function createLegallasRoomWizardController(opts: {
   ipc: CharacterKitIpc | null;
   nativeBridge?: LegallasWizardNativeBridge | null;
   bundlesConfigured?: boolean;
+  nativeOAuthEnabled?: boolean;
   onMcpUrlReady?: (mcpUrl: string) => void;
   onStateChange?: (state: LegallasWizardStateSnapshot) => void;
 }): LegallasRoomWizardController {
   const { container, ipc, nativeBridge = null, onMcpUrlReady, onStateChange } = opts;
   const bundlesConfigured = Boolean(opts.bundlesConfigured);
+  const nativeOAuthEnabled =
+    opts.nativeOAuthEnabled ??
+    (typeof window === 'undefined' ? true : !window.__COLYMPUS_STORE_ADAPTER__);
+  const canUseNativeOAuth = Boolean(ipc && nativeOAuthEnabled);
   const legalCtx = getLegallasLegalContext();
 
   let activeCharacter: UiCharacter | null = null;
@@ -308,9 +313,11 @@ export function createLegallasRoomWizardController(opts: {
     );
   };
   let statusKind: 'info' | 'ok' | 'warn' | 'danger' = 'info';
-  let statusMessage = ipc
-    ? 'Review the non-lawyer notice and connect Cloudflare to begin.'
-    : 'Browser preview mode: full LG-3 plan, free-tier checks, and controls active; desktop app required for native OAuth, Keychain, and deploy.';
+  let statusMessage = !nativeOAuthEnabled
+    ? 'Sandboxed build: native Cloudflare and PQ Auth loopback sign-in are disabled. Connect using your deployed room HTTPS Remote /mcp URL in the Setup Wizard above.'
+    : ipc
+      ? 'Review the non-lawyer notice and connect Cloudflare to begin.'
+      : 'Browser preview mode: full LG-3 plan, free-tier checks, and controls active; desktop app required for native OAuth, Keychain, and deploy.';
 
   const clearSessionState = (): void => {
     pqSessionAuthenticated = false;
@@ -597,13 +604,24 @@ export function createLegallasRoomWizardController(opts: {
       ),
     );
 
+    if (!nativeOAuthEnabled) {
+      const guidance = makeEl(
+        'p',
+        'consent-copy',
+        'Native Cloudflare PKCE OAuth is unavailable in this sandboxed build. Deploy your Legallas Data Room externally via CLI and connect using its HTTPS Remote /mcp URL in the Setup Wizard.',
+      );
+      guidance.id = 'lwCfStoreGuidance';
+      pane.appendChild(guidance);
+    }
+
     const actions = makeEl('div', 'lw-actions');
     const connectBtn = makeEl('button', 'btn btn-primary', 'Connect Cloudflare (1-Login PKCE)');
     connectBtn.type = 'button';
     connectBtn.id = 'lwCfConnectBtn';
-    connectBtn.disabled = !ipc || busy;
+    connectBtn.hidden = !nativeOAuthEnabled;
+    connectBtn.disabled = !canUseNativeOAuth || busy;
     connectBtn.addEventListener('click', () => {
-      if (!ipc) return;
+      if (!canUseNativeOAuth || !ipc) return;
       void (async () => {
         busy = true;
         setStatus('info', 'Waiting for Cloudflare browser PKCE sign-in...');
@@ -634,9 +652,10 @@ export function createLegallasRoomWizardController(opts: {
     const revokeBtn = makeEl('button', 'btn btn-secondary', 'Revoke Setup Token');
     revokeBtn.type = 'button';
     revokeBtn.id = 'lwCfRevokeBtn';
-    revokeBtn.disabled = !ipc || busy || cfTokenState !== 'active';
+    revokeBtn.hidden = !nativeOAuthEnabled;
+    revokeBtn.disabled = !canUseNativeOAuth || busy || cfTokenState !== 'active';
     revokeBtn.addEventListener('click', () => {
-      if (!ipc) return;
+      if (!canUseNativeOAuth || !ipc) return;
       void (async () => {
         busy = true;
         try {
@@ -951,8 +970,9 @@ export function createLegallasRoomWizardController(opts: {
     const deployBtn = makeEl('button', 'btn btn-primary', 'Deploy Data Room (Wax Seal)');
     deployBtn.type = 'button';
     deployBtn.id = 'lwDeployBtn';
+    deployBtn.hidden = !nativeOAuthEnabled;
     const canDeploy = Boolean(
-      ipc &&
+      canUseNativeOAuth &&
         bundlesConfigured &&
         !busy &&
         disclosureAccepted &&
@@ -972,7 +992,7 @@ export function createLegallasRoomWizardController(opts: {
             ? authReadiness.summary
             : 'Launch multi-worker room deployment with SHA-256 Wax Seal approval.';
     deployBtn.addEventListener('click', () => {
-      if (!ipc || !deployReq) return;
+      if (!canUseNativeOAuth || !ipc || !deployReq) return;
       void (async () => {
         busy = true;
         setStatus('info', 'Waiting for isolated Wax Seal SHA-256 approval to deploy room...');
@@ -1127,9 +1147,10 @@ export function createLegallasRoomWizardController(opts: {
     const saveRoomBtn = makeEl('button', 'btn btn-secondary', 'Save Buyer Room (PQ Keychain)');
     saveRoomBtn.type = 'button';
     saveRoomBtn.id = 'lwSavePqRoomBtn';
-    saveRoomBtn.disabled = !nativeBridge?.configurePqRoom || busy;
+    saveRoomBtn.hidden = !nativeOAuthEnabled;
+    saveRoomBtn.disabled = !nativeOAuthEnabled || !nativeBridge?.configurePqRoom || busy;
     saveRoomBtn.addEventListener('click', () => {
-      if (!nativeBridge?.configurePqRoom) return;
+      if (!nativeOAuthEnabled || !nativeBridge?.configurePqRoom) return;
       const roomOrigin = (buyerRoomOriginInput || originInput.value).trim();
       if (!roomOrigin) {
         setStatus('warn', 'Enter your buyer data room HTTPS origin first.');
@@ -1168,13 +1189,24 @@ export function createLegallasRoomWizardController(opts: {
     existingRoomBox.appendChild(roomActions);
     pane.appendChild(existingRoomBox);
 
+    if (!nativeOAuthEnabled) {
+      const guidance = makeEl(
+        'p',
+        'consent-copy',
+        'Native PQ Auth loopback sign-in and Passkey bridge are unavailable in this sandboxed build. Sign in to your deployed Legallas Data Room in your browser and connect using its HTTPS Remote /mcp URL in the Setup Wizard.',
+      );
+      guidance.id = 'lwPqStoreGuidance';
+      pane.appendChild(guidance);
+    }
+
     const sessionRow = makeEl('div', 'lw-actions');
     const loginBtn = makeEl('button', 'btn btn-primary', 'Sign In to Room (PQ Auth)');
     loginBtn.type = 'button';
     loginBtn.id = 'lwPqLoginBtn';
-    loginBtn.disabled = !ipc || busy;
+    loginBtn.hidden = !nativeOAuthEnabled;
+    loginBtn.disabled = !canUseNativeOAuth || busy;
     loginBtn.addEventListener('click', () => {
-      if (!ipc) return;
+      if (!canUseNativeOAuth || !ipc) return;
       void (async () => {
         busy = true;
         try {
@@ -1200,12 +1232,13 @@ export function createLegallasRoomWizardController(opts: {
     const passkeyLoginBtn = makeEl('button', 'btn btn-secondary', 'Verify with Passkey');
     passkeyLoginBtn.type = 'button';
     passkeyLoginBtn.id = 'lwPasskeyLoginBtn';
-    passkeyLoginBtn.disabled = !ipc || busy || !pqSessionAuthenticated || !getWebBaseUrl();
+    passkeyLoginBtn.hidden = !nativeOAuthEnabled;
+    passkeyLoginBtn.disabled = !canUseNativeOAuth || busy || !pqSessionAuthenticated || !getWebBaseUrl();
     passkeyLoginBtn.title =
       'Step-up hardware Passkey verification for an active OS Keychain PQ session (initial sign-in uses OAuth/PKCE).';
     passkeyLoginBtn.addEventListener('click', () => {
       const webBase = getWebBaseUrl();
-      if (!ipc || !webBase) return;
+      if (!canUseNativeOAuth || !ipc || !webBase) return;
       void (async () => {
         busy = true;
         try {
@@ -1263,9 +1296,10 @@ export function createLegallasRoomWizardController(opts: {
     const statusBtn = makeEl('button', 'btn btn-secondary', 'Check Session');
     statusBtn.type = 'button';
     statusBtn.id = 'lwPqStatusBtn';
-    statusBtn.disabled = !ipc || busy;
+    statusBtn.hidden = !nativeOAuthEnabled;
+    statusBtn.disabled = !canUseNativeOAuth || busy;
     statusBtn.addEventListener('click', () => {
-      if (!ipc) return;
+      if (!canUseNativeOAuth || !ipc) return;
       void (async () => {
         busy = true;
         try {
@@ -1291,9 +1325,10 @@ export function createLegallasRoomWizardController(opts: {
     const logoutBtn = makeEl('button', 'btn btn-secondary', 'Sign Out');
     logoutBtn.type = 'button';
     logoutBtn.id = 'lwPqLogoutBtn';
-    logoutBtn.disabled = !ipc || busy || !pqSessionAuthenticated;
+    logoutBtn.hidden = !nativeOAuthEnabled;
+    logoutBtn.disabled = !canUseNativeOAuth || busy || !pqSessionAuthenticated;
     logoutBtn.addEventListener('click', () => {
-      if (!ipc) return;
+      if (!canUseNativeOAuth || !ipc) return;
       void (async () => {
         busy = true;
         try {
@@ -1322,10 +1357,11 @@ export function createLegallasRoomWizardController(opts: {
     const passkeyBtn = makeEl('button', 'btn btn-secondary', 'Enroll Hardware Passkey');
     passkeyBtn.type = 'button';
     passkeyBtn.id = 'lwPasskeyEnrollBtn';
-    passkeyBtn.disabled = !ipc || busy || !pqSessionAuthenticated || !getWebBaseUrl();
+    passkeyBtn.hidden = !nativeOAuthEnabled;
+    passkeyBtn.disabled = !canUseNativeOAuth || busy || !pqSessionAuthenticated || !getWebBaseUrl();
     passkeyBtn.addEventListener('click', () => {
       const webBase = getWebBaseUrl();
-      if (!ipc || !webBase) return;
+      if (!canUseNativeOAuth || !ipc || !webBase) return;
       void (async () => {
         busy = true;
         try {
@@ -1384,10 +1420,11 @@ export function createLegallasRoomWizardController(opts: {
     const totpBtn = makeEl('button', 'btn btn-secondary', 'Verify ML-KEM-768 TOTP Status');
     totpBtn.type = 'button';
     totpBtn.id = 'lwTotpVerifyBtn';
-    totpBtn.disabled = !ipc || busy || !pqSessionAuthenticated || !getWebBaseUrl();
+    totpBtn.hidden = !nativeOAuthEnabled;
+    totpBtn.disabled = !canUseNativeOAuth || busy || !pqSessionAuthenticated || !getWebBaseUrl();
     totpBtn.addEventListener('click', () => {
       const webBase = getWebBaseUrl();
-      if (!ipc || !webBase) return;
+      if (!canUseNativeOAuth || !ipc || !webBase) return;
       void (async () => {
         busy = true;
         try {
@@ -1466,10 +1503,11 @@ export function createLegallasRoomWizardController(opts: {
     const refreshBtn = makeEl('button', 'btn btn-secondary', 'Refresh Rooms & Invites');
     refreshBtn.type = 'button';
     refreshBtn.id = 'lwInvitesRefreshBtn';
-    refreshBtn.disabled = !ipc || busy || !pqSessionAuthenticated || !getWebBaseUrl();
+    refreshBtn.hidden = !nativeOAuthEnabled;
+    refreshBtn.disabled = !canUseNativeOAuth || busy || !pqSessionAuthenticated || !getWebBaseUrl();
     refreshBtn.addEventListener('click', () => {
       const webBase = getWebBaseUrl();
-      if (!ipc || !webBase) return;
+      if (!canUseNativeOAuth || !ipc || !webBase) return;
       void (async () => {
         busy = true;
         try {
@@ -1581,12 +1619,13 @@ export function createLegallasRoomWizardController(opts: {
     const submitBtn = makeEl('button', 'btn btn-primary', 'Create Role-Scoped Invite');
     submitBtn.type = 'submit';
     submitBtn.id = 'lwInviteSubmitBtn';
-    submitBtn.disabled = !ipc || busy || !pqSessionAuthenticated || !getWebBaseUrl();
+    submitBtn.hidden = !nativeOAuthEnabled;
+    submitBtn.disabled = !canUseNativeOAuth || busy || !pqSessionAuthenticated || !getWebBaseUrl();
 
     form.addEventListener('submit', (ev) => {
       ev.preventDefault();
       const webBase = getWebBaseUrl();
-      if (!ipc || !webBase) return;
+      if (!canUseNativeOAuth || !ipc || !webBase) return;
       let payload: ReturnType<typeof validateInviteInput>;
       try {
         const cleanDays = inviteDaysRaw.trim();
@@ -1679,10 +1718,11 @@ export function createLegallasRoomWizardController(opts: {
           );
           const revokeBtn = makeEl('button', 'btn btn-warn btn-copy', 'Revoke');
           revokeBtn.type = 'button';
-          revokeBtn.disabled = !ipc || busy || !getWebBaseUrl();
+          revokeBtn.hidden = !nativeOAuthEnabled;
+          revokeBtn.disabled = !canUseNativeOAuth || busy || !getWebBaseUrl();
           revokeBtn.addEventListener('click', () => {
             const webBase = getWebBaseUrl();
-            if (!ipc || !webBase) return;
+            if (!canUseNativeOAuth || !ipc || !webBase) return;
             void (async () => {
               busy = true;
               try {
@@ -1773,7 +1813,7 @@ export function createLegallasRoomWizardController(opts: {
         confirmedRoomPrefix: teardownConfirmPrefix,
         expectedRoomPrefix: roomPrefix,
       });
-      removeBtn.disabled = !ipc || busy || !next.allowed || cfTokenState !== 'active';
+      removeBtn.disabled = !canUseNativeOAuth || busy || !next.allowed || cfTokenState !== 'active';
     });
     confirmField.appendChild(confirmInput);
     pane.appendChild(confirmField);
@@ -1782,9 +1822,10 @@ export function createLegallasRoomWizardController(opts: {
     const removeBtn = makeEl('button', 'btn btn-warn', 'Remove Workers (Wax Seal)');
     removeBtn.type = 'button';
     removeBtn.id = 'lwRemoveWorkersBtn';
-    removeBtn.disabled = !ipc || busy || !safety.allowed || cfTokenState !== 'active';
+    removeBtn.hidden = !nativeOAuthEnabled;
+    removeBtn.disabled = !canUseNativeOAuth || busy || !safety.allowed || cfTokenState !== 'active';
     removeBtn.addEventListener('click', () => {
-      if (!ipc || !deployedResult || !safety.allowed) return;
+      if (!canUseNativeOAuth || !ipc || !deployedResult || !safety.allowed) return;
       void (async () => {
         busy = true;
         try {
@@ -1807,9 +1848,10 @@ export function createLegallasRoomWizardController(opts: {
 
     const revokeBtn = makeEl('button', 'btn btn-secondary', 'Revoke Cloudflare Setup Token');
     revokeBtn.type = 'button';
-    revokeBtn.disabled = !ipc || busy || cfTokenState !== 'active';
+    revokeBtn.hidden = !nativeOAuthEnabled;
+    revokeBtn.disabled = !canUseNativeOAuth || busy || cfTokenState !== 'active';
     revokeBtn.addEventListener('click', () => {
-      if (!ipc) return;
+      if (!canUseNativeOAuth || !ipc) return;
       void (async () => {
         busy = true;
         try {
