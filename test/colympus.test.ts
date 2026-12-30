@@ -2211,8 +2211,15 @@ test('desktop-linux build.rs declares explicit wire_hermes_config ACL and capabi
     'character-kit:allow-cf-connect',
     'character-kit:allow-cf-disconnect',
     'character-kit:allow-cf-accounts',
+    'character-kit:allow-cf-deploy',
     'character-kit:allow-cf-deploy-room',
     'character-kit:allow-cf-remove',
+    'character-kit:allow-hf-connect',
+    'character-kit:allow-hf-disconnect',
+    'character-kit:allow-hf-whoami',
+    'character-kit:allow-hf-check-gated-models',
+    'character-kit:allow-hf-create-space',
+    'character-kit:allow-hf-upload-space',
     'character-kit:allow-pq-auth-start-login',
     'character-kit:allow-pq-auth-session-status',
     'character-kit:allow-pq-auth-logout',
@@ -2240,13 +2247,11 @@ test('desktop-linux build.rs declares explicit wire_hermes_config ACL and capabi
   }
 
   const forbiddenPrefixes = [
-    'character-kit:allow-hf-',
     'character-kit:allow-gh-',
     'character-kit:allow-oauth-loopback-',
     'character-kit:allow-approve-',
   ];
   const forbiddenExact = new Set([
-    'character-kit:allow-cf-deploy',
     'character-kit:allow-cf-set-secrets',
     'character-kit:allow-secret-get',
     'character-kit:allow-iap-catalog',

@@ -5,7 +5,7 @@ import {
   type EntitlementSnapshot,
   type RosterHandoff,
 } from '@colorado-startups/character-kit/app';
-import { renderCreativeTerrace } from './creative-terrace.ts';
+import { createCreativeTerraceController } from './creative-terrace.ts';
 import { initDesk } from './desk.ts';
 import {
   bindHandoffDraftInputs,
@@ -532,12 +532,17 @@ async function boot(): Promise<void> {
     }
   });
 
+  const creativeTerrace = createCreativeTerraceController({
+    container: creativeTerraceEl,
+    ipc,
+  });
+
   const selectActiveCharacter = (): void => {
     const active = characters.find((c) => c.slug === activeSlug) ?? characters[0];
     const unlocked = isSlugUnlocked(active.slug);
     renderRoster();
     heroStage?.render(active, unlocked, questController.snapshot());
-    renderCreativeTerrace(creativeTerraceEl, active);
+    creativeTerrace.render(active);
     legallasGame.render(active, unlocked, questController.snapshot());
     questController.setDemoMode(
       desk.getMode() === 'sample' && !(active.slug === 'legallas' && legallasGame.isLiveRoomBacked()),

@@ -1,75 +1,110 @@
 // SPDX-License-Identifier: Apache-2.0
-// Sunlit Studio Terrace: Interactive Sample-Mode mini-games and GitHub + Crusoe l40s-48gb.1x onboarding.
+// Sunlit Studio Terrace: Interactive Sample-Mode mini-games and 2-step onboarding
+// (Step 1: Cloudflare Worker proxy, Step 2: unified Hugging Face ZeroGPU Space).
+// Crusoe l40s-48gb.1x dedicated VM setup lives in an expandable Advanced drawer.
 // Strict CSP: pure DOM APIs only (zero innerHTML, zero inline scripts, zero dark mode).
+// Zero raw tokens in WebView JS: Cloudflare & Hugging Face OAuth stay strictly native.
 
+import type {
+  CharacterKitIpc,
+  HfCreatedSpace,
+  HfGatedModelCheck,
+  HfUploadedSpaceCommit,
+  HfWhoamiResult,
+} from '@colorado-startups/character-kit/app';
 import {
   computeWorkspaceDiskGib,
   CRUSOE_L40S_SPEC,
   estimateCrusoeCosts,
 } from '../../runtime/crusoe.ts';
+import {
+  buildCfProxyDeployRequest,
+  buildHfCreateSpaceRequest,
+  buildHfUploadSpaceRequest,
+  buildUnifiedCreativeSpaceFiles,
+  CREATIVE_STUDIO_AGENTS,
+  CREATIVE_ZEROGPU_SPEC,
+  DEFAULT_CF_PROXY_SCRIPT_NAME,
+  evaluateHfOnboardingAccount,
+  UNIFIED_CREATIVE_SPACE_DEFAULT_NAME,
+  UNIFIED_CREATIVE_SPACE_TITLE,
+  validateSafeHfUrl,
+  validateSpaceName,
+  validateWorkerScriptName,
+  type HfOnboardingAssessment,
+} from './creative-terrace-contract.ts';
 import type { UiCharacter } from './types.ts';
 
 export const CRUSOE_HOURLY_USD = CRUSOE_L40S_SPEC.hourlyUsd;
 export const CRUSOE_DISK_USD_PER_GIB_MONTH = CRUSOE_L40S_SPEC.diskMonthlyUsdPerGib;
 export const CRUSOE_OS_DISK_GB = CRUSOE_L40S_SPEC.osDiskGb;
 
-export interface CrusoeStepDef {
+export interface OnboardingStepDef {
   readonly id: number;
   readonly label: string;
   readonly title: string;
   readonly detail: string;
-  readonly command: string;
+  readonly command?: string;
 }
 
-export const ONBOARDING_STEPS: readonly CrusoeStepDef[] = Object.freeze([
+export const CREATIVE_ONBOARDING_STEPS: readonly OnboardingStepDef[] = Object.freeze([
   {
     id: 0,
-    label: '0. Sample',
-    title: 'Step 0: $0 Instant Sample Mode',
-    detail: 'Learn every Creative Hero Agent mini-game offline with zero accounts, zero downloads, and 0 XP awarded.',
-    command: '# Offline preview active in Colympus (0 GPU charges)',
+    label: '1. Cloudflare',
+    title: 'Step 1: Cloudflare Worker Proxy (PKCE)',
+    detail:
+      'Sign in once with Cloudflare PKCE OAuth. Your token stays in native Rust memory and never enters WebView JS. Deploy or connect a lightweight HTTPS proxy Worker to front your ZeroGPU Space.',
   },
   {
     id: 1,
-    label: '1. GitHub',
-    title: 'Step 1: Private GitHub Vault',
-    detail: 'Save workflow presets and product.lock in a private GitHub repo whose .gitignore blocks all 15 weight extensions.',
-    command: 'gh auth status # zero weights or secrets ever enter GitHub',
+    label: '2. ZeroGPU Space',
+    title: 'Step 2: Unified Hugging Face ZeroGPU Space',
+    detail:
+      'Connect Hugging Face via PKCE OAuth, verify >30-day free eligibility (or HF PRO $9/mo flat with Automatic Recharge OFF), and deploy 1 private Colympus Creative Studio Space lazy-loading all 5 agents at $0/mo idle.',
+  },
+]);
+
+export const CRUSOE_ADVANCED_STEPS: readonly OnboardingStepDef[] = Object.freeze([
+  {
+    id: 0,
+    label: '1. Auth',
+    title: 'Crusoe Auth & Pre-Flight',
+    detail:
+      'Verify crusoe whoami, size the /workspace disk, run HF gated-repo HEAD checks, and review the hourly GPU and monthly disk cost card.',
+    command: 'crusoe whoami # l40s-48gb.1x in us-east1-a / us-southcentral1-a',
+  },
+  {
+    id: 1,
+    label: '2. Provision',
+    title: 'Wax Seal & Provision VM',
+    detail:
+      'Confirm the SHA-256 plan digest before creating the blank-checked ext4 disk and l40s-48gb.1x VM (60m auto-shutdown).',
+    command: '# character-kit runtime/crusoe/: bash create-vm.sh',
   },
   {
     id: 2,
-    label: '2. Crusoe',
-    title: 'Step 2: Crusoe Auth & Pre-Flight',
-    detail: 'Verify crusoe whoami, compute /workspace disk size, run HF gated-repo HEAD checks, and review the cost card.',
-    command: 'crusoe whoami # checks l40s-48gb.1x in us-east1-a / us-southcentral1-a',
+    label: '3. Licences',
+    title: 'Fail-Closed Licence Gate',
+    detail:
+      'Read every model licence over ssh -t and type accept before downloading a single byte. Optional HF_TOKEN uses mode 0600 on the VM only.',
+    command: 'ssh -t ubuntu@<public_ip> sudo bash /var/tmp/crusoe-incoming/startup.sh accept',
   },
   {
     id: 3,
-    label: '3. Provision',
-    title: 'Step 3: Wax Seal & Provision VM',
-    detail: 'Confirm the SHA-256 plan digest before creating the blank-checked ext4 disk and l40s-48gb.1x VM (60m auto-shutdown).',
-    command: '# Preview template (run from character-kit runtime/crusoe/): bash create-vm.sh',
+    label: '4. Tunnel',
+    title: 'Loopback SSH Tunnel',
+    detail:
+      'ComfyUI binds strictly to 127.0.0.1:8188 with no CORS header and ComfyUI-Manager security_level = strong.',
+    command:
+      'ssh -N -L 8188:127.0.0.1:8188 -o UserKnownHostsFile=~/.ssh/known_hosts-<vm> ubuntu@<public_ip>',
   },
   {
     id: 4,
-    label: '4. Licences',
-    title: 'Step 4: Fail-Closed Licence Gate',
-    detail: 'Read every model licence over ssh -t and type accept before downloading a single byte. Optional HF_TOKEN uses mode 0600.',
-    command: '# Preview template: ssh -t ubuntu@<public_ip> sudo bash /var/tmp/crusoe-incoming/startup.sh accept',
-  },
-  {
-    id: 5,
-    label: '5. Tunnel',
-    title: 'Step 5: Loopback SSH Tunnel',
-    detail: 'ComfyUI binds strictly to 127.0.0.1:8188 with no CORS header and ComfyUI-Manager security_level = strong.',
-    command: '# Preview template: ssh -N -L 8188:127.0.0.1:8188 -o UserKnownHostsFile=~/.ssh/known_hosts-<vm> ubuntu@<public_ip>',
-  },
-  {
-    id: 6,
-    label: '6. Operate',
-    title: 'Step 6: Pause, Resume & Delete',
-    detail: 'Stop halts GPU billing ($1.50/hr); OS (128 GB) + /workspace disks keep billing ($0.08/GiB-mo) until deleted.',
-    command: '# Preview template (character-kit runtime/crusoe/): bash stop-vm.sh <vm> | bash delete-vm.sh <vm>',
+    label: '5. Operate',
+    title: 'Pause, Resume & Delete',
+    detail:
+      'Stop halts GPU billing (US$1.50/hr); OS (128 GB) + /workspace disks keep billing (US$0.08/GiB-mo) until deleted.',
+    command: '# character-kit runtime/crusoe/: bash stop-vm.sh <vm> | bash delete-vm.sh <vm>',
   },
 ]);
 
@@ -143,7 +178,37 @@ export function evaluateVocalrieState(opts: {
   };
 }
 
-let activeOnboardingStep = 0;
+export interface CfAccountEntry {
+  readonly id: string;
+  readonly name: string;
+}
+
+export interface CreativeTerraceStateSnapshot {
+  readonly activeStep: number;
+  readonly cfConnected: boolean;
+  readonly cfAccounts: readonly CfAccountEntry[];
+  readonly selectedCfAccountId: string;
+  readonly cfScriptName: string;
+  readonly cfProxyUrl: string | null;
+  readonly hfConnected: boolean;
+  readonly hfWhoami: HfWhoamiResult | null;
+  readonly hfAssessment: HfOnboardingAssessment | null;
+  readonly hfGatedChecks: readonly HfGatedModelCheck[];
+  readonly hfSpaceName: string;
+  readonly hfOrganization: string;
+  readonly hfPrivate: boolean;
+  readonly hfMcpServer: boolean;
+  readonly deployedSpace: HfCreatedSpace | null;
+  readonly uploadedCommit: HfUploadedSpaceCommit | null;
+  readonly advancedDrawerOpen: boolean;
+  readonly activeCrusoeStep: number;
+  readonly lastStatusMessage: string;
+}
+
+export interface CreativeTerraceController {
+  render(character: UiCharacter): void;
+  getState(): CreativeTerraceStateSnapshot;
+}
 
 function makeEl<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -156,11 +221,42 @@ function makeEl<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
+function makePill(label: string, variant?: 'ok' | 'warn' | 'danger' | 'info'): HTMLSpanElement {
+  const pill = makeEl('span', 'badge terrace-pill', label);
+  if (variant) pill.dataset.variant = variant;
+  return pill;
+}
+
+function normalizeCfAccounts(raw: Array<Record<string, unknown>>): CfAccountEntry[] {
+  const out: CfAccountEntry[] = [];
+  for (const row of raw) {
+    const id = typeof row.id === 'string' ? row.id.trim() : '';
+    const name = typeof row.name === 'string' ? row.name.trim() : id;
+    if (id) out.push({ id, name: name || id });
+  }
+  return out;
+}
+
+function validateProxyUrl(raw: string): string | null {
+  const clean = raw.trim();
+  if (!clean) return null;
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !parsed.hostname) {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
 let previewAudioCtx: AudioContext | null = null;
 
 function playPreviewTone(freq: number, dur = 0.14): void {
   try {
-    const Ctor = (globalThis as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }).AudioContext
+    const Ctor =
+      (globalThis as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }).AudioContext
       ?? (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return;
     if (!previewAudioCtx) {
@@ -404,77 +500,778 @@ function buildMiniGameCard(character: UiCharacter): HTMLElement {
   return card;
 }
 
-function buildCrusoeOnboardingCard(character: UiCharacter): HTMLElement {
-  const card = makeEl('div', 'terrace-card');
-  card.appendChild(
-    makeEl('h3', 'terrace-subtitle', 'GitHub + Crusoe Cloud l40s-48gb.1x Onboarding'),
-  );
+export interface CreativeTerraceControllerOptions {
+  container: HTMLElement | null;
+  ipc?: CharacterKitIpc | null;
+  cfProxyBundleConfigured?: boolean;
+  onProxyUrlReady?: (proxyUrl: string) => void;
+}
 
-  const rail = makeEl('div', 'terrace-stepper');
-  const detail = makeEl('div', 'terrace-step-detail');
-  const detailTitle = makeEl('strong');
-  const detailCopy = makeEl('p', 'consent-copy');
-  const detailCmd = makeEl('pre', 'code-snippet');
-  detail.append(detailTitle, detailCopy, detailCmd);
+export function createCreativeTerraceController(
+  opts: CreativeTerraceControllerOptions,
+): CreativeTerraceController {
+  const { container, onProxyUrlReady } = opts;
+  const ipc = opts.ipc ?? null;
+  const cfProxyBundleConfigured = Boolean(opts.cfProxyBundleConfigured);
 
-  const buttons: HTMLButtonElement[] = [];
-  const syncStep = (): void => {
-    const step = ONBOARDING_STEPS[activeOnboardingStep] ?? ONBOARDING_STEPS[0];
-    detailTitle.textContent = step.title;
-    detailCopy.textContent = step.detail;
-    detailCmd.textContent = step.command;
-    buttons.forEach((b, idx) => {
-      b.setAttribute('aria-pressed', String(idx === activeOnboardingStep));
-    });
+  let activeCharacter: UiCharacter | null = null;
+  let activeStep = 0;
+  let busy = false;
+
+  let cfConnected = false;
+  let cfAccounts: CfAccountEntry[] = [];
+  let selectedCfAccountId = '';
+  let cfScriptName = DEFAULT_CF_PROXY_SCRIPT_NAME;
+  let cfProxyUrl: string | null = null;
+  let cfProxyUrlInputVal = '';
+
+  let hfConnected = false;
+  let hfWhoami: HfWhoamiResult | null = null;
+  let hfAssessment: HfOnboardingAssessment | null = null;
+  let hfGatedChecks: HfGatedModelCheck[] = [];
+  let hfSpaceName = UNIFIED_CREATIVE_SPACE_DEFAULT_NAME;
+  let hfOrganization = '';
+  let hfPrivate = true;
+  let hfMcpServer = true;
+  let deployedSpace: HfCreatedSpace | null = null;
+  let uploadedCommit: HfUploadedSpaceCommit | null = null;
+
+  let advancedDrawerOpen = false;
+  let activeCrusoeStep = 0;
+
+  let statusKind: 'info' | 'ok' | 'warn' | 'danger' = 'info';
+  let statusMessage = ipc
+    ? 'Step 1: Connect Cloudflare (PKCE), then Step 2: Connect Hugging Face for your $0/mo unified ZeroGPU Space.'
+    : 'Browser preview mode: 2-step Cloudflare + Hugging Face ZeroGPU plan active ($0/mo idle). Open the desktop app for native PKCE OAuth and Wax Seal deploys.';
+
+  const setStatus = (kind: 'info' | 'ok' | 'warn' | 'danger', message: string): void => {
+    statusKind = kind;
+    statusMessage = message;
   };
 
-  for (const step of ONBOARDING_STEPS) {
-    const b = makeEl('button', 'btn btn-ghost terrace-step-btn', step.label);
-    b.type = 'button';
-    b.addEventListener('click', () => {
-      activeOnboardingStep = step.id;
-      syncStep();
-    });
-    buttons.push(b);
-    rail.appendChild(b);
-  }
-  syncStep();
+  const getState = (): CreativeTerraceStateSnapshot => ({
+    activeStep,
+    cfConnected,
+    cfAccounts: [...cfAccounts],
+    selectedCfAccountId,
+    cfScriptName,
+    cfProxyUrl,
+    hfConnected,
+    hfWhoami,
+    hfAssessment,
+    hfGatedChecks: [...hfGatedChecks],
+    hfSpaceName,
+    hfOrganization,
+    hfPrivate,
+    hfMcpServer,
+    deployedSpace,
+    uploadedCommit,
+    advancedDrawerOpen,
+    activeCrusoeStep,
+    lastStatusMessage: statusMessage,
+  });
 
-  const estBox = makeEl('div', 'terrace-estimator');
-  const estModelGib = character.creative?.estModelGib ?? 16;
-  const workspaceGib = computeCrusoeWorkspaceGib(estModelGib);
-  const monthlyUsd = estimateCrusoeCosts(estModelGib, 'running').monthlyDiskUsd;
-  estBox.appendChild(
-    makeEl(
-      'p',
-      'consent-copy',
-      `${character.name} est. weights: ${estModelGib} GiB (goal) | /workspace: ${workspaceGib} GiB | GPU: US$${CRUSOE_HOURLY_USD.toFixed(2)}/hr | OS (128 GB) + /workspace: US$${monthlyUsd.toFixed(2)}/mo while disks exist.`,
-    ),
-  );
-  card.append(rail, detail, estBox);
-  return card;
+  const refreshWhoami = async (): Promise<void> => {
+    if (!ipc) return;
+    const who = await ipc.hfWhoami();
+    hfWhoami = who;
+    hfAssessment = evaluateHfOnboardingAccount(who);
+    if (hfAssessment.eligible) {
+      setStatus('ok', hfAssessment.summary);
+    } else {
+      setStatus('warn', `${hfAssessment.summary} ${hfAssessment.proGuidance}`);
+    }
+  };
+
+  const buildStep1Cloudflare = (): HTMLElement => {
+    const pane = makeEl('div', 'terrace-step-detail');
+    pane.id = 'ctStep1Pane';
+    pane.dataset.stepPane = '0';
+
+    const step = CREATIVE_ONBOARDING_STEPS[0];
+    pane.append(
+      makeEl('strong', undefined, step.title),
+      makeEl('p', 'consent-copy', step.detail),
+    );
+
+    const actions = makeEl('div', 'terrace-actions');
+    const connectBtn = makeEl('button', 'btn btn-primary', 'Connect Cloudflare (PKCE)');
+    connectBtn.type = 'button';
+    connectBtn.id = 'ctCfConnectBtn';
+    connectBtn.disabled = !ipc || busy;
+    connectBtn.addEventListener('click', () => {
+      if (!ipc) return;
+      void (async () => {
+        busy = true;
+        setStatus('info', 'Waiting for Cloudflare browser PKCE sign-in...');
+        rerender();
+        try {
+          const ok = await ipc.cfConnect();
+          if (ok) {
+            cfConnected = true;
+            cfAccounts = normalizeCfAccounts(await ipc.cfAccounts());
+            if (!selectedCfAccountId && cfAccounts[0]) {
+              selectedCfAccountId = cfAccounts[0].id;
+            }
+            setStatus('ok', `Cloudflare connected (${cfAccounts.length} account(s) available). Tokens stay in native Rust memory.`);
+          } else {
+            cfConnected = false;
+            setStatus('warn', 'Cloudflare sign-in did not complete.');
+          }
+        } catch (err) {
+          setStatus('danger', `Cloudflare sign-in failed: ${err instanceof Error ? err.message : String(err)}`);
+        } finally {
+          busy = false;
+          rerender();
+        }
+      })();
+    });
+
+    const disconnectBtn = makeEl('button', 'btn btn-ghost', 'Revoke Setup Token');
+    disconnectBtn.type = 'button';
+    disconnectBtn.id = 'ctCfDisconnectBtn';
+    disconnectBtn.disabled = !ipc || busy || !cfConnected;
+    disconnectBtn.addEventListener('click', () => {
+      if (!ipc) return;
+      void (async () => {
+        busy = true;
+        try {
+          await ipc.cfDisconnect();
+          cfConnected = false;
+          cfAccounts = [];
+          selectedCfAccountId = '';
+          setStatus('ok', 'Cloudflare setup OAuth token revoked.');
+        } catch (err) {
+          setStatus('danger', `Cloudflare revoke failed: ${err instanceof Error ? err.message : String(err)}`);
+        } finally {
+          busy = false;
+          rerender();
+        }
+      })();
+    });
+
+    actions.append(connectBtn, disconnectBtn);
+    pane.appendChild(actions);
+
+    if (cfAccounts.length > 0) {
+      const acctField = makeEl('label', 'terrace-field');
+      acctField.appendChild(makeEl('span', undefined, 'Target Cloudflare Account'));
+      const sel = makeEl('select', 'select');
+      sel.id = 'ctCfAccountSelect';
+      for (const acct of cfAccounts) {
+        const opt = makeEl('option', undefined, `${acct.name} (${acct.id})`);
+        opt.value = acct.id;
+        opt.selected = acct.id === selectedCfAccountId;
+        sel.appendChild(opt);
+      }
+      sel.addEventListener('change', () => {
+        selectedCfAccountId = sel.value;
+        rerender();
+      });
+      acctField.appendChild(sel);
+      pane.appendChild(acctField);
+    }
+
+    const scriptField = makeEl('label', 'terrace-field');
+    scriptField.appendChild(makeEl('span', undefined, 'Proxy Worker Script Name'));
+    const scriptInput = makeEl('input', 'input');
+    scriptInput.type = 'text';
+    scriptInput.id = 'ctCfScriptInput';
+    scriptInput.value = cfScriptName;
+    scriptInput.placeholder = DEFAULT_CF_PROXY_SCRIPT_NAME;
+    scriptInput.addEventListener('input', () => {
+      cfScriptName = scriptInput.value.trim();
+    });
+    scriptInput.addEventListener('change', () => {
+      cfScriptName = scriptInput.value.trim();
+      rerender();
+    });
+    scriptField.appendChild(scriptInput);
+    pane.appendChild(scriptField);
+
+    let cfReqError = '';
+    let cfReqJson = '';
+    let cfDeployReq: ReturnType<typeof buildCfProxyDeployRequest> | null = null;
+    try {
+      cfDeployReq = buildCfProxyDeployRequest({
+        accountId: selectedCfAccountId || null,
+        scriptName: cfScriptName || DEFAULT_CF_PROXY_SCRIPT_NAME,
+        bundleKey: cfProxyBundleConfigured ? 'creative_proxy' : null,
+      });
+      cfReqJson = JSON.stringify(cfDeployReq, null, 2);
+    } catch (err) {
+      cfReqError = err instanceof Error ? err.message : String(err);
+    }
+
+    const deployBtn = makeEl('button', 'btn btn-secondary', 'Deploy Worker Proxy (Wax Seal)');
+    deployBtn.type = 'button';
+    deployBtn.id = 'ctCfDeployProxyBtn';
+    deployBtn.disabled = !ipc || busy || !cfConnected || !cfProxyBundleConfigured || Boolean(cfReqError);
+    deployBtn.addEventListener('click', () => {
+      if (!ipc || !cfDeployReq) return;
+      void (async () => {
+        busy = true;
+        setStatus('info', 'Opening Wax Seal approval window for Cloudflare Worker proxy deploy...');
+        rerender();
+        try {
+          const result = await ipc.cfDeploy(cfDeployReq);
+          cfProxyUrl = result.workerUrl;
+          cfProxyUrlInputVal = result.workerUrl;
+          onProxyUrlReady?.(result.workerUrl);
+          setStatus('ok', `Cloudflare Worker proxy deployed at ${result.workerUrl}. Proceed to Step 2.`);
+        } catch (err) {
+          setStatus('danger', `Worker proxy deploy failed: ${err instanceof Error ? err.message : String(err)}`);
+        } finally {
+          busy = false;
+          rerender();
+        }
+      })();
+    });
+
+    const nextBtn = makeEl('button', 'btn btn-ghost', 'Next: Step 2 ZeroGPU Space');
+    nextBtn.type = 'button';
+    nextBtn.id = 'ctGoStep2Btn';
+    nextBtn.addEventListener('click', () => {
+      activeStep = 1;
+      rerender();
+    });
+
+    const deployActions = makeEl('div', 'terrace-actions');
+    deployActions.append(deployBtn, nextBtn);
+    pane.appendChild(deployActions);
+
+    const urlField = makeEl('label', 'terrace-field');
+    urlField.appendChild(makeEl('span', undefined, 'Existing Proxy Worker HTTPS URL (optional, if deployed via CLI)'));
+    const urlRow = makeEl('div', 'terrace-actions');
+    const urlInput = makeEl('input', 'input');
+    urlInput.type = 'url';
+    urlInput.id = 'ctCfProxyUrlInput';
+    urlInput.value = cfProxyUrlInputVal;
+    urlInput.placeholder = 'https://colympus-creative-proxy.your-subdomain.workers.dev';
+    urlInput.addEventListener('input', () => {
+      cfProxyUrlInputVal = urlInput.value;
+    });
+    const saveUrlBtn = makeEl('button', 'btn btn-ghost', 'Use Proxy URL');
+    saveUrlBtn.type = 'button';
+    saveUrlBtn.id = 'ctCfSaveProxyUrlBtn';
+    saveUrlBtn.addEventListener('click', () => {
+      const valid = validateProxyUrl(cfProxyUrlInputVal);
+      if (!valid) {
+        setStatus('warn', 'Enter a valid https:// Worker proxy URL with no embedded credentials.');
+      } else {
+        cfProxyUrl = valid;
+        cfProxyUrlInputVal = valid;
+        onProxyUrlReady?.(valid);
+        setStatus('ok', `Using Cloudflare Worker proxy ${valid}.`);
+      }
+      rerender();
+    });
+    urlRow.append(urlInput, saveUrlBtn);
+    urlField.appendChild(urlRow);
+    pane.appendChild(urlField);
+
+    if (cfProxyUrl) {
+      pane.appendChild(makeEl('p', 'terrace-status', `Active proxy: ${cfProxyUrl}`));
+    }
+
+    const planPre = makeEl('pre', 'code-snippet', cfReqError || cfReqJson);
+    planPre.id = 'ctCfPlanPreview';
+    pane.appendChild(planPre);
+
+    return pane;
+  };
+
+  const buildStep2HuggingFace = (): HTMLElement => {
+    const pane = makeEl('div', 'terrace-step-detail');
+    pane.id = 'ctStep2Pane';
+    pane.dataset.stepPane = '1';
+
+    const step = CREATIVE_ONBOARDING_STEPS[1];
+    pane.append(
+      makeEl('strong', undefined, step.title),
+      makeEl('p', 'consent-copy', step.detail),
+    );
+
+    const actions = makeEl('div', 'terrace-actions');
+    const connectBtn = makeEl('button', 'btn btn-primary', 'Connect Hugging Face (PKCE)');
+    connectBtn.type = 'button';
+    connectBtn.id = 'ctHfConnectBtn';
+    connectBtn.disabled = !ipc || busy;
+    connectBtn.addEventListener('click', () => {
+      if (!ipc) return;
+      void (async () => {
+        busy = true;
+        setStatus('info', 'Waiting for Hugging Face browser PKCE sign-in...');
+        rerender();
+        try {
+          const ok = await ipc.hfConnect();
+          if (ok) {
+            hfConnected = true;
+            await refreshWhoami();
+          } else {
+            hfConnected = false;
+            setStatus('warn', 'Hugging Face sign-in did not complete.');
+          }
+        } catch (err) {
+          setStatus('danger', `Hugging Face sign-in failed: ${err instanceof Error ? err.message : String(err)}`);
+        } finally {
+          busy = false;
+          rerender();
+        }
+      })();
+    });
+
+    const refreshBtn = makeEl('button', 'btn btn-secondary', 'Refresh Account Check');
+    refreshBtn.type = 'button';
+    refreshBtn.id = 'ctHfRefreshBtn';
+    refreshBtn.disabled = !ipc || busy || !hfConnected;
+    refreshBtn.addEventListener('click', () => {
+      if (!ipc) return;
+      void (async () => {
+        busy = true;
+        rerender();
+        try {
+          await refreshWhoami();
+        } catch (err) {
+          setStatus('danger', `hf_whoami failed: ${err instanceof Error ? err.message : String(err)}`);
+        } finally {
+          busy = false;
+          rerender();
+        }
+      })();
+    });
+
+    const disconnectBtn = makeEl('button', 'btn btn-ghost', 'Disconnect Hugging Face');
+    disconnectBtn.type = 'button';
+    disconnectBtn.id = 'ctHfDisconnectBtn';
+    disconnectBtn.disabled = !ipc || busy || !hfConnected;
+    disconnectBtn.addEventListener('click', () => {
+      if (!ipc) return;
+      void (async () => {
+        busy = true;
+        try {
+          await ipc.hfDisconnect();
+          hfConnected = false;
+          hfWhoami = null;
+          hfAssessment = null;
+          hfGatedChecks = [];
+          hfOrganization = '';
+          deployedSpace = null;
+          uploadedCommit = null;
+          setStatus('ok', 'Hugging Face OAuth session disconnected and cleared from native keychain.');
+        } catch (err) {
+          setStatus('danger', `Disconnect failed: ${err instanceof Error ? err.message : String(err)}`);
+        } finally {
+          busy = false;
+          rerender();
+        }
+      })();
+    });
+
+    actions.append(connectBtn, refreshBtn, disconnectBtn);
+    pane.appendChild(actions);
+
+    const eligBox = makeEl('div', 'terrace-eligibility');
+    eligBox.id = 'ctHfEligibilityBox';
+    eligBox.dataset.tier = hfAssessment?.tier ?? 'unknown';
+    if (hfAssessment) {
+      const badgeVariant = hfAssessment.eligible ? 'ok' : 'warn';
+      eligBox.append(
+        makePill(hfAssessment.badgeLabel, badgeVariant),
+        makeEl('p', 'consent-copy', hfAssessment.summary),
+        makeEl('p', 'consent-copy', `Quota: ${hfAssessment.quotaLabel} | Idle cost: $0/mo`),
+        makeEl('p', 'consent-copy', hfAssessment.proGuidance),
+      );
+      if (!hfAssessment.eligible) {
+        eligBox.appendChild(makeEl('p', 'consent-copy', hfAssessment.crusoeFallbackHint));
+      }
+    } else {
+      eligBox.append(
+        makePill('Eligibility Not Checked', 'info'),
+        makeEl(
+          'p',
+          'consent-copy',
+          `Free Hugging Face accounts (>${CREATIVE_ZEROGPU_SPEC.minFreeAccountAgeDays} days old, verified email) get up to ${CREATIVE_ZEROGPU_SPEC.freeMaxSpaces} ZeroGPU Spaces at $0/mo idle. Newer accounts (<${CREATIVE_ZEROGPU_SPEC.minFreeAccountAgeDays} days) can opt into HF PRO ($${CREATIVE_ZEROGPU_SPEC.proMonthlyUsd}/mo flat, Automatic Recharge OFF) or use the Crusoe fallback below.`,
+        ),
+      );
+    }
+    pane.appendChild(eligBox);
+
+    const gatedRow = makeEl('div', 'terrace-actions');
+    const gatedBtn = makeEl('button', 'btn btn-ghost', 'Check Gated Models (5 Agents)');
+    gatedBtn.type = 'button';
+    gatedBtn.id = 'ctHfCheckGatedBtn';
+    gatedBtn.disabled = !ipc || busy || !hfConnected;
+    gatedBtn.addEventListener('click', () => {
+      if (!ipc) return;
+      void (async () => {
+        busy = true;
+        setStatus('info', 'Checking gated model access via native Hugging Face bridge...');
+        rerender();
+        try {
+          hfGatedChecks = await ipc.hfCheckGatedModels(CREATIVE_STUDIO_AGENTS.map((a) => a.modelId));
+          const blockedCount = hfGatedChecks.filter((c) => !c.accessGranted).length;
+          setStatus(
+            blockedCount === 0 ? 'ok' : 'warn',
+            blockedCount === 0
+              ? 'All 5 Creative Hero Agent models are accessible.'
+              : `${blockedCount} model(s) need licence approval on huggingface.co before first download.`,
+          );
+        } catch (err) {
+          setStatus('danger', `Gated model check failed: ${err instanceof Error ? err.message : String(err)}`);
+        } finally {
+          busy = false;
+          rerender();
+        }
+      })();
+    });
+    gatedRow.appendChild(gatedBtn);
+    pane.appendChild(gatedRow);
+
+    if (hfGatedChecks.length > 0) {
+      const list = makeEl('ul', 'terrace-gated-list');
+      list.id = 'ctHfGatedList';
+      for (const item of hfGatedChecks) {
+        const li = makeEl('li');
+        li.appendChild(
+          makePill(item.accessGranted ? 'Accessible' : item.status, item.accessGranted ? 'ok' : 'warn'),
+        );
+        li.appendChild(makeEl('span', undefined, ` ${item.modelId} `));
+        const safeAccept = validateSafeHfUrl(item.acceptUrl);
+        if (safeAccept && !item.accessGranted) {
+          const link = makeEl('a', undefined, 'Accept licence');
+          link.href = safeAccept;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          li.appendChild(link);
+        }
+        list.appendChild(li);
+      }
+      pane.appendChild(list);
+    }
+
+    const cfgGrid = makeEl('div', 'terrace-controls');
+    const nameField = makeEl('label', 'terrace-field');
+    nameField.appendChild(makeEl('span', undefined, 'Unified Space Name'));
+    const nameInput = makeEl('input', 'input');
+    nameInput.type = 'text';
+    nameInput.id = 'ctHfSpaceNameInput';
+    nameInput.value = hfSpaceName;
+    nameInput.placeholder = UNIFIED_CREATIVE_SPACE_DEFAULT_NAME;
+    nameInput.addEventListener('input', () => {
+      hfSpaceName = nameInput.value.trim();
+    });
+    nameInput.addEventListener('change', () => {
+      hfSpaceName = nameInput.value.trim();
+      rerender();
+    });
+    nameField.appendChild(nameInput);
+    cfgGrid.appendChild(nameField);
+
+    if (hfWhoami && hfWhoami.orgs.length > 0) {
+      const orgField = makeEl('label', 'terrace-field');
+      orgField.appendChild(makeEl('span', undefined, 'Owner Namespace'));
+      const orgSelect = makeEl('select', 'select');
+      orgSelect.id = 'ctHfOrgSelect';
+      const personalOpt = makeEl('option', undefined, `@${hfWhoami.username} (personal)`);
+      personalOpt.value = '';
+      personalOpt.selected = hfOrganization === '';
+      orgSelect.appendChild(personalOpt);
+      for (const org of hfWhoami.orgs) {
+        const opt = makeEl('option', undefined, org.name);
+        opt.value = org.name;
+        opt.selected = hfOrganization === org.name;
+        orgSelect.appendChild(opt);
+      }
+      orgSelect.addEventListener('change', () => {
+        hfOrganization = orgSelect.value;
+        rerender();
+      });
+      orgField.appendChild(orgSelect);
+      cfgGrid.appendChild(orgField);
+    }
+    pane.appendChild(cfgGrid);
+
+    const toggleRow = makeEl('div', 'terrace-actions');
+    const privLbl = makeEl('label', 'checkbox-label');
+    const privChk = makeEl('input');
+    privChk.type = 'checkbox';
+    privChk.id = 'ctHfPrivateCheck';
+    privChk.checked = hfPrivate;
+    privChk.addEventListener('change', () => {
+      hfPrivate = privChk.checked;
+      rerender();
+    });
+    privLbl.append(privChk, makeEl('span', undefined, 'Private Space (recommended default)'));
+
+    const mcpLbl = makeEl('label', 'checkbox-label');
+    const mcpChk = makeEl('input');
+    mcpChk.type = 'checkbox';
+    mcpChk.id = 'ctHfMcpCheck';
+    mcpChk.checked = hfMcpServer;
+    mcpChk.addEventListener('change', () => {
+      hfMcpServer = mcpChk.checked;
+      rerender();
+    });
+    mcpLbl.append(mcpChk, makeEl('span', undefined, 'Enable Gradio 5 MCP Server'));
+    toggleRow.append(privLbl, mcpLbl);
+    pane.appendChild(toggleRow);
+
+    let spaceNameError = '';
+    let cleanSpaceName = UNIFIED_CREATIVE_SPACE_DEFAULT_NAME;
+    let bundleFilePaths: string[] = [];
+    try {
+      cleanSpaceName = validateSpaceName(hfSpaceName || UNIFIED_CREATIVE_SPACE_DEFAULT_NAME);
+      const previewFiles = buildUnifiedCreativeSpaceFiles({
+        spaceName: cleanSpaceName,
+        title: UNIFIED_CREATIVE_SPACE_TITLE,
+        privateSpace: hfPrivate,
+        mcpServer: hfMcpServer,
+      });
+      bundleFilePaths = previewFiles.map((f) => f.path);
+    } catch (err) {
+      spaceNameError = err instanceof Error ? err.message : String(err);
+    }
+
+    const deployBtn = makeEl('button', 'btn btn-primary', 'Deploy Unified ZeroGPU Space (Wax Seal)');
+    deployBtn.type = 'button';
+    deployBtn.id = 'ctHfDeployBtn';
+    const canDeploy = Boolean(
+      ipc &&
+        !busy &&
+        hfConnected &&
+        hfAssessment?.eligible &&
+        !spaceNameError,
+    );
+    deployBtn.disabled = !canDeploy;
+    deployBtn.addEventListener('click', () => {
+      if (!ipc || !canDeploy) return;
+      void (async () => {
+        busy = true;
+        setStatus('info', 'Opening Wax Seal approval window to create your private ZeroGPU Space...');
+        rerender();
+        try {
+          const createReq = buildHfCreateSpaceRequest({
+            spaceName: cleanSpaceName,
+            organization: hfOrganization || null,
+            privateSpace: hfPrivate,
+            hardware: 'zero-gpu',
+          });
+          const created = await ipc.hfCreateSpace(createReq);
+          deployedSpace = created;
+          setStatus('info', `Space ${created.repoId} ready. Opening Wax Seal approval to upload 5-agent runtime...`);
+          rerender();
+
+          const uploadReq = buildHfUploadSpaceRequest({
+            repoId: created.repoId,
+            spaceName: cleanSpaceName,
+            title: UNIFIED_CREATIVE_SPACE_TITLE,
+            privateSpace: created.private,
+            mcpServer: hfMcpServer,
+          });
+          const commit = await ipc.hfUploadSpace(uploadReq);
+          uploadedCommit = commit;
+          setStatus(
+            'ok',
+            `Deployed unified ZeroGPU Space ${created.repoId} (${commit.fileCount} files, $0/mo idle). Set a read-only HF_TOKEN Space Secret on Hugging Face only if using gated weights.`,
+          );
+        } catch (err) {
+          setStatus('danger', `Space deployment failed: ${err instanceof Error ? err.message : String(err)}`);
+        } finally {
+          busy = false;
+          rerender();
+        }
+      })();
+    });
+    pane.appendChild(deployBtn);
+
+    if (deployedSpace) {
+      const safeSpaceUrl = validateSafeHfUrl(deployedSpace.url);
+      const resultBox = makeEl('p', 'terrace-status');
+      resultBox.appendChild(makeEl('span', undefined, `Deployed: ${deployedSpace.repoId} `));
+      if (safeSpaceUrl) {
+        const link = makeEl('a', undefined, 'Open Space');
+        link.id = 'ctHfSpaceLink';
+        link.href = safeSpaceUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        resultBox.appendChild(link);
+      }
+      if (uploadedCommit?.commitOid) {
+        resultBox.appendChild(makeEl('span', undefined, ` (commit ${uploadedCommit.commitOid.slice(0, 8)})`));
+      }
+      pane.appendChild(resultBox);
+    }
+
+    const planPre = makeEl(
+      'pre',
+      'code-snippet',
+      spaceNameError || JSON.stringify(
+        {
+          space: hfOrganization ? `${hfOrganization}/${cleanSpaceName}` : cleanSpaceName,
+          sdk: CREATIVE_ZEROGPU_SPEC.sdk,
+          sdk_version: CREATIVE_ZEROGPU_SPEC.sdkVersion,
+          hardware: CREATIVE_ZEROGPU_SPEC.hardware,
+          private: hfPrivate,
+          mcp_server: hfMcpServer,
+          idle_usd_per_month: 0,
+          agents: CREATIVE_STUDIO_AGENTS.map((a) => a.slug),
+          files: bundleFilePaths,
+          credential_custody: 'Native OS Keychain PKCE OAuth (zero tokens in WebView JS)',
+        },
+        null,
+        2,
+      ),
+    );
+    planPre.id = 'ctHfPlanPreview';
+    pane.appendChild(planPre);
+
+    return pane;
+  };
+
+  const buildAdvancedCrusoeDrawer = (character: UiCharacter): HTMLDetailsElement => {
+    const drawer = makeEl('details', 'drawer terrace-advanced-drawer');
+    drawer.id = 'crusoeAdvancedDrawer';
+    drawer.open = advancedDrawerOpen;
+    drawer.addEventListener('toggle', () => {
+      advancedDrawerOpen = drawer.open;
+    });
+
+    drawer.appendChild(
+      makeEl('summary', undefined, 'Advanced: Dedicated VM (Crusoe l40s-48gb.1x fallback)'),
+    );
+
+    const body = makeEl('div', 'terrace-advanced-body');
+    const estModelGib = character.creative?.estModelGib ?? 16;
+    const workspaceGib = computeCrusoeWorkspaceGib(estModelGib);
+    const monthlyUsd = estimateCrusoeCosts(estModelGib, 'running').monthlyDiskUsd;
+
+    const estBox = makeEl('div', 'terrace-estimator');
+    estBox.appendChild(
+      makeEl(
+        'p',
+        'consent-copy',
+        `${character.name} est. weights: ${estModelGib} GiB (goal) | /workspace: ${workspaceGib} GiB | GPU: US$${CRUSOE_HOURLY_USD.toFixed(2)}/hr | OS (128 GB) + /workspace: US$${monthlyUsd.toFixed(2)}/mo while disks exist.`,
+      ),
+    );
+
+    const rail = makeEl('div', 'terrace-stepper');
+    const detail = makeEl('div', 'terrace-step-detail');
+    const detailTitle = makeEl('strong');
+    const detailCopy = makeEl('p', 'consent-copy');
+    const detailCmd = makeEl('pre', 'code-snippet');
+    detail.append(detailTitle, detailCopy, detailCmd);
+
+    const buttons: HTMLButtonElement[] = [];
+    const syncStep = (): void => {
+      const step = CRUSOE_ADVANCED_STEPS[activeCrusoeStep] ?? CRUSOE_ADVANCED_STEPS[0];
+      detailTitle.textContent = step.title;
+      detailCopy.textContent = step.detail;
+      detailCmd.textContent = step.command ?? '';
+      buttons.forEach((b, idx) => {
+        b.setAttribute('aria-pressed', String(idx === activeCrusoeStep));
+      });
+    };
+
+    for (const step of CRUSOE_ADVANCED_STEPS) {
+      const b = makeEl('button', 'btn btn-ghost terrace-step-btn', step.label);
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        activeCrusoeStep = step.id;
+        syncStep();
+      });
+      buttons.push(b);
+      rail.appendChild(b);
+    }
+    syncStep();
+
+    body.append(estBox, rail, detail);
+    drawer.appendChild(body);
+    return drawer;
+  };
+
+  const buildOnboardingCard = (character: UiCharacter): HTMLElement => {
+    const card = makeEl('div', 'terrace-card');
+    card.appendChild(
+      makeEl('h3', 'terrace-subtitle', '2-Step Creative Studio Onboarding ($0/mo Idle)'),
+    );
+
+    const pills = makeEl('div', 'terrace-pills');
+    pills.append(
+      makePill(cfConnected ? 'CF: Connected' : 'CF: Not Connected', cfConnected ? 'ok' : 'info'),
+      makePill(
+        hfAssessment
+          ? `HF: ${hfAssessment.badgeLabel}`
+          : hfConnected
+            ? 'HF: Connected'
+            : 'HF: Not Connected',
+        hfAssessment?.eligible ? 'ok' : hfConnected ? 'warn' : 'info',
+      ),
+      makePill('Tokens: Native Keychain Only', 'ok'),
+    );
+
+    const rail = makeEl('div', 'terrace-stepper');
+    rail.id = 'creativeOnboardingStepper';
+    for (const step of CREATIVE_ONBOARDING_STEPS) {
+      const btn = makeEl('button', 'btn btn-ghost terrace-step-btn', step.label);
+      btn.type = 'button';
+      btn.dataset.stepBtn = String(step.id);
+      btn.setAttribute('aria-pressed', String(step.id === activeStep));
+      btn.addEventListener('click', () => {
+        activeStep = step.id;
+        rerender();
+      });
+      rail.appendChild(btn);
+    }
+
+    const activePane = activeStep === 0 ? buildStep1Cloudflare() : buildStep2HuggingFace();
+
+    const statusBanner = makeEl('p', 'terrace-status-banner', statusMessage);
+    statusBanner.id = 'ctOnboardingStatus';
+    statusBanner.dataset.kind = statusKind;
+    statusBanner.setAttribute('role', 'status');
+    statusBanner.setAttribute('aria-live', 'polite');
+
+    card.append(pills, rail, activePane, statusBanner, buildAdvancedCrusoeDrawer(character));
+    return card;
+  };
+
+  const rerender = (): void => {
+    if (!container || !activeCharacter) return;
+    if (activeCharacter.wing !== 'creative_terrace' || !activeCharacter.creative) {
+      container.hidden = true;
+      container.replaceChildren();
+      return;
+    }
+
+    container.hidden = false;
+    container.replaceChildren();
+
+    const head = makeEl('div', 'panel-head');
+    const heading = makeEl('h2', undefined, `Sunlit Studio Terrace: ${activeCharacter.name}`);
+    heading.id = 'creativeTerraceHeading';
+    const badgeLabel = uploadedCommit
+      ? 'ZeroGPU Unified Space Deployed'
+      : 'ZeroGPU 2-Step · Sample Mode (0 XP)';
+    const badge = makeEl('span', 'badge badge-mit', badgeLabel);
+    head.append(heading, badge);
+
+    const disclosure = makeEl('p', 'consent-copy', activeCharacter.creative.disclosureText);
+    const grid = makeEl('div', 'two-col');
+    grid.append(buildMiniGameCard(activeCharacter), buildOnboardingCard(activeCharacter));
+
+    container.append(head, disclosure, grid);
+  };
+
+  const render = (character: UiCharacter): void => {
+    activeCharacter = character;
+    rerender();
+  };
+
+  return { render, getState };
 }
 
 export function renderCreativeTerrace(container: HTMLElement | null, character: UiCharacter): void {
-  if (!container) return;
-  if (character.wing !== 'creative_terrace' || !character.creative) {
-    container.hidden = true;
-    container.replaceChildren();
-    return;
-  }
-
-  container.hidden = false;
-  container.replaceChildren();
-
-  const head = makeEl('div', 'panel-head');
-  const heading = makeEl('h2', undefined, `Sunlit Studio Terrace: ${character.name}`);
-  heading.id = 'creativeTerraceHeading';
-  const badge = makeEl('span', 'badge badge-mit', 'Crusoe l40s-48gb.1x · Sample Mode (0 XP)');
-  head.append(heading, badge);
-
-  const disclosure = makeEl('p', 'consent-copy', character.creative.disclosureText);
-  const grid = makeEl('div', 'two-col');
-  grid.append(buildMiniGameCard(character), buildCrusoeOnboardingCard(character));
-
-  container.append(head, disclosure, grid);
+  const controller = createCreativeTerraceController({ container, ipc: null });
+  controller.render(character);
 }

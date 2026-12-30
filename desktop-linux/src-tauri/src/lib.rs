@@ -45,6 +45,13 @@ pub fn configure_cf_provider_from_env(config: &mut PluginConfig, client_id: Opti
     }
 }
 
+/// Attaches the Hugging Face PKCE OAuth provider only when a non-empty public client ID is provided.
+pub fn configure_hf_provider_from_env(config: &mut PluginConfig, client_id: Option<&str>) {
+    if let Some(clean) = client_id.map(str::trim).filter(|s| !s.is_empty()) {
+        config.hf_provider = Some(character_kit_core::oauth::Provider::huggingface(clean));
+    }
+}
+
 /// Loads optional verified LG-3 Worker bundle JSON files (`web.bundle.json`, `mcp.bundle.json`,
 /// optional `backup.bundle.json`) from a configured local directory without hardcoding artifacts.
 /// Only files passing `character_kit_core::bundle::Bundle::from_json` are accepted.
@@ -107,6 +114,10 @@ pub fn build_plugin_config() -> PluginConfig {
         .ok()
         .or_else(|| option_env!("COLYMPUS_CLOUDFLARE_OAUTH_CLIENT_ID").map(str::to_owned));
     configure_cf_provider_from_env(&mut config, cf_client_id.as_deref());
+    let hf_client_id = std::env::var("COLYMPUS_HF_OAUTH_CLIENT_ID")
+        .ok()
+        .or_else(|| option_env!("COLYMPUS_HF_OAUTH_CLIENT_ID").map(str::to_owned));
+    configure_hf_provider_from_env(&mut config, hf_client_id.as_deref());
     let bundle_dir = std::env::var_os("COLYMPUS_LEGALLAS_BUNDLE_DIR").map(std::path::PathBuf::from);
     configure_legallas_bundles_from_dir(&mut config, bundle_dir.as_deref());
     config.approval_path = String::from("approve.html");
@@ -215,6 +226,18 @@ mod tests {
         configure_cf_provider_from_env(&mut cfg, Some("example-public-client-id"));
         let provider = cfg.cf_provider.expect("cf_provider must be set for non-empty ID");
         assert_eq!(provider.client_id, "example-public-client-id");
+    }
+
+    #[test]
+    fn hf_provider_is_configured_only_for_non_empty_client_id() {
+        let mut cfg = PluginConfig::new("Colympus", APP_IDENTIFIER);
+        configure_hf_provider_from_env(&mut cfg, None);
+        assert!(cfg.hf_provider.is_none());
+        configure_hf_provider_from_env(&mut cfg, Some("   "));
+        assert!(cfg.hf_provider.is_none());
+        configure_hf_provider_from_env(&mut cfg, Some("example-hf-public-client-id"));
+        let provider = cfg.hf_provider.expect("hf_provider must be set for non-empty ID");
+        assert_eq!(provider.client_id, "example-hf-public-client-id");
     }
 
     #[test]
