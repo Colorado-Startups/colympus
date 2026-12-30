@@ -4,7 +4,7 @@
 
 ```mermaid
 flowchart TB
-  K["@colorado-startups/character-kit v1.8.1 (JS/CLI/UI) · v1.7.0 (Linux Rust)<br/>Core UI + Rust Shell + Direct Desk IPC + Connect + Pack"] --> OSS["Colorado-Startups/colympus (Public · Apache-2.0)<br/>UI + Roster + Hermes #1 Setup + CLI Auto-Wirer + Free Linux Shell"]
+  K["@colorado-startups/character-kit v1.8.1 (JS/CLI/UI + Linux Rust)<br/>Core UI + Rust Shell + Direct Desk IPC + Connect + Pack"] --> OSS["Colorado-Startups/colympus (Public · Apache-2.0)<br/>UI + Roster + Legallas Data Room Wizard + Hermes #1 Setup + Free Linux Shell"]
   OSS --> LIN["Free Linux Desktop (.AppImage + .deb)<br/>AlwaysUnlocked ($0)"]
   OSS -. "product.lock (commit pin)" .-> DIST["Downstream Commercial Distribution<br/>Optional Store Adapter Hook"]
 ```
@@ -13,7 +13,7 @@ flowchart TB
 
 | Layer | Repository | Visibility | Scope |
 | --- | --- | --- | --- |
-| Coworking UI, Roster, CLI & Linux Shell | [`Colorado-Startups/colympus`](https://github.com/Colorado-Startups/colympus) | Public (`Apache-2.0`) | Shared coworking UI, Hermes-first setup wizard, `colympus-connect` CLI auto-wirer, and `$0` Free Linux `x64`/`arm64` desktop bundles ([`v1.3.0`](https://github.com/Colorado-Startups/colympus/releases/tag/v1.3.0)) |
+| Coworking UI, Roster, CLI & Linux Shell | [`Colorado-Startups/colympus`](https://github.com/Colorado-Startups/colympus) | Public (`Apache-2.0`) | Shared coworking UI, 6-step Legallas Data Room Setup Wizard (`LG-3`, `@colorado-startups/cloudflare-free-tier-guard@^1.0.0`, `@colorado-startups/startup-legal-templates@^0.2.2`), Hermes-first setup wizard, `colympus-connect` CLI auto-wirer, and `$0` Free Linux `x64`/`arm64` desktop bundles ([`v1.3.0`](https://github.com/Colorado-Startups/colympus/releases/tag/v1.3.0)) |
 | Shared Platform Base | [`Colorado-Startups/character-kit`](https://github.com/Colorado-Startups/character-kit) | Public (`Apache-2.0`) | Core Tauri plugin (`tauri-plugin-character-kit`), Worker MCP & Tier 0 local SQLite/MCP base (`v1.8.1`), `23` non-PRC AI connectors, and Linux build workflows |
 
 ## 15 Hero Agents (10 Hall + 5 Creative Studio Terrace)
