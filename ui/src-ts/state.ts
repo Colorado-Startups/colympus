@@ -4,6 +4,10 @@ import {
   type DeskProvider,
 } from '@colorado-startups/character-kit/app';
 import { isBlockedPrcHost } from '@colorado-startups/character-kit/registry';
+import {
+  sanitizeAiClientConfirmations,
+  type AiClientConfirmationState,
+} from './ai-client-wiring.ts';
 import type { DeskMode } from './desk.ts';
 import type { HandoffDraftEntry } from './handoff-state.ts';
 import type { RecalledHandoffDraft } from './handoffs.ts';
@@ -43,6 +47,7 @@ export interface PersistedColympusState {
   handoffDraftsBySlug: Record<string, HandoffDraftEntry>;
   recalledDrafts: RecalledHandoffDraft[];
   questProgress: PersistedQuestProgress;
+  aiClientConfirmations: AiClientConfirmationState;
 }
 
 export const DEFAULT_PERSISTED_STATE: PersistedColympusState = {
@@ -56,6 +61,7 @@ export const DEFAULT_PERSISTED_STATE: PersistedColympusState = {
   handoffDraftsBySlug: {},
   recalledDrafts: [],
   questProgress: { completed: {} },
+  aiClientConfirmations: {},
 };
 
 export function validatePersistedMcpUrl(rawUrl: string): string | null {
@@ -255,6 +261,7 @@ export function sanitizePersistedState(
     handoffDraftsBySlug,
     recalledDrafts,
     questProgress: { completed: completedQuests },
+    aiClientConfirmations: sanitizeAiClientConfirmations(raw?.aiClientConfirmations),
   };
 }
 

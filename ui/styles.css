@@ -1749,6 +1749,27 @@ button:disabled {
   border-top: 1px solid var(--c-stone-edge);
 }
 
+.host-confirm-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.badge-confirm[data-confirm-state="confirmed"] {
+  background: var(--c-ground);
+  border-color: var(--c-accent-ledge);
+  color: var(--c-text);
+}
+
+.badge-confirm[data-confirm-state="stale_endpoint_changed"] {
+  background: var(--c-molten);
+  border-color: var(--c-accent-ledge);
+  color: var(--c-text);
+}
+
 @media (max-width: 900px) {
   .lg-game-act-rail,
   .lg-game-wing-strip,

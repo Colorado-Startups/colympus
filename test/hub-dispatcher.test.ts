@@ -43,7 +43,6 @@ test('standalone and Hub-routed Hero Workers pass character-kit MCP conformance'
     mcpPath: '/mcp',
     authMode: 'bearer',
     bearerToken: standaloneBearer,
-    limits: { iterations: 10 },
   });
   assert.equal(standaloneReport.passed, true);
 
@@ -61,7 +60,6 @@ test('standalone and Hub-routed Hero Workers pass character-kit MCP conformance'
     mcpPath: '/legallas/mcp',
     authMode: 'bearer',
     bearerToken: hubBearer,
-    limits: { iterations: 10 },
   });
   assert.equal(hubReport.passed, true);
 });

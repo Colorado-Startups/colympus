@@ -4,10 +4,16 @@ import {
 } from '@colorado-startups/character-kit/app';
 import {
   AI_CLIENTS,
+  confirmClientEndpoint,
+  evaluateClientConfirmation,
+  hasConfirmedClientForEndpoint,
+  invalidateStaleConfirmationsForSlug,
   isBlockedPrcHost,
+  isManualHandoffClient,
   renderClientRecipe,
+  type AiClientConfirmationState,
   type RenderedClientRecipe,
-} from '@colorado-startups/character-kit/registry';
+} from './ai-client-wiring.ts';
 import {
   formatProbeSummary,
   probeHeroEndpoint,
@@ -118,17 +124,38 @@ export interface HermesWireResult {
   backupPath?: string | null;
 }
 
+export interface AiClientWireResult {
+  mode: 'auto_file' | 'manual_handoff';
+  clientId: string;
+  changed: boolean;
+  endpointChanged?: boolean;
+  filePath?: string;
+  backupPath?: string | null;
+}
+
 export interface WizardNativeActions {
   saveDownload?: ((name: string, bytes: Uint8Array) => Promise<string>) | null;
   wireHermes?: ((slug: string, mcpUrl: string) => Promise<HermesWireResult>) | null;
+  wireAiClient?: ((
+    clientId: string,
+    slug: string,
+    mcpUrl: string,
+    confirmEndpointChange: boolean,
+  ) => Promise<AiClientWireResult>) | null;
   fetchPublicHttps?: PublicHttpsFetcher | null;
   onProbeResult?: ((slug: string, result: EndpointProbeResult | null) => void) | null;
+  onConfirmationsChange?: ((
+    confirmations: AiClientConfirmationState,
+    slug: string,
+    hasConfirmedCurrentEndpoint: boolean,
+  ) => void) | null;
 }
 
 const configuredUrlsBySlug = new Map<string, string>();
 const probeResultsBySlug = new Map<string, EndpointProbeResult>();
 const probeSeqBySlug = new Map<string, number>();
 const probeInFlightBySlug = new Set<string>();
+let clientConfirmations: AiClientConfirmationState = {};
 let boundSlug = '';
 let activeFeaturedHostId = 'hermes';
 let activeCharacterRef: UiCharacter | null = null;
@@ -136,6 +163,14 @@ let boundInputEl: HTMLInputElement | null = null;
 let boundProbeBtnEl: HTMLButtonElement | null = null;
 let onUrlChangeHandler: ((slug: string, validUrl: string | null) => void) | null = null;
 let nativeActions: WizardNativeActions = {};
+
+export function seedWizardConfirmations(initial: AiClientConfirmationState): void {
+  clientConfirmations = { ...initial };
+}
+
+export function getWizardConfirmations(): AiClientConfirmationState {
+  return clientConfirmations;
+}
 
 export function setWizardNativeActions(actions: WizardNativeActions): void {
   nativeActions = { ...actions };
@@ -476,6 +511,18 @@ function renderRecipes(character: UiCharacter, featuredHostId: string): void {
           actionStatus.textContent = 'Waiting for Wax Seal approval to update ~/.hermes/config.yaml...';
           try {
             const res = await wireFn(character.slug, validated.validUrl);
+            clientConfirmations = confirmClientEndpoint(
+              clientConfirmations,
+              character.slug,
+              featuredRecipe.id,
+              validated.validUrl,
+              'auto_file',
+            );
+            nativeActions.onConfirmationsChange?.(
+              clientConfirmations,
+              character.slug,
+              hasConfirmedClientForEndpoint(clientConfirmations, character.slug, validated.validUrl),
+            );
             actionStatus.dataset.state = 'valid';
             if (res.changed) {
               const backupNote = res.backupPath ? ` (backup: ${res.backupPath})` : '';
@@ -546,6 +593,89 @@ function renderRecipes(character: UiCharacter, featuredHostId: string): void {
       ? rendered.remoteCli
       : `Config: ${rendered.configPath}${rendered.deeplink ? ' · Deep link ready' : ''}`;
     row.appendChild(meta);
+
+    // Endpoint-bound confirmation row (kept below rowHead so rowHead child indices stay stable).
+    const confirmRow = document.createElement('div');
+    confirmRow.className = 'host-confirm-row';
+    const currentConf = clientConfirmations[character.slug]?.[rendered.id];
+    const confEval = evaluateClientConfirmation(currentConf, validated.validUrl);
+    const confBadge = document.createElement('span');
+    confBadge.className = 'badge badge-confirm';
+    confBadge.dataset.confirmState = confEval.status;
+    confBadge.textContent =
+      confEval.status === 'confirmed'
+        ? 'Confirmed for endpoint'
+        : confEval.status === 'stale_endpoint_changed'
+          ? 'Endpoint changed: confirm again'
+          : 'Unconfirmed';
+    confirmRow.appendChild(confBadge);
+
+    const recordConfirmation = (mode: 'auto_file' | 'manual_handoff'): void => {
+      clientConfirmations = confirmClientEndpoint(
+        clientConfirmations,
+        character.slug,
+        rendered.id,
+        validated.validUrl,
+        mode,
+      );
+      nativeActions.onConfirmationsChange?.(
+        clientConfirmations,
+        character.slug,
+        hasConfirmedClientForEndpoint(clientConfirmations, character.slug, validated.validUrl),
+      );
+      renderRecipes(character, featuredHostId);
+    };
+
+    if (nativeActions.wireAiClient && !isManualHandoffClient(rendered)) {
+      const wireBtn = document.createElement('button');
+      wireBtn.type = 'button';
+      wireBtn.className = 'btn btn-secondary btn-copy';
+      wireBtn.dataset.wireClient = rendered.id;
+      wireBtn.textContent =
+        confEval.status === 'stale_endpoint_changed' ? 'Re-confirm & Wire' : 'Auto-Wire';
+      wireBtn.addEventListener('click', () => {
+        void (async () => {
+          wireBtn.disabled = true;
+          try {
+            const res = await nativeActions.wireAiClient!(
+              rendered.id,
+              character.slug,
+              validated.validUrl,
+              true,
+            );
+            if (res.mode === 'manual_handoff') {
+              confBadge.dataset.confirmState = 'unconfirmed';
+              confBadge.textContent = 'Manual workspace/portal setup required';
+              return;
+            }
+            recordConfirmation('auto_file');
+          } catch (err) {
+            confBadge.dataset.confirmState = 'stale_endpoint_changed';
+            confBadge.textContent = err instanceof Error ? err.message : String(err);
+          } finally {
+            wireBtn.disabled = false;
+          }
+        })();
+      });
+      confirmRow.appendChild(wireBtn);
+    } else {
+      const confirmBtn = document.createElement('button');
+      confirmBtn.type = 'button';
+      confirmBtn.className = 'btn btn-secondary btn-copy';
+      confirmBtn.dataset.confirmClient = rendered.id;
+      confirmBtn.textContent =
+        confEval.status === 'confirmed'
+          ? 'Confirmed'
+          : confEval.status === 'stale_endpoint_changed'
+            ? 'Confirm New Endpoint'
+            : 'Confirm Manual Handoff';
+      confirmBtn.disabled = confEval.status === 'confirmed';
+      confirmBtn.addEventListener('click', () => {
+        recordConfirmation('manual_handoff');
+      });
+      confirmRow.appendChild(confirmBtn);
+    }
+    row.appendChild(confirmRow);
 
     drawerContainer.appendChild(row);
   }
@@ -837,16 +967,29 @@ export function renderWizardForCharacter(
           probeResultsBySlug.delete(slug);
           nativeActions.onProbeResult?.(slug, null);
         }
+        let validUrl: string | null = null;
+        try {
+          validUrl = buildValidatedRecipes(activeCharacterRef, urlInput.value, activeFeaturedHostId).validUrl;
+        } catch {
+          validUrl = null;
+        }
+        const nextConfirmations = invalidateStaleConfirmationsForSlug(
+          clientConfirmations,
+          slug,
+          validUrl,
+        );
+        if (nextConfirmations !== clientConfirmations) {
+          clientConfirmations = nextConfirmations;
+          nativeActions.onConfirmationsChange?.(
+            clientConfirmations,
+            slug,
+            hasConfirmedClientForEndpoint(clientConfirmations, slug, validUrl),
+          );
+        }
         renderTierCards(activeCharacterRef);
         renderRecipes(activeCharacterRef, activeFeaturedHostId);
         syncProbeUi(slug, urlInput.value);
         if (onUrlChangeHandler) {
-          let validUrl: string | null = null;
-          try {
-            validUrl = buildValidatedRecipes(activeCharacterRef, urlInput.value, activeFeaturedHostId).validUrl;
-          } catch {
-            validUrl = null;
-          }
           onUrlChangeHandler(slug, validUrl);
         }
       });

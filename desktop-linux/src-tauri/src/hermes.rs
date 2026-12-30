@@ -143,7 +143,7 @@ fn escape_yaml_double_quoted(value: &str) -> String {
         .replace('\t', "\\t")
 }
 
-fn split_yaml_top_level_header(line: &str) -> Option<(&str, &str, &str)> {
+pub(crate) fn split_yaml_top_level_header(line: &str) -> Option<(&str, &str, &str)> {
     if line.is_empty()
         || line.starts_with(' ')
         || line.starts_with('\t')
@@ -226,7 +226,7 @@ fn find_section_insert_index(lines: &[String], root_idx: usize) -> usize {
     last_content_idx + 1
 }
 
-fn is_mcp_servers_key(key: &str) -> bool {
+pub(crate) fn is_mcp_servers_key(key: &str) -> bool {
     matches!(key, "mcp_servers" | "\"mcp_servers\"" | "'mcp_servers'")
 }
 

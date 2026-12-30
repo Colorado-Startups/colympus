@@ -100,8 +100,12 @@ test('public OSS repository contains zero Store prices or Store IAP SKUs and enf
       false,
       `Unexpected commercial pricing string in ${rel}`,
     );
+    const sanitizedForPrivateCheck = content.replaceAll(
+      '@colorado-startups/ai-application-connectors',
+      '',
+    );
     assert.equal(
-      /StoreKit2|WinRtStore|Colorado-Startups\/[a-z0-9-]+-app/i.test(content),
+      /StoreKit2|WinRtStore|Colorado-Startups\/[a-z0-9-]+-app/i.test(sanitizedForPrivateCheck),
       false,
       `Unexpected private store reference in ${rel}`,
     );
@@ -1981,8 +1985,19 @@ test('wizard Antigravity recipe, 23-host auth badges, and CK-1 client IDs match 
     assert.deepEqual(JSON.parse(agy.remoteConfig), {
       mcpServers: { [character.slug]: { serverUrl: url } },
     });
+    const { renderClientRecipe: renderAacClientRecipe } = await import('@colorado-startups/ai-application-connectors/registry');
     assert.deepEqual(
       agy,
+      renderAacClientRecipe('antigravity', {
+        slug: character.slug,
+        name: character.name,
+        mcpUrl: url,
+        stdioPackage,
+      }),
+    );
+    const { configPaths: _ignoredPaths, ...agyWithoutPaths } = agy;
+    assert.deepEqual(
+      agyWithoutPaths,
       renderClientRecipe('antigravity', {
         slug: character.slug,
         name: character.name,
@@ -2158,7 +2173,26 @@ test('desktop-linux build.rs declares explicit wire_hermes_config ACL and capabi
   const buildRs = readFileSync(join(ROOT, 'desktop-linux', 'src-tauri', 'build.rs'), 'utf8');
   assert.ok(buildRs.includes('tauri_build::try_build'));
   assert.ok(buildRs.includes('AppManifest::new()'));
-  assert.ok(buildRs.includes('.commands(&["wire_hermes_config", "legallas_bundle_status"])'));
+  for (const cmd of [
+    'wire_hermes_config',
+    'legallas_bundle_status',
+    'legallas_configure_pq_room',
+    'legallas_pq_room_status',
+    'legallas_clear_pq_room',
+    'legallas_sync_pick_folder',
+    'legallas_sync_configure',
+    'legallas_sync_set_token',
+    'legallas_sync_has_token',
+    'legallas_sync_delete_token',
+    'legallas_sync_migrate_token',
+    'legallas_sync_status',
+    'legallas_sync_run',
+    'legallas_sync_list_logs',
+    'detect_ai_clients',
+    'wire_ai_client_config',
+  ]) {
+    assert.ok(buildRs.includes(`"${cmd}"`), `build.rs must declare ${cmd}`);
+  }
   assert.equal(buildRs.includes('tauri_build::build()'), false);
 
   const defaultCap = JSON.parse(
@@ -2185,6 +2219,21 @@ test('desktop-linux build.rs declares explicit wire_hermes_config ACL and capabi
     'character-kit:allow-pq-auth-fetch-authenticated',
     'character-kit:allow-pq-passkey-available',
     'character-kit:allow-pq-passkey-register',
+    'character-kit:allow-pq-passkey-authenticate',
+    'allow-legallas-configure-pq-room',
+    'allow-legallas-pq-room-status',
+    'allow-legallas-clear-pq-room',
+    'allow-legallas-sync-pick-folder',
+    'allow-legallas-sync-configure',
+    'allow-legallas-sync-set-token',
+    'allow-legallas-sync-has-token',
+    'allow-legallas-sync-delete-token',
+    'allow-legallas-sync-migrate-token',
+    'allow-legallas-sync-status',
+    'allow-legallas-sync-run',
+    'allow-legallas-sync-list-logs',
+    'allow-detect-ai-clients',
+    'allow-wire-ai-client-config',
   ];
   for (const required of requiredWizardPerms) {
     assert.equal(permIds.includes(required), true, `capabilities/default.json must allow ${required}`);
@@ -2199,7 +2248,6 @@ test('desktop-linux build.rs declares explicit wire_hermes_config ACL and capabi
   const forbiddenExact = new Set([
     'character-kit:allow-cf-deploy',
     'character-kit:allow-cf-set-secrets',
-    'character-kit:allow-pq-passkey-authenticate',
     'character-kit:allow-secret-get',
     'character-kit:allow-iap-catalog',
     'character-kit:allow-iap-purchase',
@@ -2486,7 +2534,7 @@ test('wizard probe button syncs Direct Desk connection badge, keeps strict CSP, 
     assert.equal(deskBadge.textContent, 'Sample Mode');
     assert.equal(probeBtn.disabled, true);
 
-    // State allowlist stays exactly 10 fields with zero probe/secret keys.
+    // State allowlist stays exactly 11 fields with zero probe/secret keys.
     const dirty = {
       schemaVersion: 1,
       activeSlug: 'linken',
@@ -2494,7 +2542,7 @@ test('wizard probe button syncs Direct Desk connection badge, keeps strict CSP, 
       apiKey: 'not-allowed',
     } as unknown as Parameters<typeof sanitizePersistedState>[0];
     const clean = sanitizePersistedState(dirty);
-    assert.equal(Object.keys(clean).length, 10);
+    assert.equal(Object.keys(clean).length, 11);
     assert.equal('probeResultsBySlug' in clean, false);
     assert.equal('apiKey' in clean, false);
 

@@ -507,13 +507,24 @@ checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
 name = "colympus"
 version = "1.3.0"
 dependencies = [
+ "base64 0.23.1",
  "character-kit-core",
+ "getrandom 0.4.4",
+ "ml-dsa",
+ "pq-auth-native",
+ "pq-auth-tauri",
+ "reqwest",
+ "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-character-kit",
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
+ "tokio",
+ "url",
+ "zeroize",
 ]
 
 [[package]]

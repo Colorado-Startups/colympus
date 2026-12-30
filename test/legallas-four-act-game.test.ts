@@ -468,7 +468,7 @@ test('quest controller migrates legallas-q1/q2, blocks Sample Mode XP, and persi
   assert.equal(ctrl.snapshot().earnedXp, 580);
   assert.equal(ctrl.snapshot().completedCount, 4);
 
-  // State allowlist stays exactly 10 fields and drops forged live-room entries
+  // State allowlist stays exactly 11 fields and drops forged live-room entries
   const clean = sanitizePersistedState({
     schemaVersion: 1,
     activeSlug: 'legallas',
@@ -479,7 +479,7 @@ test('quest controller migrates legallas-q1/q2, blocks Sample Mode XP, and persi
       },
     },
   });
-  assert.equal(Object.keys(clean).length, 10);
+  assert.equal(Object.keys(clean).length, 11);
   assert.equal(Object.keys(clean.questProgress.completed).length, 4);
   assert.equal(clean.questProgress.completed['forged-act'], undefined);
 });
@@ -643,6 +643,12 @@ test('Legallas 4-Act UI panel stays hidden for other heroes, works offline in Sa
         ],
       } as unknown as LegallasWizardStateSnapshot['invitesList'],
       lastInviteCreated: null,
+      pqRoomOrigin: origin,
+      syncConfigured: false,
+      syncTokenReady: false,
+      syncCloudProvider: null,
+      syncRootFolder: null,
+      syncLogs: [],
       lastStatusMessage: 'ready',
     };
     game.setConfiguredMcpUrl(`${origin}/mcp`);

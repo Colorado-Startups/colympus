@@ -1,6 +1,9 @@
 //! Open-source Linux desktop shell for Colympus (AlwaysUnlocked at $0).
 
+pub mod ai_connect;
+pub mod folder_sync;
 pub mod hermes;
+pub mod pq_room;
 
 use character_kit_core::entitlements::EntitlementsMode;
 use tauri::{
@@ -121,9 +124,24 @@ pub fn run() {
         .plugin(plugin)
         .invoke_handler(tauri::generate_handler![
             hermes::wire_hermes_config,
-            legallas_bundles::legallas_bundle_status
+            legallas_bundles::legallas_bundle_status,
+            pq_room::legallas_configure_pq_room,
+            pq_room::legallas_pq_room_status,
+            pq_room::legallas_clear_pq_room,
+            folder_sync::legallas_sync_pick_folder,
+            folder_sync::legallas_sync_configure,
+            folder_sync::legallas_sync_set_token,
+            folder_sync::legallas_sync_has_token,
+            folder_sync::legallas_sync_delete_token,
+            folder_sync::legallas_sync_migrate_token,
+            folder_sync::legallas_sync_status,
+            folder_sync::legallas_sync_run,
+            folder_sync::legallas_sync_list_logs,
+            ai_connect::detect_ai_clients,
+            ai_connect::wire_ai_client_config
         ])
         .setup(|app| {
+            pq_room::hydrate_pq_room_on_startup(app.handle());
             let open = MenuItem::with_id(app, "open", "Open Colympus", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit Colympus", true, None::<&str>)?;
             let mut tray = TrayIconBuilder::with_id("colympus")

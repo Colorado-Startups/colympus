@@ -21,18 +21,27 @@ import {
   renderHandoffQueue,
   type RecalledHandoffDraft,
 } from './handoffs.ts';
+import { hasConfirmedClientForEndpoint } from './ai-client-wiring.ts';
 import { createLegallasFourActGameController } from './legallas-four-act-game.ts';
-import { createLegallasRoomWizardController } from './legallas-room-wizard.ts';
+import {
+  createLegallasRoomWizardController,
+  type LegallasWizardNativeBridge,
+  type PqRoomStatusSnapshot,
+} from './legallas-room-wizard.ts';
+import type { CloudDriveProvider, FolderSyncStatusSnapshot, PreservationLogRun, PreservationLogVerification } from './legallas-folder-sync.ts';
 import { createHeroStageController } from './npc-stage.ts';
 import { createColympusQuestController, renderXpBadge } from './quests.ts';
 import { createColympusStateStore, validatePersistedMcpUrl } from './state.ts';
 import type { UiRosterManifest } from './types.ts';
 import {
+  getWizardConfirmations,
   getWizardProbeResult,
   renderWizardForCharacter,
+  seedWizardConfirmations,
   seedWizardUrls,
   setWizardNativeActions,
   setWizardUrlChangeHandler,
+  type AiClientWireResult,
   type HermesWireResult,
 } from './wizard.ts';
 
@@ -63,6 +72,16 @@ async function boot(): Promise<void> {
         ? (slug, mcpUrl) =>
             rawInvoke('wire_hermes_config', { slug, mcpUrl }) as Promise<HermesWireResult>
         : null,
+    wireAiClient:
+      typeof rawInvoke === 'function' && !window.__COLYMPUS_STORE_ADAPTER__
+        ? (clientId, slug, mcpUrl, confirmEndpointChange) =>
+            rawInvoke('wire_ai_client_config', {
+              clientId,
+              slug,
+              mcpUrl,
+              confirmEndpointChange,
+            }) as Promise<AiClientWireResult>
+        : null,
     fetchPublicHttps: ipc ? (url, maxBytes) => ipc.fetchPublicHttps(url, maxBytes) : null,
     onProbeResult: (slug, result) => {
       if (slug === 'legallas') {
@@ -71,6 +90,12 @@ async function boot(): Promise<void> {
       if (slug === activeSlug) {
         deskRef?.setConnectionStatus(result);
       }
+    },
+    onConfirmationsChange: (confirmations, slug, hasConfirmedCurrent) => {
+      if (slug === 'legallas') {
+        legallasGameRef?.setAiClientConnected(hasConfirmedCurrent);
+      }
+      stateStore.scheduleSave({ aiClientConfirmations: { ...confirmations } });
     },
   });
 
@@ -82,6 +107,7 @@ async function boot(): Promise<void> {
 
   const persistedWizardUrls: Record<string, string> = { ...persisted.wizardUrlsBySlug };
   seedWizardUrls(persistedWizardUrls);
+  seedWizardConfirmations(persisted.aiClientConfirmations);
   setWizardUrlChangeHandler((slug, validUrl) => {
     if (validUrl) {
       persistedWizardUrls[slug] = validUrl;
@@ -90,6 +116,9 @@ async function boot(): Promise<void> {
     }
     if (slug === 'legallas') {
       legallasGameRef?.setConfiguredMcpUrl(validUrl);
+      legallasGameRef?.setAiClientConnected(
+        hasConfirmedClientForEndpoint(getWizardConfirmations(), 'legallas', validUrl),
+      );
     }
     stateStore.scheduleSave({ wizardUrlsBySlug: { ...persistedWizardUrls } });
   });
@@ -205,10 +234,60 @@ async function boot(): Promise<void> {
   });
   legallasGameRef = legallasGame;
   legallasGame.setConfiguredMcpUrl(persistedWizardUrls.legallas ?? null);
+  legallasGame.setAiClientConnected(
+    hasConfirmedClientForEndpoint(
+      persisted.aiClientConfirmations,
+      'legallas',
+      persistedWizardUrls.legallas ?? null,
+    ),
+  );
+
+  const legallasNativeBridge: LegallasWizardNativeBridge | null =
+    typeof rawInvoke === 'function' && !window.__COLYMPUS_STORE_ADAPTER__
+      ? {
+          configurePqRoom: (params) =>
+            rawInvoke('legallas_configure_pq_room', params) as Promise<PqRoomStatusSnapshot>,
+          getPqRoomStatus: () =>
+            rawInvoke('legallas_pq_room_status') as Promise<PqRoomStatusSnapshot>,
+          clearPqRoom: () =>
+            rawInvoke('legallas_clear_pq_room') as Promise<{ cleared: boolean }>,
+          pickSyncFolder: () =>
+            rawInvoke('legallas_sync_pick_folder') as Promise<{
+              path: string;
+              cloudProvider: CloudDriveProvider;
+            } | null>,
+          configureSync: (params) =>
+            rawInvoke('legallas_sync_configure', params) as Promise<FolderSyncStatusSnapshot>,
+          setSyncToken: (params) =>
+            rawInvoke('legallas_sync_set_token', params) as Promise<{
+              saved: boolean;
+              roomKey: string;
+              tokenFingerprintPrefix: string;
+            }>,
+          hasSyncToken: (roomKey) =>
+            rawInvoke('legallas_sync_has_token', { roomKey }) as Promise<boolean>,
+          deleteSyncToken: (roomKey) =>
+            rawInvoke('legallas_sync_delete_token', { roomKey }) as Promise<{ deleted: boolean }>,
+          migrateSyncToken: (params) =>
+            rawInvoke('legallas_sync_migrate_token', params) as Promise<{ migrated: boolean }>,
+          getSyncStatus: () =>
+            rawInvoke('legallas_sync_status') as Promise<FolderSyncStatusSnapshot>,
+          runSync: (dryRun) =>
+            rawInvoke('legallas_sync_run', { dryRun }) as Promise<{
+              logPath: string;
+              run: PreservationLogRun;
+            }>,
+          listSyncLogs: (limit) =>
+            rawInvoke('legallas_sync_list_logs', { limit }) as Promise<{
+              logs: PreservationLogVerification[];
+            }>,
+        }
+      : null;
 
   const legallasRoomWizard = createLegallasRoomWizardController({
     container: legallasWizardEl,
     ipc,
+    nativeBridge: legallasNativeBridge,
     bundlesConfigured: legallasBundlesConfigured,
     onMcpUrlReady: (mcpUrl) => {
       const valid = validatePersistedMcpUrl(mcpUrl);
