@@ -162,8 +162,9 @@ export function createLegallasRoomWizardController(opts: {
   ipc: CharacterKitIpc | null;
   bundlesConfigured?: boolean;
   onMcpUrlReady?: (mcpUrl: string) => void;
+  onStateChange?: (state: LegallasWizardStateSnapshot) => void;
 }): LegallasRoomWizardController {
-  const { container, ipc, onMcpUrlReady } = opts;
+  const { container, ipc, onMcpUrlReady, onStateChange } = opts;
   const bundlesConfigured = Boolean(opts.bundlesConfigured);
   const legalCtx = getLegallasLegalContext();
 
@@ -1639,6 +1640,7 @@ export function createLegallasRoomWizardController(opts: {
     else if (activeStep === 4) body.appendChild(buildStepShareInvites());
     else body.appendChild(buildStepTeardown());
     container.appendChild(body);
+    onStateChange?.(getState());
   };
 
   return {

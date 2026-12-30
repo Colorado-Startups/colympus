@@ -1511,3 +1511,250 @@ button:disabled {
     grid-template-columns: 1fr;
   }
 }
+
+/* Legallas 4-Act Character Game (Chambers Atelier sync, light-only Brand v6.1.0) */
+.legallas-game-panel {
+  background: linear-gradient(180deg, var(--c-ground) 0%, var(--c-molten) 100%);
+  border-color: var(--c-text);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lg-game-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lg-game-badges,
+.lg-game-mode-row,
+.lg-game-footer,
+.lg-game-inline-row,
+.lg-game-active-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.lg-game-active-head {
+  justify-content: space-between;
+}
+
+.lg-game-pill[data-variant="ok"] {
+  background: var(--c-pine-mist);
+  border-color: var(--c-pine);
+  color: var(--c-pine);
+}
+
+.lg-game-pill[data-variant="warn"] {
+  background: var(--c-molten);
+  border-color: var(--c-accent-ledge);
+  color: var(--c-text);
+}
+
+.lg-game-pill[data-variant="danger"] {
+  background: var(--c-danger-mist);
+  border-color: var(--c-danger);
+  color: var(--c-danger);
+}
+
+.lg-game-pill[data-variant="info"] {
+  background: var(--c-link-mist);
+  border-color: var(--c-link);
+  color: var(--c-text);
+}
+
+.lg-game-disclosure {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--c-alpenglow-mist);
+  border: var(--line-edge) solid var(--c-alpenglow);
+  font-size: 12px;
+  color: var(--c-text);
+}
+
+.lg-game-act-rail {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.lg-game-act-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  padding: 10px;
+}
+
+.lg-game-act-tab[aria-selected="true"] {
+  background: var(--c-accent);
+  color: var(--c-on-accent);
+  border-color: var(--c-text);
+  box-shadow: var(--shadow-ledge-gold);
+}
+
+.lg-game-act-meta {
+  font-size: 11px;
+  color: var(--c-text-dim);
+  font-weight: 700;
+}
+
+.lg-game-wing-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.lg-game-wing-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--c-surface);
+  border: 1px solid var(--c-stone-edge);
+  font-size: 11px;
+  color: var(--c-text);
+}
+
+.lg-game-wing-chip[data-status="complete"] {
+  background: var(--c-pine-mist);
+  border-color: var(--c-pine);
+}
+
+.lg-game-wing-chip[data-status="active"] {
+  background: var(--c-link-mist);
+  border-color: var(--c-link);
+}
+
+.lg-game-wing-chip[data-linked="true"] {
+  border-width: 2px;
+  border-color: var(--c-text);
+}
+
+.lg-game-wing-id {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--c-text-dim);
+}
+
+.lg-game-wing-name {
+  font-weight: 700;
+}
+
+.lg-game-act-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lg-game-step-grid,
+.lg-game-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.lg-game-num-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.lg-game-step-card {
+  background: var(--c-surface);
+  border: 1px solid var(--c-stone-edge);
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lg-game-step-card[data-done="true"] {
+  background: var(--c-pine-mist);
+  border-color: var(--c-pine);
+}
+
+.lg-game-step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lg-game-link-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--c-link-mist);
+  border: 1px solid var(--c-link);
+  font-size: 12px;
+}
+
+.lg-game-mono {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--c-text);
+}
+
+.lg-game-callout {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--c-molten);
+  border: 1px solid var(--c-accent-ledge);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.lg-game-notice {
+  margin: 0;
+  font-size: 11px;
+  color: var(--c-text-dim);
+  border-left: 3px solid var(--c-border);
+  padding-left: 8px;
+}
+
+.lg-game-doc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 6px;
+}
+
+.lg-game-doc-item {
+  font-size: 12px;
+}
+
+.lg-game-stamp-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 12px;
+}
+
+.lg-game-footer {
+  justify-content: flex-end;
+  padding-top: 8px;
+  border-top: 1px solid var(--c-stone-edge);
+}
+
+@media (max-width: 900px) {
+  .lg-game-act-rail,
+  .lg-game-wing-strip,
+  .lg-game-step-grid,
+  .lg-game-grid-2,
+  .lg-game-num-grid {
+    grid-template-columns: 1fr;
+  }
+}
