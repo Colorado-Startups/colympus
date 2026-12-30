@@ -198,7 +198,9 @@ async function boot(): Promise<void> {
     },
     onLiveModeChange: (liveRoomBacked) => {
       const deskMode = deskRef?.getMode() ?? persisted.deskProvider;
-      questController.setDemoMode(deskMode === 'sample' && !liveRoomBacked);
+      questController.setDemoMode(
+        deskMode === 'sample' && !(activeSlug === 'legallas' && liveRoomBacked),
+      );
     },
   });
   legallasGameRef = legallasGame;
@@ -238,7 +240,9 @@ async function boot(): Promise<void> {
       draftsBySlug: persisted.deskDraftsBySlug,
     },
     onStateChange: (nextDesk) => {
-      questController.setDemoMode(nextDesk.provider === 'sample' && !legallasGame.isLiveRoomBacked());
+      questController.setDemoMode(
+        nextDesk.provider === 'sample' && !(activeSlug === 'legallas' && legallasGame.isLiveRoomBacked()),
+      );
       stateStore.scheduleSave({
         deskProvider: nextDesk.provider,
         customModelsByProvider: nextDesk.customModelsByProvider,
@@ -456,6 +460,9 @@ async function boot(): Promise<void> {
     heroStage?.render(active, unlocked, questController.snapshot());
     renderCreativeTerrace(creativeTerraceEl, active);
     legallasGame.render(active, unlocked, questController.snapshot());
+    questController.setDemoMode(
+      desk.getMode() === 'sample' && !(active.slug === 'legallas' && legallasGame.isLiveRoomBacked()),
+    );
     legallasRoomWizard.render(active);
     desk.setCharacter(active);
     desk.setUnlocked(unlocked);

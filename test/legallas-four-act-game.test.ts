@@ -319,6 +319,11 @@ test('quest controller migrates legallas-q1/q2, blocks Sample Mode XP, and persi
   assert.equal(isSafeLiveRoomOrigin('https://127.0.0.1/mcp'), false);
   assert.equal(isSafeLiveRoomOrigin('https://api.deepseek.com/mcp'), false);
   assert.equal(isSafeLiveRoomOrigin('https://[::1]/mcp'), false);
+  assert.equal(isSafeLiveRoomOrigin('https://[2002:7f00:1::]/'), false);
+  assert.equal(isSafeLiveRoomOrigin('https://[0100::1]/'), false);
+  assert.equal(isSafeLiveRoomOrigin('https://[2001:0000::1]/'), false);
+  assert.equal(isSafeLiveRoomOrigin('https://legallas.coloradostartups.workers.dev:8443'), false);
+  assert.equal(isSafeLiveRoomOrigin('https://legallas.coloradostartups.workers.dev/mcp'), true);
 
   // Evidence verification
   assert.equal(
@@ -335,6 +340,18 @@ test('quest controller migrates legallas-q1/q2, blocks Sample Mode XP, and persi
   );
   assert.equal(
     isVerifiedQuestEvidence('live-room:legallas:act-d:wing-unknown:https://legallas.coloradostartups.workers.dev'),
+    false,
+  );
+  assert.equal(
+    isVerifiedQuestEvidence('live-room:assistwen:act-a:wing-shield:https://legallas.coloradostartups.workers.dev'),
+    false,
+  );
+  assert.equal(
+    isVerifiedQuestEvidence('live-room:legallas:act-a:wing-vault:https://legallas.coloradostartups.workers.dev/extra'),
+    false,
+  );
+  assert.equal(
+    isVerifiedQuestEvidence(`live-room:legallas:act-a:wing-vault:https://${'a'.repeat(130)}.workers.dev`),
     false,
   );
 
@@ -520,7 +537,18 @@ test('Legallas 4-Act UI panel stays hidden for other heroes, works offline in Sa
     assert.equal(prompts.length, 1);
     assert.equal(questCtrl.snapshot().earnedXp, 0);
 
-    // Wire live room wizard state and explicitly sync /adventure/
+    // Check all 4 Act A boxes in Sample Mode -> must NOT bleed into Live Room-Backed Mode
+    container.findAll((e) => e.dataset.actTab === 'act-a')[0]?.dispatch('click');
+    for (const key of ['healthVerified', 'pqStrongFactorEnrolled', 'aiClientConnected', 'guestInviteCreated']) {
+      const cb = container.findById(`lgActACheck-${key}`);
+      if (cb) {
+        cb.checked = true;
+        cb.dispatch('change');
+      }
+    }
+    assert.equal(questCtrl.snapshot().earnedXp, 0);
+
+    // Wire live room wizard state WITHOUT sync yet -> Record Live Act XP stays disabled!
     const origin = 'https://legallas-room.coloradostartups.workers.dev';
     const wizardState: LegallasWizardStateSnapshot = {
       activeStep: 4,
@@ -566,7 +594,16 @@ test('Legallas 4-Act UI panel stays hidden for other heroes, works offline in Sa
     };
     game.setConfiguredMcpUrl(`${origin}/mcp`);
     game.setWizardState(wizardState);
+    container.findById('lgGameLiveModeBtn')?.dispatch('click');
+    assert.equal(game.isLiveRoomBacked(), true);
+    assert.equal(container.findById('lgGameRecordXpBtn')?.disabled, true);
+    // Switching to Act D in Live Mode must NOT carry Sample Mode manifest seal or disable guard
+    container.findAll((e) => e.dataset.actTab === 'act-d')[0]?.dispatch('click');
+    assert.equal(container.findById('lgActDSealBtn')?.disabled, true);
+    assert.equal(game.getState().state.actD.manifestSealed, false);
+    assert.equal(container.findById('lgGameRecordXpBtn')?.disabled, true);
 
+    // Explicit live sync pulls /adventure/ state and unlocks Act A live XP
     container.findById('lgGameSyncBtn')?.dispatch('click');
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(fetchedUrls.length, 6);
@@ -581,6 +618,13 @@ test('Legallas 4-Act UI panel stays hidden for other heroes, works offline in Sa
     recordBtn.dispatch('click');
     assert.equal(verifiedCalls.length, 1);
     assert.equal(questCtrl.snapshot().earnedXp, 140);
+
+    // Regressing wizard health clears actA.healthVerified instead of latching true
+    game.setWizardState({
+      ...wizardState,
+      webHealth: { ok: false } as unknown as LegallasWizardStateSnapshot['webHealth'],
+    });
+    assert.equal(game.getState().state.actA.healthVerified, false);
   });
 });
 

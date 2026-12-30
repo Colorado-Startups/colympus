@@ -400,6 +400,52 @@ export function getFounderDocsForEntity(entityForm: EntityForm): readonly Legall
   return LEGALLAS_ACT_TEMPLATES.filter((t) => t.actId === 'act-b' && keep.has(t.filePath));
 }
 
+export function createBlankLiveLegallasGameState(): LegallasGameState {
+  return {
+    activeAct: 'act-a',
+    companyLabel: 'Live Data Room',
+    roomOrigin: null,
+    atelierUrl: null,
+    liveRoomSyncedAt: null,
+    actA: {
+      healthVerified: false,
+      pqStrongFactorEnrolled: false,
+      aiClientConnected: false,
+      guestInviteCreated: false,
+    },
+    actB: {
+      entityForm: 'de-corp',
+      equityGrantDate: '',
+      selectedDocIds: [],
+      section83bFiled: false,
+      starterFoldersReady: 0,
+    },
+    actC: {
+      track: 'seed-vc',
+      firstSaleDate: '',
+      formDFiled: false,
+      dealRoomIsolated: false,
+      facilityUsd: 0,
+      warrantCoveragePct: 0,
+      preMoneyUsd: 0,
+      ipLienCarveOutChecked: false,
+      boardConsentPrepared: false,
+      covenantCalendarReady: false,
+      macClauseReviewed: false,
+    },
+    actD: {
+      matterLabel: 'Live Matter Room',
+      legalHoldActive: false,
+      custodianCount: 0,
+      manifestSealed: false,
+      manifestDigest: '',
+      activeInvestorInvites: 0,
+      counselRoomIsolated: false,
+      noAiBarrierActive: false,
+    },
+  };
+}
+
 export function createSampleLegallasGameState(): LegallasGameState {
   return {
     activeAct: 'act-a',
@@ -808,28 +854,24 @@ export function mergeLiveRoomSnapshot(
 
   const healthVerified = Boolean(
     (wizard?.webHealth?.ok && wizard?.mcpHealth?.ok) ||
-      input.probeResult?.state === 'connected' ||
-      state.actA.healthVerified,
+      input.probeResult?.state === 'connected',
   );
   const pqStrongFactorEnrolled = Boolean(
     wizard?.passkeyVerified ||
       wizard?.totpVerified ||
-      wizard?.mfaEnforced ||
-      state.actA.pqStrongFactorEnrolled,
+      wizard?.mfaEnforced,
   );
   const aiClientConnected = Boolean(
-    input.configuredMcpUrl && isSafeLiveRoomOrigin(input.configuredMcpUrl)
-      ? input.probeResult?.state === 'connected' || Boolean(wizard?.mcpHealth?.ok)
-      : state.actA.aiClientConnected,
+    input.configuredMcpUrl &&
+      isSafeLiveRoomOrigin(input.configuredMcpUrl) &&
+      (input.probeResult?.state === 'connected' || Boolean(wizard?.mcpHealth?.ok)),
   );
   const wizardInvitesFlat =
     wizard?.invitesList?.rooms?.flatMap((room) =>
       room.invites.map((inv) => ({ role: inv.role, status: 'active' })),
     ) ?? [];
   const inviteCount = input.atelierApi?.invites?.invites?.length ?? wizardInvitesFlat.length;
-  const guestInviteCreated = Boolean(
-    inviteCount > 0 || wizard?.lastInviteCreated || state.actA.guestInviteCreated,
-  );
+  const guestInviteCreated = Boolean(inviteCount > 0 || wizard?.lastInviteCreated);
 
   let entityForm: EntityForm = state.actB.entityForm;
   let section83bFiled = state.actB.section83bFiled;

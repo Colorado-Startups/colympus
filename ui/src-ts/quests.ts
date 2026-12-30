@@ -1,6 +1,6 @@
 import { createQuestEngine, levelFromXp } from '@colorado-startups/character-kit/app';
-import { isBlockedPrcHost } from '@colorado-startups/character-kit/registry';
 import type { DeskMode } from './desk.ts';
+import { hasUnsafeUrlChars, isBlockedHostname } from './url-safety.ts';
 import type {
   AtelierTierId,
   AtelierWingId,
@@ -106,146 +106,40 @@ const LIVE_HANDOFF_EVIDENCE_RE =
   /^live-handoff:([a-z0-9][a-z0-9_-]{0,63})->([a-z0-9][a-z0-9_-]{0,63}):\S.*$/;
 const LIVE_ROOM_EVIDENCE_RE =
   /^live-room:([a-z0-9][a-z0-9_-]{0,63}):(act-[abcd]):(wing-[a-z]+(?:,wing-[a-z]+)*):(https:\/\/\S+)$/;
-const VALID_ATELIER_WINGS: ReadonlySet<string> = new Set([
-  'wing-vault',
-  'wing-entity',
-  'wing-equity',
-  'wing-ip',
-  'wing-raise',
-  'wing-shield',
-]);
+const CANONICAL_LEGALLAS_ACT_WINGS: Readonly<Record<LegallasActId, string>> = {
+  'act-a': 'wing-vault',
+  'act-b': 'wing-entity,wing-equity,wing-ip',
+  'act-c': 'wing-raise',
+  'act-d': 'wing-shield',
+};
 
-function isBlockedIpv4(host: string): boolean {
-  const parts = host.split('.');
-  if (parts.length !== 4 || !parts.every((p) => /^\d{1,3}$/.test(p))) return false;
-  const [a, b, c, d] = parts.map(Number);
-  if ([a, b, c, d].some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
-  return (
-    a === 0 ||
-    a === 10 ||
-    a === 127 ||
-    a >= 224 ||
-    (a === 100 && b >= 64 && b <= 127) ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 0 && c === 2) ||
-    (a === 192 && b === 168) ||
-    (a === 198 && (b === 18 || b === 19)) ||
-    (a === 198 && b === 51 && c === 100) ||
-    (a === 203 && b === 0 && c === 113)
-  );
-}
-
-function isBlockedIpv6Inner(rawHost: string): boolean {
-  let clean = rawHost.toLowerCase();
-  if (clean.includes('%')) return true;
-  const lastColon = clean.lastIndexOf(':');
-  if (lastColon !== -1 && clean.slice(lastColon + 1).includes('.')) {
-    const tail = clean.slice(lastColon + 1).split('.');
-    if (tail.length !== 4 || !tail.every((p) => /^\d{1,3}$/.test(p))) return true;
-    const nums = tail.map(Number);
-    if (nums.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
-    const hi = ((nums[0]! << 8) | nums[1]!).toString(16);
-    const lo = ((nums[2]! << 8) | nums[3]!).toString(16);
-    clean = `${clean.slice(0, lastColon + 1)}${hi}:${lo}`;
-  }
-  const halves = clean.split('::');
-  if (halves.length > 2) return true;
-  const parsePart = (part: string): number[] | null => {
-    if (!part) return [];
-    const tokens = part.split(':');
-    const out: number[] = [];
-    for (const token of tokens) {
-      if (!/^[0-9a-f]{1,4}$/.test(token)) return null;
-      out.push(Number.parseInt(token, 16));
-    }
-    return out;
-  };
-  let s: number[] | null = null;
-  if (halves.length === 1) {
-    const full = parsePart(halves[0]!);
-    s = full && full.length === 8 ? full : null;
-  } else {
-    const left = parsePart(halves[0]!);
-    const right = parsePart(halves[1]!);
-    if (left && right && left.length + right.length < 8) {
-      s = [...left, ...new Array<number>(8 - left.length - right.length).fill(0), ...right];
-    }
-  }
-  if (!s) return true;
-  const isUnspecified = s.every((x) => x === 0);
-  const isLoopback = s.slice(0, 7).every((x) => x === 0) && s[7] === 1;
-  const isMulticast = (s[0]! & 0xff00) === 0xff00;
-  const isUla = (s[0]! & 0xfe00) === 0xfc00;
-  const isLinkLocal = (s[0]! & 0xffc0) === 0xfe80;
-  const isSiteLocal = (s[0]! & 0xffc0) === 0xfec0;
-  const isDoc = s[0] === 0x2001 && s[1] === 0x0db8;
-  const isNat64 =
-    (s[0] === 0x0064 && s[1] === 0xff9b && s[2] === 0 && s[3] === 0 && s[4] === 0 && s[5] === 0) ||
-    (s[0] === 0x0064 && s[1] === 0xff9b && s[2] === 0x0001);
-  const isV4Mapped = s.slice(0, 5).every((x) => x === 0) && s[5] === 0xffff;
-  const isV4Compat = s.slice(0, 6).every((x) => x === 0) && !isUnspecified && !isLoopback;
-  const mappedHost = `${(s[6]! >> 8) & 0xff}.${s[6]! & 0xff}.${(s[7]! >> 8) & 0xff}.${s[7]! & 0xff}`;
-  return (
-    isUnspecified ||
-    isLoopback ||
-    isMulticast ||
-    isUla ||
-    isLinkLocal ||
-    isSiteLocal ||
-    isDoc ||
-    isNat64 ||
-    ((isV4Mapped || isV4Compat) && isBlockedIpv4(mappedHost))
-  );
-}
-
-/** Validates a public HTTPS room origin (rejects http, credentials, placeholders, private/loopback, and PRC hosts). */
+/** Validates a public HTTPS room origin (rejects http, non-443 ports, credentials, paths/queries, placeholders, private/loopback, and PRC hosts). */
 export function isSafeLiveRoomOrigin(raw: string): boolean {
   if (typeof raw !== 'string') return false;
   const clean = raw.trim();
-  if (!clean) return false;
-  for (let i = 0; i < clean.length; i += 1) {
-    const code = clean.charCodeAt(i);
-    if (
-      code <= 32 ||
-      code === 127 ||
-      code === 34 ||
-      code === 39 ||
-      code === 92 ||
-      code === 96 ||
-      code === 36
-    ) {
-      return false;
-    }
-  }
+  if (!clean || hasUnsafeUrlChars(clean)) return false;
   try {
     const parsed = new URL(clean);
-    if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !parsed.hostname) {
-      return false;
-    }
-    const host = parsed.hostname.toLowerCase().replace(/\.+$/, '');
     if (
-      !host ||
-      host === 'example.com' ||
-      host.endsWith('.example.com') ||
-      host.endsWith('.example') ||
-      host.includes('.example.') ||
-      host === 'localhost' ||
-      host.endsWith('.localhost') ||
-      host.endsWith('.local') ||
-      host.endsWith('.internal')
+      parsed.protocol !== 'https:' ||
+      parsed.username ||
+      parsed.password ||
+      !parsed.hostname ||
+      (parsed.port !== '' && parsed.port !== '443')
     ) {
       return false;
     }
-    if (host.startsWith('[') && host.endsWith(']')) {
-      if (isBlockedIpv6Inner(host.slice(1, -1))) return false;
-    } else if (isBlockedIpv4(host)) {
-      return false;
-    }
-    if (isBlockedPrcHost(host)) {
-      return false;
-    }
-    return true;
+    return isBlockedHostname(parsed.hostname) === null;
+  } catch {
+    return false;
+  }
+}
+
+function isStrictOriginOnly(raw: string): boolean {
+  if (!isSafeLiveRoomOrigin(raw)) return false;
+  try {
+    const parsed = new URL(raw);
+    return parsed.pathname === '/' && parsed.search === '' && parsed.hash === '' && raw === parsed.origin;
   } catch {
     return false;
   }
@@ -254,6 +148,7 @@ export function isSafeLiveRoomOrigin(raw: string): boolean {
 export function isVerifiedQuestEvidence(evidence: string): boolean {
   if (typeof evidence !== 'string') return false;
   const trimmed = evidence.trim();
+  if (trimmed.length === 0 || trimmed.length > MAX_QUEST_EVIDENCE_LEN) return false;
   if (LIVE_DESK_EVIDENCE_RE.test(trimmed)) {
     return true;
   }
@@ -263,9 +158,15 @@ export function isVerifiedQuestEvidence(evidence: string): boolean {
   }
   const roomMatch = LIVE_ROOM_EVIDENCE_RE.exec(trimmed);
   if (roomMatch) {
-    const wings = roomMatch[3]!.split(',');
+    const slug = roomMatch[1]!;
+    const act = roomMatch[2] as LegallasActId;
+    const wingsKey = roomMatch[3]!;
     const urlPart = roomMatch[4]!;
-    return wings.length > 0 && wings.every((w) => VALID_ATELIER_WINGS.has(w)) && isSafeLiveRoomOrigin(urlPart);
+    return (
+      slug === 'legallas' &&
+      CANONICAL_LEGALLAS_ACT_WINGS[act] === wingsKey &&
+      isStrictOriginOnly(urlPart)
+    );
   }
   return false;
 }
@@ -460,14 +361,15 @@ export function createColympusQuestController(opts: {
       return completeNext(input.to, 'handoff_complete', evidence, input.completedAt);
     },
     recordLiveRoomAct(input: LiveRoomActQuestInput): QuestAdvanceResult {
+      const expectedWings = CANONICAL_LEGALLAS_ACT_WINGS[input.act];
       if (
         !input.hasLiveIpc ||
         !input.isUnlocked ||
         input.mode !== 'live' ||
         !input.roomVerified ||
+        input.characterSlug !== 'legallas' ||
         !Array.isArray(input.wings) ||
-        input.wings.length === 0 ||
-        !input.wings.every((w) => VALID_ATELIER_WINGS.has(w)) ||
+        input.wings.join(',') !== expectedWings ||
         !isSafeLiveRoomOrigin(input.roomUrl)
       ) {
         return noop();
@@ -477,7 +379,10 @@ export function createColympusQuestController(opts: {
       );
       if (!quest) return noop();
       const origin = new URL(input.roomUrl.trim()).origin;
-      const evidence = `live-room:${input.characterSlug}:${input.act}:${input.wings.join(',')}:${origin}`;
+      const evidence = `live-room:${input.characterSlug}:${input.act}:${expectedWings}:${origin}`;
+      if (evidence.length > MAX_QUEST_EVIDENCE_LEN || !isVerifiedQuestEvidence(evidence)) {
+        return noop();
+      }
       return completeQuest(quest, evidence, input.completedAt);
     },
     snapshot,

@@ -14,6 +14,7 @@ import {
   SAMPLE_MANIFEST_SHA256,
   buildActDeskPrompt,
   computeLegallasCampaignProgress,
+  createBlankLiveLegallasGameState,
   createSampleLegallasGameState,
   mergeLiveRoomSnapshot,
   type EntityForm,
@@ -125,7 +126,8 @@ export function createLegallasFourActGameController(opts: {
   };
 
   let mode: LegallasGameMode = 'sample';
-  let state: LegallasGameState = createSampleLegallasGameState();
+  let sampleState: LegallasGameState = createSampleLegallasGameState();
+  let liveState: LegallasGameState = createBlankLiveLegallasGameState();
   let lastWizardState: LegallasWizardStateSnapshot | null = null;
   let configuredMcpUrl: string | null = null;
   let lastProbeResult: EndpointProbeResult | null = null;
@@ -133,6 +135,12 @@ export function createLegallasFourActGameController(opts: {
   let syncStatusKind: 'info' | 'ok' | 'warn' | 'danger' = 'info';
   let syncStatusMessage =
     'Sample Mode preview active (0 XP awarded). Play all 4 Acts offline using the fictional Doe v. Harbor Labs fixture, or connect a live Legallas room to sync Chambers Atelier (/adventure/).';
+
+  const activeState = (): LegallasGameState => (isLiveRoomBacked() ? liveState : sampleState);
+  const updateSampleState = (updater: (prev: LegallasGameState) => LegallasGameState): void => {
+    if (isLiveRoomBacked()) return;
+    sampleState = updater(sampleState);
+  };
 
   const isLiveAvailable = (): boolean => {
     if (!ipc || !legallasUnlocked) return false;
@@ -150,13 +158,13 @@ export function createLegallasFourActGameController(opts: {
   };
 
   const isLiveRoomBacked = (): boolean =>
-    mode === 'live' && isLiveAvailable() && Boolean(state.roomOrigin && isSafeLiveRoomOrigin(state.roomOrigin));
+    mode === 'live' && isLiveAvailable() && Boolean(liveState.roomOrigin && isSafeLiveRoomOrigin(liveState.roomOrigin));
 
   const getState = (): LegallasGameUiSnapshot => ({
     mode,
     liveAvailable: isLiveAvailable(),
     liveRoomBacked: isLiveRoomBacked(),
-    state,
+    state: activeState(),
     syncStatus: syncStatusMessage,
   });
 
@@ -166,7 +174,7 @@ export function createLegallasFourActGameController(opts: {
   };
 
   const syncFromKnownSources = (): void => {
-    state = mergeLiveRoomSnapshot(state, {
+    liveState = mergeLiveRoomSnapshot(liveState, {
       wizardState: lastWizardState,
       probeResult: lastProbeResult,
       configuredMcpUrl,
@@ -179,7 +187,7 @@ export function createLegallasFourActGameController(opts: {
       renderPanel();
       return;
     }
-    const targetOrigin = state.roomOrigin;
+    const targetOrigin = liveState.roomOrigin;
     if (!targetOrigin || !isSafeLiveRoomOrigin(targetOrigin)) {
       setStatus('warn', 'Deploy or verify a public HTTPS Legallas room first before syncing /adventure/.');
       renderPanel();
@@ -232,7 +240,7 @@ export function createLegallasFourActGameController(opts: {
         litigation: litigation as LiveAtelierApiSnapshot['litigation'],
         invites: invites as LiveAtelierApiSnapshot['invites'],
       };
-      state = mergeLiveRoomSnapshot(state, {
+      liveState = mergeLiveRoomSnapshot(liveState, {
         wizardState: lastWizardState,
         probeResult: lastProbeResult,
         configuredMcpUrl,
@@ -251,7 +259,7 @@ export function createLegallasFourActGameController(opts: {
     }
   };
 
-  const buildActAView = (): HTMLElement => {
+  const buildActAView = (cur: LegallasGameState): HTMLElement => {
     const wrap = makeEl('div', 'lg-game-act-body');
     const items: Array<{ key: keyof LegallasGameState['actA']; title: string; detail: string }> = [
       {
@@ -278,7 +286,7 @@ export function createLegallasFourActGameController(opts: {
 
     const grid = makeEl('div', 'lg-game-step-grid');
     for (const item of items) {
-      const done = state.actA[item.key];
+      const done = cur.actA[item.key];
       const card = makeEl('div', 'lg-game-step-card');
       card.dataset.done = String(done);
       const head = makeEl('div', 'lg-game-step-head');
@@ -291,10 +299,10 @@ export function createLegallasFourActGameController(opts: {
       cb.dataset.actACheck = item.key;
       cb.disabled = isLiveRoomBacked();
       cb.addEventListener('change', () => {
-        state = {
-          ...state,
-          actA: { ...state.actA, [item.key]: cb.checked },
-        };
+        updateSampleState((prev) => ({
+          ...prev,
+          actA: { ...prev.actA, [item.key]: cb.checked },
+        }));
         renderPanel();
       });
       label.append(cb, makeEl('strong', undefined, item.title));
@@ -305,11 +313,11 @@ export function createLegallasFourActGameController(opts: {
     wrap.appendChild(grid);
 
     const linkBar = makeEl('div', 'lg-game-link-bar');
-    if (state.atelierUrl) {
-      const urlSpan = makeEl('code', 'lg-game-mono', state.atelierUrl);
+    if (liveState.atelierUrl) {
+      const urlSpan = makeEl('code', 'lg-game-mono', liveState.atelierUrl);
       const copyBtn = makeEl('button', 'btn btn-secondary btn-copy', 'Copy /adventure/ URL');
       copyBtn.type = 'button';
-      copyBtn.addEventListener('click', () => copyText(state.atelierUrl!, copyBtn, 'Copy /adventure/ URL'));
+      copyBtn.addEventListener('click', () => copyText(liveState.atelierUrl!, copyBtn, 'Copy /adventure/ URL'));
       linkBar.append(
         makeEl('strong', undefined, 'Synced Chambers Atelier:'),
         urlSpan,
@@ -326,9 +334,10 @@ export function createLegallasFourActGameController(opts: {
     return wrap;
   };
 
-  const buildActBView = (progress: ReturnType<typeof computeLegallasCampaignProgress>): HTMLElement => {
+  const buildActBView = (cur: LegallasGameState, progress: ReturnType<typeof computeLegallasCampaignProgress>): HTMLElement => {
     const wrap = makeEl('div', 'lg-game-act-body');
     const evalB = progress.actB;
+    const locked = isLiveRoomBacked();
 
     const topGrid = makeEl('div', 'lg-game-grid-2');
 
@@ -337,19 +346,21 @@ export function createLegallasFourActGameController(opts: {
     entityCard.appendChild(makeEl('strong', undefined, 'Entity Matrix (CO vs DE)'));
     const entitySelect = makeEl('select', 'select');
     entitySelect.id = 'lgActBEntitySelect';
+    entitySelect.name = 'entityForm';
+    entitySelect.disabled = locked;
     entitySelect.setAttribute('aria-label', 'Entity type');
     for (const form of ENTITY_FORMS) {
       const opt = makeEl('option', undefined, form.name);
       opt.value = form.id;
-      opt.selected = form.id === state.actB.entityForm;
+      opt.selected = form.id === cur.actB.entityForm;
       entitySelect.appendChild(opt);
     }
     entitySelect.addEventListener('change', () => {
       const nextForm = entitySelect.value as EntityForm;
-      state = {
-        ...state,
-        actB: { ...state.actB, entityForm: nextForm },
-      };
+      updateSampleState((prev) => ({
+        ...prev,
+        actB: { ...prev.actB, entityForm: nextForm },
+      }));
       renderPanel();
     });
     entityCard.appendChild(entitySelect);
@@ -377,12 +388,14 @@ export function createLegallasFourActGameController(opts: {
     const dateInput = makeEl('input', 'input');
     dateInput.type = 'date';
     dateInput.id = 'lgActB83bDateInput';
-    dateInput.value = state.actB.equityGrantDate;
+    dateInput.name = 'equityGrantDate';
+    dateInput.disabled = locked;
+    dateInput.value = cur.actB.equityGrantDate;
     dateInput.addEventListener('change', () => {
-      state = {
-        ...state,
-        actB: { ...state.actB, equityGrantDate: dateInput.value },
-      };
+      updateSampleState((prev) => ({
+        ...prev,
+        actB: { ...prev.actB, equityGrantDate: dateInput.value },
+      }));
       renderPanel();
     });
     dateLabel.appendChild(dateInput);
@@ -392,12 +405,14 @@ export function createLegallasFourActGameController(opts: {
     const filedCheck = makeEl('input');
     filedCheck.type = 'checkbox';
     filedCheck.id = 'lgActB83bFiledCheck';
-    filedCheck.checked = state.actB.section83bFiled;
+    filedCheck.name = 'section83bFiled';
+    filedCheck.disabled = locked;
+    filedCheck.checked = cur.actB.section83bFiled;
     filedCheck.addEventListener('change', () => {
-      state = {
-        ...state,
-        actB: { ...state.actB, section83bFiled: filedCheck.checked },
-      };
+      updateSampleState((prev) => ({
+        ...prev,
+        actB: { ...prev.actB, section83bFiled: filedCheck.checked },
+      }));
       renderPanel();
     });
     filedLabel.append(filedCheck, makeEl('span', undefined, 'Section 83(b) election mailed & logged (manual IRS mail only)'));
@@ -432,22 +447,22 @@ export function createLegallasFourActGameController(opts: {
       makeEl('p', 'lw-muted', 'Source: @colorado-startups/startup-legal-templates (CC0-1.0 original drafts; have your own lawyer review).'),
     );
     const docsList = makeEl('div', 'lg-game-doc-grid');
-    const selectedSet = new Set(state.actB.selectedDocIds);
+    const selectedSet = new Set(cur.actB.selectedDocIds);
     for (const doc of evalB.requiredDocs) {
       const lbl = makeEl('label', 'checkbox-label lg-game-doc-item');
       const cb = makeEl('input');
       cb.type = 'checkbox';
       cb.id = `lgActBDoc-${doc.id.replace(/[^a-z0-9]+/gi, '-')}`;
       cb.name = doc.id;
+      cb.disabled = locked;
       cb.checked = selectedSet.has(doc.id);
       cb.addEventListener('change', () => {
-        const next = new Set(state.actB.selectedDocIds);
-        if (cb.checked) next.add(doc.id);
-        else next.delete(doc.id);
-        state = {
-          ...state,
-          actB: { ...state.actB, selectedDocIds: Array.from(next) },
-        };
+        updateSampleState((prev) => {
+          const next = new Set(prev.actB.selectedDocIds);
+          if (cb.checked) next.add(doc.id);
+          else next.delete(doc.id);
+          return { ...prev, actB: { ...prev.actB, selectedDocIds: Array.from(next) } };
+        });
         renderPanel();
       });
       lbl.append(cb, makeEl('span', undefined, `${doc.title} (${doc.filePath})`));
@@ -458,10 +473,11 @@ export function createLegallasFourActGameController(opts: {
     return wrap;
   };
 
-  const buildActCView = (progress: ReturnType<typeof computeLegallasCampaignProgress>): HTMLElement => {
+  const buildActCView = (cur: LegallasGameState, progress: ReturnType<typeof computeLegallasCampaignProgress>): HTMLElement => {
     const wrap = makeEl('div', 'lg-game-act-body');
     const evalC = progress.actC;
     const vd = evalC.ventureDebt;
+    const locked = isLiveRoomBacked();
 
     // Track selector + Form D clock
     const topGrid = makeEl('div', 'lg-game-grid-2');
@@ -469,18 +485,20 @@ export function createLegallasFourActGameController(opts: {
     trackCard.appendChild(makeEl('strong', undefined, 'Fundraising Track & 15-Day Form D Clock'));
     const trackSel = makeEl('select', 'select');
     trackSel.id = 'lgActCTrackSelect';
+    trackSel.name = 'fundraisingTrack';
+    trackSel.disabled = locked;
     trackSel.setAttribute('aria-label', 'Fundraising track');
     for (const trackKey of ['angel', 'seed-vc', 'venture-debt'] as FundraisingTrack[]) {
       const opt = makeEl('option', undefined, FUNDRAISING_TRACK_LABELS[trackKey]);
       opt.value = trackKey;
-      opt.selected = trackKey === state.actC.track;
+      opt.selected = trackKey === cur.actC.track;
       trackSel.appendChild(opt);
     }
     trackSel.addEventListener('change', () => {
-      state = {
-        ...state,
-        actC: { ...state.actC, track: trackSel.value as FundraisingTrack },
-      };
+      updateSampleState((prev) => ({
+        ...prev,
+        actC: { ...prev.actC, track: trackSel.value as FundraisingTrack },
+      }));
       renderPanel();
     });
     trackCard.appendChild(trackSel);
@@ -491,12 +509,13 @@ export function createLegallasFourActGameController(opts: {
     saleInput.type = 'date';
     saleInput.id = 'lgActCFirstSaleDate';
     saleInput.name = 'firstSaleDate';
-    saleInput.value = state.actC.firstSaleDate;
+    saleInput.disabled = locked;
+    saleInput.value = cur.actC.firstSaleDate;
     saleInput.addEventListener('change', () => {
-      state = {
-        ...state,
-        actC: { ...state.actC, firstSaleDate: saleInput.value },
-      };
+      updateSampleState((prev) => ({
+        ...prev,
+        actC: { ...prev.actC, firstSaleDate: saleInput.value },
+      }));
       renderPanel();
     });
     saleLabel.appendChild(saleInput);
@@ -512,18 +531,20 @@ export function createLegallasFourActGameController(opts: {
       ),
     );
     trackCard.appendChild(formDRow);
+    trackCard.appendChild(makeEl('p', 'lg-game-notice', evalC.deadlineWarning));
 
     const roomCheckLabel = makeEl('label', 'checkbox-label');
     const roomCheck = makeEl('input');
     roomCheck.type = 'checkbox';
     roomCheck.id = 'lgActCDealRoomIsolated';
     roomCheck.name = 'dealRoomIsolated';
-    roomCheck.checked = state.actC.dealRoomIsolated;
+    roomCheck.disabled = locked;
+    roomCheck.checked = cur.actC.dealRoomIsolated;
     roomCheck.addEventListener('change', () => {
-      state = {
-        ...state,
-        actC: { ...state.actC, dealRoomIsolated: roomCheck.checked },
-      };
+      updateSampleState((prev) => ({
+        ...prev,
+        actC: { ...prev.actC, dealRoomIsolated: roomCheck.checked },
+      }));
       renderPanel();
     });
     roomCheckLabel.append(roomCheck, makeEl('span', undefined, 'Investor / lender deal room privilege isolation verified'));
@@ -542,6 +563,7 @@ export function createLegallasFourActGameController(opts: {
       inp.type = 'number';
       inp.id = id;
       inp.name = name;
+      inp.disabled = locked;
       inp.min = '0';
       inp.value = String(value);
       inp.addEventListener('change', () => {
@@ -554,14 +576,14 @@ export function createLegallasFourActGameController(opts: {
     };
 
     numGrid.append(
-      mkNum('lgActCFacilityUsd', 'facilityUsd', 'Facility ($)', state.actC.facilityUsd, (n) => {
-        state = { ...state, actC: { ...state.actC, facilityUsd: n } };
+      mkNum('lgActCFacilityUsd', 'facilityUsd', 'Facility ($)', cur.actC.facilityUsd, (n) => {
+        updateSampleState((prev) => ({ ...prev, actC: { ...prev.actC, facilityUsd: n } }));
       }),
-      mkNum('lgActCWarrantPct', 'warrantCoveragePct', 'Warrant (%)', state.actC.warrantCoveragePct, (n) => {
-        state = { ...state, actC: { ...state.actC, warrantCoveragePct: n } };
+      mkNum('lgActCWarrantPct', 'warrantCoveragePct', 'Warrant (%)', cur.actC.warrantCoveragePct, (n) => {
+        updateSampleState((prev) => ({ ...prev, actC: { ...prev.actC, warrantCoveragePct: n } }));
       }),
-      mkNum('lgActCPreMoneyUsd', 'preMoneyUsd', 'Valuation ($)', state.actC.preMoneyUsd, (n) => {
-        state = { ...state, actC: { ...state.actC, preMoneyUsd: n } };
+      mkNum('lgActCPreMoneyUsd', 'preMoneyUsd', 'Valuation ($)', cur.actC.preMoneyUsd, (n) => {
+        updateSampleState((prev) => ({ ...prev, actC: { ...prev.actC, preMoneyUsd: n } }));
       }),
     );
     vdCard.appendChild(numGrid);
@@ -589,9 +611,10 @@ export function createLegallasFourActGameController(opts: {
       cb.type = 'checkbox';
       cb.id = `lgActC-${t.key}`;
       cb.name = t.key;
-      cb.checked = state.actC[t.key];
+      cb.disabled = locked;
+      cb.checked = cur.actC[t.key];
       cb.addEventListener('change', () => {
-        state = { ...state, actC: { ...state.actC, [t.key]: cb.checked } };
+        updateSampleState((prev) => ({ ...prev, actC: { ...prev.actC, [t.key]: cb.checked } }));
         renderPanel();
       });
       lbl.append(cb, makeEl('span', undefined, t.label));
@@ -623,9 +646,10 @@ export function createLegallasFourActGameController(opts: {
     return wrap;
   };
 
-  const buildActDView = (progress: ReturnType<typeof computeLegallasCampaignProgress>): HTMLElement => {
+  const buildActDView = (cur: LegallasGameState, progress: ReturnType<typeof computeLegallasCampaignProgress>): HTMLElement => {
     const wrap = makeEl('div', 'lg-game-act-body');
     const evalD = progress.actD;
+    const locked = isLiveRoomBacked();
 
     const topGrid = makeEl('div', 'lg-game-grid-2');
     const controlsCard = makeEl('div', 'lw-subcard');
@@ -638,9 +662,11 @@ export function createLegallasFourActGameController(opts: {
     const holdCb = makeEl('input');
     holdCb.type = 'checkbox';
     holdCb.id = 'lgActDHoldCheck';
-    holdCb.checked = state.actD.legalHoldActive;
+    holdCb.name = 'legalHoldActive';
+    holdCb.disabled = locked;
+    holdCb.checked = cur.actD.legalHoldActive;
     holdCb.addEventListener('change', () => {
-      state = { ...state, actD: { ...state.actD, legalHoldActive: holdCb.checked } };
+      updateSampleState((prev) => ({ ...prev, actD: { ...prev.actD, legalHoldActive: holdCb.checked } }));
       renderPanel();
     });
     holdLbl.append(holdCb, makeEl('span', undefined, 'Legal Hold Active (blocks deletes & cleanup)'));
@@ -652,38 +678,54 @@ export function createLegallasFourActGameController(opts: {
     custInput.type = 'number';
     custInput.id = 'lgActDCustodianCount';
     custInput.name = 'custodianCount';
+    custInput.disabled = locked;
     custInput.min = '0';
-    custInput.value = String(state.actD.custodianCount);
+    custInput.value = String(cur.actD.custodianCount);
     custInput.addEventListener('change', () => {
       const n = Math.max(0, Math.floor(Number(custInput.value) || 0));
-      state = { ...state, actD: { ...state.actD, custodianCount: n } };
+      updateSampleState((prev) => ({ ...prev, actD: { ...prev.actD, custodianCount: n } }));
       renderPanel();
     });
     custLabel.appendChild(custInput);
     controlsCard.appendChild(custLabel);
 
-    const sealBtn = makeEl('button', 'btn btn-secondary', state.actD.manifestSealed ? 'Manifest Sealed (SHA-256)' : 'Seal SHA-256 Manifest');
+    const sealBtn = makeEl(
+      'button',
+      'btn btn-secondary',
+      cur.actD.manifestSealed
+        ? 'Manifest Sealed (SHA-256)'
+        : locked
+          ? 'Manifest Seal Synced from Room Only'
+          : 'Seal SHA-256 Manifest (Sample)',
+    );
     sealBtn.type = 'button';
     sealBtn.id = 'lgActDSealBtn';
+    sealBtn.disabled = locked;
     sealBtn.addEventListener('click', () => {
-      state = {
-        ...state,
+      updateSampleState((prev) => ({
+        ...prev,
         actD: {
-          ...state.actD,
+          ...prev.actD,
           manifestSealed: true,
-          manifestDigest: state.actD.manifestDigest || SAMPLE_MANIFEST_SHA256,
+          manifestDigest: prev.actD.manifestDigest || SAMPLE_MANIFEST_SHA256,
         },
-      };
+      }));
       renderPanel();
     });
     controlsCard.appendChild(sealBtn);
 
-    const revokeBtn = makeEl('button', 'btn btn-warn', state.actD.activeInvestorInvites === 0 ? 'Investor Invites Revoked (0)' : `Revoke ${state.actD.activeInvestorInvites} Investor Invite(s)`);
+    const revokeBtn = makeEl(
+      'button',
+      'btn btn-warn',
+      cur.actD.activeInvestorInvites === 0
+        ? 'Investor Invites Revoked (0)'
+        : `Revoke ${cur.actD.activeInvestorInvites} Investor Invite(s)`,
+    );
     revokeBtn.type = 'button';
     revokeBtn.id = 'lgActDRevokeBtn';
-    revokeBtn.disabled = state.actD.activeInvestorInvites === 0;
+    revokeBtn.disabled = locked || cur.actD.activeInvestorInvites === 0;
     revokeBtn.addEventListener('click', () => {
-      state = { ...state, actD: { ...state.actD, activeInvestorInvites: 0 } };
+      updateSampleState((prev) => ({ ...prev, actD: { ...prev.actD, activeInvestorInvites: 0 } }));
       renderPanel();
     });
     controlsCard.appendChild(revokeBtn);
@@ -692,9 +734,11 @@ export function createLegallasFourActGameController(opts: {
     const counselCb = makeEl('input');
     counselCb.type = 'checkbox';
     counselCb.id = 'lgActDCounselCheck';
-    counselCb.checked = state.actD.counselRoomIsolated;
+    counselCb.name = 'counselRoomIsolated';
+    counselCb.disabled = locked;
+    counselCb.checked = cur.actD.counselRoomIsolated;
     counselCb.addEventListener('change', () => {
-      state = { ...state, actD: { ...state.actD, counselRoomIsolated: counselCb.checked } };
+      updateSampleState((prev) => ({ ...prev, actD: { ...prev.actD, counselRoomIsolated: counselCb.checked } }));
       renderPanel();
     });
     counselLbl.append(counselCb, makeEl('span', undefined, 'Outside counsel PQ matter room isolated'));
@@ -704,9 +748,11 @@ export function createLegallasFourActGameController(opts: {
     const noAiCb = makeEl('input');
     noAiCb.type = 'checkbox';
     noAiCb.id = 'lgActDNoAiCheck';
-    noAiCb.checked = state.actD.noAiBarrierActive;
+    noAiCb.name = 'noAiBarrierActive';
+    noAiCb.disabled = locked;
+    noAiCb.checked = cur.actD.noAiBarrierActive;
     noAiCb.addEventListener('change', () => {
-      state = { ...state, actD: { ...state.actD, noAiBarrierActive: noAiCb.checked } };
+      updateSampleState((prev) => ({ ...prev, actD: { ...prev.actD, noAiBarrierActive: noAiCb.checked } }));
       renderPanel();
     });
     noAiLbl.append(noAiCb, makeEl('span', undefined, 'No-AI protective-order barrier enabled'));
@@ -747,11 +793,13 @@ export function createLegallasFourActGameController(opts: {
     container.hidden = false;
     container.replaceChildren();
 
+    const cur = activeState();
     const completedIds = new Set(Object.keys(questSnapshot.completed));
-    const progress = computeLegallasCampaignProgress(state, completedIds);
+    const progress = computeLegallasCampaignProgress(cur, completedIds);
     const liveAvail = isLiveAvailable();
     const liveActive = isLiveRoomBacked();
-    const activeSummary = progress.acts.find((a) => a.act.id === state.activeAct) ?? progress.acts[0]!;
+    const liveSynced = Boolean(liveState.liveRoomSyncedAt);
+    const activeSummary = progress.acts.find((a) => a.act.id === cur.activeAct) ?? progress.acts[0]!;
 
     // Header
     const head = makeEl('div', 'panel-head');
@@ -770,8 +818,8 @@ export function createLegallasFourActGameController(opts: {
     badges.append(
       makePill(liveActive ? 'Live Room-Backed Mode' : 'Sample Mode · 0 XP', liveActive ? 'ok' : 'warn'),
       makePill(
-        state.atelierUrl ? 'Atelier Linked' : 'Offline Fixture',
-        state.atelierUrl ? 'info' : 'warn',
+        liveState.atelierUrl ? 'Atelier Linked' : 'Offline Fixture',
+        liveState.atelierUrl ? 'info' : 'warn',
       ),
     );
     head.append(titleGroup, badges);
@@ -791,7 +839,7 @@ export function createLegallasFourActGameController(opts: {
     const sampleBtn = makeEl('button', 'btn btn-ghost terrace-step-btn', 'Sample Mode (0 XP)');
     sampleBtn.type = 'button';
     sampleBtn.id = 'lgGameSampleModeBtn';
-    sampleBtn.setAttribute('aria-pressed', String(mode === 'sample'));
+    sampleBtn.setAttribute('aria-pressed', String(!liveActive));
     sampleBtn.addEventListener('click', () => {
       mode = 'sample';
       setStatus(
@@ -809,14 +857,14 @@ export function createLegallasFourActGameController(opts: {
     liveBtn.title = liveAvail
       ? 'Switch to verified live room-backed mode'
       : 'Deploy or probe a live HTTPS Legallas room in the Setup Wizard below first';
-    liveBtn.setAttribute('aria-pressed', String(mode === 'live' && liveAvail));
+    liveBtn.setAttribute('aria-pressed', String(liveActive));
     liveBtn.addEventListener('click', () => {
       if (!isLiveAvailable()) return;
       mode = 'live';
       syncFromKnownSources();
       setStatus(
         'ok',
-        `Live Room-Backed Mode active (${state.roomOrigin ?? 'verified room'}). Click Sync Live Chambers Atelier to pull /adventure/ state.`,
+        `Live Room-Backed Mode active (${liveState.roomOrigin ?? 'verified room'}). Click Sync Live Chambers Atelier to pull /adventure/ state.`,
       );
       onLiveModeChange?.(isLiveRoomBacked());
       renderPanel();
@@ -829,7 +877,7 @@ export function createLegallasFourActGameController(opts: {
     );
     syncBtn.type = 'button';
     syncBtn.id = 'lgGameSyncBtn';
-    syncBtn.disabled = syncing || !ipc || !state.roomOrigin;
+    syncBtn.disabled = syncing || !ipc || !liveState.roomOrigin;
     syncBtn.addEventListener('click', () => {
       void runLiveAtelierSync();
     });
@@ -853,7 +901,7 @@ export function createLegallasFourActGameController(opts: {
       btn.type = 'button';
       btn.setAttribute('role', 'tab');
       btn.dataset.actTab = summary.act.id;
-      btn.setAttribute('aria-selected', String(summary.act.id === state.activeAct));
+      btn.setAttribute('aria-selected', String(summary.act.id === cur.activeAct));
       const stateTag = summary.questCompleted
         ? 'Awarded'
         : `${summary.stepsDone}/${summary.stepsTotal}`;
@@ -862,7 +910,8 @@ export function createLegallasFourActGameController(opts: {
         makeEl('span', 'lg-game-act-meta', `${stateTag} · +${summary.act.xp} XP`),
       );
       btn.addEventListener('click', () => {
-        state = { ...state, activeAct: summary.act.id };
+        sampleState = { ...sampleState, activeAct: summary.act.id };
+        liveState = { ...liveState, activeAct: summary.act.id };
         renderPanel();
       });
       actRail.appendChild(btn);
@@ -876,7 +925,7 @@ export function createLegallasFourActGameController(opts: {
       const chip = makeEl('div', 'lg-game-wing-chip');
       chip.dataset.wingId = w.wing.id;
       chip.dataset.status = w.status;
-      chip.dataset.linked = String(w.wing.actId === state.activeAct);
+      chip.dataset.linked = String(w.wing.actId === cur.activeAct);
       chip.append(
         makeEl('span', 'lg-game-wing-id', `Tier ${w.wing.tierRoman} · ${w.wing.id}`),
         makeEl('span', 'lg-game-wing-name', w.wing.tierName),
@@ -900,18 +949,20 @@ export function createLegallasFourActGameController(opts: {
       makeEl('p', 'lw-muted', activeSummary.act.summary),
     );
 
-    if (state.activeAct === 'act-a') activeCard.appendChild(buildActAView());
-    else if (state.activeAct === 'act-b') activeCard.appendChild(buildActBView(progress));
-    else if (state.activeAct === 'act-c') activeCard.appendChild(buildActCView(progress));
-    else activeCard.appendChild(buildActDView(progress));
+    if (cur.activeAct === 'act-a') activeCard.appendChild(buildActAView(cur));
+    else if (cur.activeAct === 'act-b') activeCard.appendChild(buildActBView(cur, progress));
+    else if (cur.activeAct === 'act-c') activeCard.appendChild(buildActCView(cur, progress));
+    else activeCard.appendChild(buildActDView(cur, progress));
 
     // Action footer
+    const eligibleForLiveXp =
+      liveActive && liveSynced && activeSummary.readyForLiveXp && Boolean(liveState.roomOrigin);
     const footer = makeEl('div', 'lg-game-footer');
     const loadDeskBtn = makeEl('button', 'btn btn-secondary', 'Load Act Prompt in Desk');
     loadDeskBtn.type = 'button';
     loadDeskBtn.id = 'lgGameLoadPromptBtn';
     loadDeskBtn.addEventListener('click', () => {
-      onLoadPrompt?.(buildActDeskPrompt(state.activeAct, state));
+      onLoadPrompt?.(buildActDeskPrompt(cur.activeAct, cur));
     });
 
     const recordXpBtn = makeEl(
@@ -925,19 +976,23 @@ export function createLegallasFourActGameController(opts: {
     );
     recordXpBtn.type = 'button';
     recordXpBtn.id = 'lgGameRecordXpBtn';
-    recordXpBtn.disabled = !liveActive || !activeSummary.readyForLiveXp;
+    recordXpBtn.disabled = !eligibleForLiveXp;
     recordXpBtn.title = !liveActive
       ? 'Sample Mode awards 0 XP. Switch to verified Live Room-Backed Mode to earn quest XP.'
-      : activeSummary.questCompleted
-        ? 'XP already recorded for this Act.'
-        : !activeSummary.readyForLiveXp
-          ? `Complete all ${activeSummary.stepsTotal} steps in ${activeSummary.act.label} first.`
-          : `Record live room-backed completion for ${activeSummary.act.label}`;
+      : !liveSynced
+        ? 'Click Sync Live Chambers Atelier (/adventure/) to verify live room state before awarding XP.'
+        : activeSummary.questCompleted
+          ? 'XP already recorded for this Act.'
+          : !activeSummary.readyForLiveXp
+            ? `Complete all ${activeSummary.stepsTotal} steps in ${activeSummary.act.label} in the live room first.`
+            : `Record live room-backed completion for ${activeSummary.act.label}`;
     recordXpBtn.addEventListener('click', () => {
-      if (!isLiveRoomBacked() || !state.roomOrigin || !activeSummary.readyForLiveXp) return;
+      if (!isLiveRoomBacked() || !liveState.liveRoomSyncedAt || !liveState.roomOrigin || !activeSummary.readyForLiveXp) {
+        return;
+      }
       onVerifyLiveAct?.({
         act: activeSummary.act.id,
-        roomUrl: state.roomOrigin,
+        roomUrl: liveState.roomOrigin,
         wings: activeSummary.act.wings,
       });
     });
