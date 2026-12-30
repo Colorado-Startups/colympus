@@ -259,7 +259,13 @@ class FakeElement {
     }
   }
 
+  clicked = false;
+
   focus(): void {}
+
+  click(): void {
+    this.clicked = true;
+  }
 
   findAll(predicate: (el: FakeElement) => boolean): FakeElement[] {
     const out: FakeElement[] = [];
@@ -279,12 +285,17 @@ function createFakeDom(ids: string[]) {
     byId.set(id, el);
   }
   const summaryEl = new FakeElement('summary');
+  const created: FakeElement[] = [];
   const doc = {
     getElementById: (id: string) => byId.get(id) ?? null,
-    createElement: (tag: string) => new FakeElement(tag),
+    createElement: (tag: string) => {
+      const el = new FakeElement(tag);
+      created.push(el);
+      return el;
+    },
     querySelector: (sel: string) => (sel === '#otherHostsDrawer summary' ? summaryEl : null),
   };
-  return { byId, doc, summaryEl };
+  return { byId, created, doc, summaryEl };
 }
 
 test('wizard validates MCP endpoints, disables copy until valid, and copies exact Hermes CLI/YAML', async () => {
@@ -2771,4 +2782,594 @@ test('entitlement helpers scope fullTeam to unlockedSlugs in Store modes and kee
   assert.equal(isAlwaysUnlockedEntitlement(null, true), false);
   assert.equal(isEntitlementSlugUnlocked(null, 'magelin', false), true);
   assert.equal(isEntitlementSlugUnlocked(null, 'magelin', true), false);
+});
+
+test('Direct Desk controls enforce strict CSP, write-only Keychain custody, and md save allowlist', () => {
+  const expectedIds = [
+    'deskExportBtn',
+    'deskResetBtn',
+    'byokKeyStatusBadge',
+    'removeKeyBtn',
+    'clearAllKeysBtn',
+    'byokClearConfirmRow',
+    'byokClearConfirmText',
+    'confirmClearAllKeysBtn',
+    'cancelClearAllKeysBtn',
+    'deskResetConfirmRow',
+    'deskResetConfirmText',
+    'confirmResetChatBtn',
+    'cancelResetChatBtn',
+    'deskActionStatus',
+  ];
+  for (const rel of ['ui/index.html', 'ui/dist/index.html']) {
+    const html = readFileSync(join(ROOT, rel), 'utf8');
+    for (const id of expectedIds) {
+      assert.ok(html.includes(`id="${id}"`), `${rel} missing #${id}`);
+    }
+    assert.equal(/\son[a-z]+\s*=/i.test(html), false, `${rel} must not contain inline event handlers`);
+  }
+
+  const deskSource = readFileSync(join(ROOT, 'ui/src-ts/desk.ts'), 'utf8');
+  assert.equal(/secretGet|secret_get/.test(deskSource), false, 'desk.ts must never reference secretGet or secret_get');
+  assert.equal(/innerHTML|outerHTML|insertAdjacentHTML/.test(deskSource), false, 'desk.ts must never use HTML injection sinks');
+  assert.equal(/window\.confirm|\bconfirm\(/.test(deskSource), false, 'desk.ts must use inline confirmations instead of window.confirm');
+
+  const libRs = readFileSync(join(ROOT, 'desktop-linux/src-tauri/src/lib.rs'), 'utf8');
+  assert.ok(libRs.includes('config.readable_secrets = Vec::new();'));
+  assert.ok(libRs.includes('String::from("md")'), 'Linux desktop config must allow .md in allowed_save_extensions');
+});
+
+test('Direct Desk Keychain status, delete, clear-all confirmation, race guard, and web preview disabled state', async () => {
+  const { KEY_BY_PROVIDER, initDesk } = await import('../ui/src-ts/desk.ts');
+  assert.equal(KEY_BY_PROVIDER.anthropic, 'anthropic_api_key');
+  assert.equal(KEY_BY_PROVIDER.openai, 'openai_api_key');
+  assert.equal(KEY_BY_PROVIDER.gemini, 'gemini_api_key');
+  assert.equal(KEY_BY_PROVIDER.openrouter, 'openrouter_api_key');
+
+  const deskDomIds = [
+    'deskProviderSelect',
+    'deskModelInput',
+    'byokConsentBox',
+    'byokConsentCopy',
+    'cloudConsentCheck',
+    'byokConsentCheckLabel',
+    'byokKeyStatusBadge',
+    'byokKeyInput',
+    'saveKeyBtn',
+    'removeKeyBtn',
+    'clearAllKeysBtn',
+    'byokClearConfirmRow',
+    'confirmClearAllKeysBtn',
+    'cancelClearAllKeysBtn',
+    'deskExportBtn',
+    'deskResetBtn',
+    'deskResetConfirmRow',
+    'deskResetConfirmText',
+    'confirmResetChatBtn',
+    'cancelResetChatBtn',
+    'deskActionStatus',
+    'deskTranscript',
+    'deskForm',
+    'deskPromptInput',
+    'micBtn',
+    'voiceBtn',
+  ];
+
+  const prevDoc = globalThis.document;
+  const prevWin = Object.getOwnPropertyDescriptor(globalThis, 'window');
+
+  try {
+    // 1. Web preview (ipc: null) disables delete and clear-all controls.
+    const webDom = createFakeDom(deskDomIds);
+    Object.defineProperty(globalThis, 'document', { value: webDom.doc, configurable: true });
+    Object.defineProperty(globalThis, 'window', { value: {}, configurable: true });
+    const webProvider = webDom.byId.get('deskProviderSelect')!;
+    const webBadge = webDom.byId.get('byokKeyStatusBadge')!;
+    const webRemove = webDom.byId.get('removeKeyBtn')!;
+    const webClearAll = webDom.byId.get('clearAllKeysBtn')!;
+    webProvider.value = 'anthropic';
+    initDesk({ ipc: null, initialCharacter: CHARACTERS[0], initialUnlocked: true });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(webBadge.dataset.state, 'unavailable');
+    assert.equal(webBadge.textContent, 'Web preview (Keychain unavailable)');
+    assert.equal(webRemove.disabled, true);
+    assert.equal(webClearAll.disabled, true);
+
+    // 2. Desktop IPC lifecycle: saved/missing states, save, remove, clear-all confirmation, zero secret leakage.
+    const dom = createFakeDom(deskDomIds);
+    Object.defineProperty(globalThis, 'document', { value: dom.doc, configurable: true });
+    Object.defineProperty(globalThis, 'window', { value: {}, configurable: true });
+    const savedKeys = new Map<string, string>();
+    const secretOps: string[] = [];
+    const deferredResolvers = new Map<string, (val: boolean) => void>();
+    let useDeferredHas = false;
+
+    const fakeIpc = {
+      secretHas: async (key: string) => {
+        secretOps.push(`has:${key}`);
+        if (useDeferredHas && key === 'anthropic_api_key') {
+          return new Promise<boolean>((resolve) => {
+            deferredResolvers.set(key, resolve);
+          });
+        }
+        return savedKeys.has(key);
+      },
+      secretSet: async (key: string, val: string) => {
+        secretOps.push(`set:${key}`);
+        savedKeys.set(key, val);
+      },
+      secretDelete: async (key: string) => {
+        secretOps.push(`delete:${key}`);
+        savedKeys.delete(key);
+      },
+      secretClearAll: async () => {
+        secretOps.push('clear_all');
+        savedKeys.clear();
+      },
+      characterDeskChat: async () => ({ reply: 'ok' }),
+    };
+
+    const providerSelect = dom.byId.get('deskProviderSelect')!;
+    const badge = dom.byId.get('byokKeyStatusBadge')!;
+    const keyInput = dom.byId.get('byokKeyInput')!;
+    const saveKeyBtn = dom.byId.get('saveKeyBtn')!;
+    const removeKeyBtn = dom.byId.get('removeKeyBtn')!;
+    const clearAllKeysBtn = dom.byId.get('clearAllKeysBtn')!;
+    const clearConfirmRow = dom.byId.get('byokClearConfirmRow')!;
+    const confirmClearAllBtn = dom.byId.get('confirmClearAllKeysBtn')!;
+    const cancelClearAllBtn = dom.byId.get('cancelClearAllKeysBtn')!;
+    const actionStatus = dom.byId.get('deskActionStatus')!;
+    const transcript = dom.byId.get('deskTranscript')!;
+
+    savedKeys.set('openai_api_key', ['sk', 'openai', 'dummy0000000000000000'].join('-'));
+    providerSelect.value = 'anthropic';
+    initDesk({
+      ipc: fakeIpc as unknown as Parameters<typeof initDesk>[0]['ipc'],
+      initialCharacter: CHARACTERS[0],
+      initialUnlocked: true,
+    });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(badge.dataset.state, 'missing');
+    assert.equal(badge.textContent, 'No key saved');
+    assert.equal(removeKeyBtn.disabled, true);
+    assert.equal(clearAllKeysBtn.disabled, false);
+
+    // Save a dummy Anthropic key: clears input, flips badge to saved, leaks zero characters.
+    const dummySecret = ['sk', 'ant', 'dummy1234567890abcdef'].join('-');
+    keyInput.value = dummySecret;
+    saveKeyBtn.dispatch('click');
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(keyInput.value, '');
+    assert.equal(badge.dataset.state, 'saved');
+    assert.equal(badge.textContent, 'Key saved in OS Keychain');
+    assert.equal(removeKeyBtn.disabled, false);
+    assert.equal(actionStatus.textContent, 'Saved anthropic_api_key securely to OS Keychain.');
+    assert.equal(actionStatus.textContent.includes(dummySecret), false);
+    assert.equal(actionStatus.textContent.includes('dummy123'), false);
+    assert.equal(
+      transcript.children.some((b) => b.textContent.includes(dummySecret)),
+      false,
+    );
+
+    // Race-condition guard: stale async secretHas result for anthropic must not overwrite openai status.
+    useDeferredHas = true;
+    providerSelect.value = 'anthropic';
+    providerSelect.dispatch('change');
+    useDeferredHas = false;
+    providerSelect.value = 'openai';
+    providerSelect.dispatch('change');
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(badge.dataset.state, 'saved');
+    assert.equal(badge.textContent, 'Key saved in OS Keychain');
+    const resolveStale = deferredResolvers.get('anthropic_api_key');
+    assert.ok(resolveStale);
+    resolveStale(false);
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(badge.dataset.state, 'saved', 'Stale secretHas resolution must be ignored');
+
+    // Remove key for active provider only.
+    removeKeyBtn.dispatch('click');
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(savedKeys.has('openai_api_key'), false);
+    assert.equal(savedKeys.has('anthropic_api_key'), true);
+    assert.equal(badge.dataset.state, 'missing');
+    assert.equal(removeKeyBtn.disabled, true);
+    assert.equal(actionStatus.textContent, 'Removed openai_api_key from OS Keychain.');
+
+    // Clear all requires inline confirmation. Cancel preserves remaining keys.
+    clearConfirmRow.hidden = true;
+    clearAllKeysBtn.dispatch('click');
+    assert.equal(clearConfirmRow.hidden, false);
+    assert.equal(secretOps.includes('clear_all'), false);
+    cancelClearAllBtn.dispatch('click');
+    assert.equal(clearConfirmRow.hidden, true);
+    assert.equal(savedKeys.has('anthropic_api_key'), true);
+
+    // Confirm Clear All deletes all saved keys and updates badge.
+    clearAllKeysBtn.dispatch('click');
+    confirmClearAllBtn.dispatch('click');
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(savedKeys.size, 0);
+    assert.equal(clearConfirmRow.hidden, true);
+    assert.equal(badge.dataset.state, 'missing');
+    assert.equal(actionStatus.textContent, 'Cleared all saved keys from OS Keychain.');
+
+    // Switching provider hides an open Clear All confirmation.
+    clearAllKeysBtn.dispatch('click');
+    assert.equal(clearConfirmRow.hidden, false);
+    providerSelect.value = 'gemini';
+    providerSelect.dispatch('change');
+    assert.equal(clearConfirmRow.hidden, true);
+    assert.equal(secretOps.some((op) => op.includes('get')), false);
+  } finally {
+    if (prevDoc === undefined) {
+      delete (globalThis as { document?: Document }).document;
+    } else {
+      Object.defineProperty(globalThis, 'document', { value: prevDoc, configurable: true });
+    }
+    if (prevWin) {
+      Object.defineProperty(globalThis, 'window', prevWin);
+    } else {
+      delete (globalThis as { window?: Window }).window;
+    }
+  }
+});
+
+test('Direct Desk Reset Chat confirmation clears only the active Hero Agent transcript and liveHistoryByScope', async () => {
+  const { initDesk } = await import('../ui/src-ts/desk.ts');
+  const dom = createFakeDom([
+    'deskProviderSelect',
+    'deskModelInput',
+    'byokConsentBox',
+    'cloudConsentCheck',
+    'byokKeyInput',
+    'saveKeyBtn',
+    'deskResetBtn',
+    'deskResetConfirmRow',
+    'deskResetConfirmText',
+    'confirmResetChatBtn',
+    'cancelResetChatBtn',
+    'deskActionStatus',
+    'deskTranscript',
+    'deskForm',
+    'deskPromptInput',
+    'micBtn',
+    'voiceBtn',
+  ]);
+  const received: Array<{ slug: string; provider: string; messages: Array<{ role: string; content: string }> }> = [];
+  const fakeIpc = {
+    characterDeskChat: async (req: {
+      characterSlug: string;
+      provider: string;
+      messages: Array<{ role: string; content: string }>;
+    }) => {
+      received.push({
+        slug: req.characterSlug,
+        provider: req.provider,
+        messages: req.messages.map((m) => ({ ...m })),
+      });
+      return { reply: `Reply for ${req.characterSlug} (${req.messages.length})` };
+    },
+    secretSet: async () => {},
+  };
+
+  const prevDoc = globalThis.document;
+  const prevWin = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'document', { value: dom.doc, configurable: true });
+  Object.defineProperty(globalThis, 'window', { value: {}, configurable: true });
+
+  try {
+    const providerSelect = dom.byId.get('deskProviderSelect')!;
+    const consentCheck = dom.byId.get('cloudConsentCheck')!;
+    const promptInput = dom.byId.get('deskPromptInput')!;
+    const form = dom.byId.get('deskForm')!;
+    const transcript = dom.byId.get('deskTranscript')!;
+    const resetBtn = dom.byId.get('deskResetBtn')!;
+    const resetConfirmRow = dom.byId.get('deskResetConfirmRow')!;
+    const resetConfirmText = dom.byId.get('deskResetConfirmText')!;
+    const confirmResetBtn = dom.byId.get('confirmResetChatBtn')!;
+    const cancelResetBtn = dom.byId.get('cancelResetChatBtn')!;
+    const actionStatus = dom.byId.get('deskActionStatus')!;
+
+    const heroA = CHARACTERS[0];
+    const heroB = CHARACTERS[1];
+    providerSelect.value = 'ollama_local';
+    const desk = initDesk({
+      ipc: fakeIpc as unknown as Parameters<typeof initDesk>[0]['ipc'],
+      initialCharacter: heroA,
+      initialUnlocked: true,
+    });
+
+    // Turn for heroA on ollama_local.
+    promptInput.value = 'Hero A local message';
+    form.dispatch('submit', { preventDefault: () => {} });
+    await new Promise((r) => setTimeout(r, 15));
+
+    // Turn for heroA on anthropic as well (multiple provider scopes).
+    providerSelect.value = 'anthropic';
+    providerSelect.dispatch('change');
+    consentCheck.checked = true;
+    consentCheck.dispatch('change');
+    promptInput.value = 'Hero A cloud message';
+    form.dispatch('submit', { preventDefault: () => {} });
+    await new Promise((r) => setTimeout(r, 15));
+
+    // Turn for heroB on ollama_local.
+    desk.setCharacter(heroB);
+    providerSelect.value = 'ollama_local';
+    providerSelect.dispatch('change');
+    promptInput.value = 'Hero B local message';
+    form.dispatch('submit', { preventDefault: () => {} });
+    await new Promise((r) => setTimeout(r, 15));
+
+    // Return to heroA; opening Reset Chat shows confirmation naming heroA.
+    desk.setCharacter(heroA);
+    resetBtn.dispatch('click');
+    assert.equal(resetConfirmRow.hidden, false);
+    assert.equal(resetConfirmText.textContent, `Reset conversation and live context for ${heroA.name}?`);
+
+    // Cancel preserves transcript and hides confirmation.
+    const countBeforeCancel = transcript.children.length;
+    cancelResetBtn.dispatch('click');
+    assert.equal(resetConfirmRow.hidden, true);
+    assert.equal(transcript.children.length, countBeforeCancel);
+
+    // Switching characters cancels an open reset confirmation.
+    resetBtn.dispatch('click');
+    assert.equal(resetConfirmRow.hidden, false);
+    desk.setCharacter(heroB);
+    assert.equal(resetConfirmRow.hidden, true);
+
+    // Back to heroA and confirm reset.
+    desk.setCharacter(heroA);
+    resetBtn.dispatch('click');
+    confirmResetBtn.dispatch('click');
+    assert.equal(resetConfirmRow.hidden, true);
+    assert.equal(transcript.children.length, 1, 'Reset restores only the initial greeting');
+    assert.ok(transcript.children[0]!.textContent.startsWith(`${heroA.name}: `));
+    assert.equal(actionStatus.textContent, `Reset conversation and live context for ${heroA.name}.`);
+
+    // Both ollama_local and anthropic scopes for heroA must start with 1 message.
+    promptInput.value = 'Hero A fresh local';
+    form.dispatch('submit', { preventDefault: () => {} });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(received[received.length - 1]!.messages.length, 1);
+
+    providerSelect.value = 'anthropic';
+    providerSelect.dispatch('change');
+    promptInput.value = 'Hero A fresh cloud';
+    form.dispatch('submit', { preventDefault: () => {} });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(received[received.length - 1]!.messages.length, 1);
+
+    // heroB history must remain completely intact (prior 2 messages + new 1 = 3).
+    desk.setCharacter(heroB);
+    providerSelect.value = 'ollama_local';
+    providerSelect.dispatch('change');
+    promptInput.value = 'Hero B follow-up';
+    form.dispatch('submit', { preventDefault: () => {} });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(received[received.length - 1]!.messages.length, 3);
+  } finally {
+    if (prevDoc === undefined) {
+      delete (globalThis as { document?: Document }).document;
+    } else {
+      Object.defineProperty(globalThis, 'document', { value: prevDoc, configurable: true });
+    }
+    if (prevWin) {
+      Object.defineProperty(globalThis, 'window', prevWin);
+    } else {
+      delete (globalThis as { window?: Window }).window;
+    }
+  }
+});
+
+test('Direct Desk Markdown transcript export formats deterministically, redacts secrets, and supports saveDownload + Blob fallback', async () => {
+  const {
+    buildTranscriptFilename,
+    formatTranscriptMarkdown,
+    initDesk,
+    redactSecretsForExport,
+  } = await import('../ui/src-ts/desk.ts');
+
+  // Filename contains zero colons and sanitizes slug.
+  const filename = buildTranscriptFilename('Legallas_Pro!', '2026-12-30T14:22:33.456Z');
+  assert.equal(filename, 'legallas-pro-transcript-2026-12-30T14-22-33Z.md');
+  assert.equal(filename.includes(':'), false);
+
+  // Synthetic secret patterns assembled at runtime to avoid static scanner false positives.
+  const anthropicTok = ['sk', 'ant', 'api03', 'ABCDEFGHIJKLMNOP'].join('-');
+  const openrouterTok = ['sk', 'or', 'v1', 'abcdef0123456789abcdef01'].join('-');
+  const openaiTok = ['sk', 'proj', 'abcdefghijklmnop1234'].join('-');
+  const geminiTok = ['AI', 'za', 'SyDummyKeyValue1234567890'].join('');
+  const ghTok = ['gh', 'p_', '0123456789abcdefghij1234'].join('');
+  const hfTok = ['h', 'f_', 'abcdefghijklmnopqrstuvwxyz'].join('');
+  const bearerTok = ['Bearer ', 'abcDEF1234567890_token'].join('');
+  const jwtTok = ['eyJhbGciOiJIUzI1NiJ9', 'eyJzdWIiOiIxMjM0NTY3ODkwIn0', 'SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c'].join('.');
+  const assignTok = ['api_key=', '"superSecretValue1234"'].join('');
+  const pemBlock = ['-----BEGIN ', 'PRIVATE KEY-----\nMIIEvQIBADAN\n-----END ', 'PRIVATE KEY-----'].join('');
+
+  const leaked = [
+    anthropicTok,
+    openrouterTok,
+    openaiTok,
+    geminiTok,
+    ghTok,
+    hfTok,
+    bearerTok,
+    jwtTok,
+    assignTok,
+    pemBlock,
+  ].join('\n');
+  const redacted = redactSecretsForExport(leaked);
+  for (const secret of [
+    anthropicTok,
+    openrouterTok,
+    openaiTok,
+    geminiTok,
+    ghTok,
+    hfTok,
+    'abcDEF1234567890_token',
+    jwtTok,
+    'superSecretValue1234',
+    'MIIEvQIBADAN',
+  ]) {
+    assert.equal(redacted.includes(secret), false, `Expected secret to be redacted: ${secret}`);
+  }
+  assert.ok(redacted.includes('[REDACTED]'));
+  assert.ok(redacted.includes('[REDACTED_TOKEN]'));
+  assert.ok(redacted.includes('[REDACTED_PRIVATE_KEY]'));
+
+  // Deterministic Markdown snapshot.
+  const hero = CHARACTERS[0];
+  const md = formatTranscriptMarkdown({
+    characterName: hero.name,
+    characterTitle: hero.title,
+    characterSlug: hero.slug,
+    mode: 'sample',
+    model: 'sample',
+    exportedAtIso: '2026-12-30T14:22:33.000Z',
+    entries: [
+      { role: 'assistant', text: `${hero.name}: Ready in Sample Mode.` },
+      { role: 'user', text: `Check key ${anthropicTok}\r\nplease.` },
+    ],
+  });
+  const expectedMd = [
+    `# Colympus Direct Desk Transcript: ${hero.name}`,
+    '',
+    `- **Hero Agent:** ${hero.name} (${hero.title})`,
+    `- **Slug:** \`${hero.slug}\``,
+    '- **Mode:** `sample`',
+    '- **Model:** `sample`',
+    '- **Exported:** `2026-12-30T14:22:33.000Z`',
+    '- **Privacy:** Local Markdown export only. OS Keychain secrets and raw tokens are excluded.',
+    '',
+    '---',
+    '',
+    '## Conversation',
+    '',
+    `### ${hero.name}`,
+    '',
+    'Ready in Sample Mode.',
+    '',
+    '### You',
+    '',
+    'Check key [REDACTED]\nplease.',
+    '',
+  ].join('\n');
+  assert.equal(md, expectedMd);
+
+  // Empty transcript renders fallback note.
+  const emptyMd = formatTranscriptMarkdown({
+    characterName: hero.name,
+    characterTitle: hero.title,
+    characterSlug: hero.slug,
+    mode: 'sample',
+    model: 'sample',
+    exportedAtIso: '2026-12-30T14:22:33.000Z',
+    entries: [],
+  });
+  assert.ok(emptyMd.includes('_No messages in this session._'));
+
+  // Desktop IPC export via saveDownload (and never reads unsaved #byokKeyInput value).
+  const deskDomIds = [
+    'deskProviderSelect',
+    'deskModelInput',
+    'byokConsentBox',
+    'cloudConsentCheck',
+    'byokKeyInput',
+    'saveKeyBtn',
+    'deskExportBtn',
+    'deskActionStatus',
+    'deskTranscript',
+    'deskForm',
+    'deskPromptInput',
+    'micBtn',
+    'voiceBtn',
+  ];
+  const prevDoc = globalThis.document;
+  const prevWin = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const prevCreateUrl = URL.createObjectURL;
+  const prevRevokeUrl = URL.revokeObjectURL;
+
+  try {
+    const dom = createFakeDom(deskDomIds);
+    Object.defineProperty(globalThis, 'document', { value: dom.doc, configurable: true });
+    Object.defineProperty(globalThis, 'window', { value: {}, configurable: true });
+    const savedDownloads: Array<{ name: string; content: string }> = [];
+    const fakeIpc = {
+      saveDownload: async (name: string, bytes: Uint8Array) => {
+        savedDownloads.push({ name, content: new TextDecoder().decode(bytes) });
+        return `/tmp/${name}`;
+      },
+      secretSet: async () => {},
+      characterDeskChat: async () => ({ reply: 'ok' }),
+    };
+
+    const unsavedKey = ['my', 'unsaved', 'keychain', 'input', '999999'].join('_');
+    dom.byId.get('byokKeyInput')!.value = unsavedKey;
+    initDesk({
+      ipc: fakeIpc as unknown as Parameters<typeof initDesk>[0]['ipc'],
+      initialCharacter: hero,
+      initialUnlocked: true,
+      nowIso: () => '2026-12-30T14:22:33.000Z',
+    });
+    const exportBtn = dom.byId.get('deskExportBtn')!;
+    const actionStatus = dom.byId.get('deskActionStatus')!;
+    const transcript = dom.byId.get('deskTranscript')!;
+    const bubblesBefore = transcript.children.length;
+    exportBtn.dispatch('click');
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(savedDownloads.length, 1);
+    assert.equal(savedDownloads[0]!.name, `${hero.slug}-transcript-2026-12-30T14-22-33Z.md`);
+    assert.equal(savedDownloads[0]!.content.includes(unsavedKey), false);
+    assert.equal(actionStatus.textContent, `Exported transcript: /tmp/${hero.slug}-transcript-2026-12-30T14-22-33Z.md`);
+    assert.equal(transcript.children.length, bubblesBefore, 'Export status must not pollute transcript');
+
+    // Web preview fallback uses Blob + object URL + anchor download.
+    const webDom = createFakeDom(deskDomIds);
+    Object.defineProperty(globalThis, 'document', { value: webDom.doc, configurable: true });
+    let createdBlob: Blob | null = null;
+    let revokedUrl = '';
+    URL.createObjectURL = (blob: Blob | MediaSource) => {
+      createdBlob = blob as Blob;
+      return 'blob:test-transcript';
+    };
+    URL.revokeObjectURL = (url: string) => {
+      revokedUrl = url;
+    };
+    initDesk({
+      ipc: null,
+      initialCharacter: hero,
+      initialUnlocked: true,
+      nowIso: () => '2026-12-30T14:22:33.000Z',
+    });
+    webDom.byId.get('deskExportBtn')!.dispatch('click');
+    await new Promise((r) => setTimeout(r, 15));
+    assert.ok(createdBlob);
+    const blobText = await (createdBlob as Blob).text();
+    assert.ok(blobText.startsWith(`# Colympus Direct Desk Transcript: ${hero.name}`));
+    assert.equal(revokedUrl, 'blob:test-transcript');
+    const anchor = webDom.created.find((el) => el.tagName === 'A');
+    assert.ok(anchor);
+    assert.equal(anchor.getAttribute('download'), `${hero.slug}-transcript-2026-12-30T14-22-33Z.md`);
+    assert.equal(anchor.clicked, true);
+    assert.equal(
+      webDom.byId.get('deskActionStatus')!.textContent,
+      `Downloaded transcript: ${hero.slug}-transcript-2026-12-30T14-22-33Z.md`,
+    );
+  } finally {
+    URL.createObjectURL = prevCreateUrl;
+    URL.revokeObjectURL = prevRevokeUrl;
+    if (prevDoc === undefined) {
+      delete (globalThis as { document?: Document }).document;
+    } else {
+      Object.defineProperty(globalThis, 'document', { value: prevDoc, configurable: true });
+    }
+    if (prevWin) {
+      Object.defineProperty(globalThis, 'window', prevWin);
+    } else {
+      delete (globalThis as { window?: Window }).window;
+    }
+  }
 });

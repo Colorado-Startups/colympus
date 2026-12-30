@@ -111,6 +111,11 @@ pub fn build_plugin_config() -> PluginConfig {
         .map(|s| (*s).to_owned())
         .collect();
     config.readable_secrets = Vec::new();
+    config.allowed_save_extensions = vec![
+        String::from("zip"),
+        String::from("json"),
+        String::from("md"),
+    ];
     let cf_client_id = std::env::var("COLYMPUS_CLOUDFLARE_OAUTH_CLIENT_ID")
         .ok()
         .or_else(|| option_env!("COLYMPUS_CLOUDFLARE_OAUTH_CLIENT_ID").map(str::to_owned));
@@ -201,6 +206,7 @@ mod tests {
         let cfg = build_plugin_config();
         assert_eq!(cfg.entitlements_mode, EntitlementsMode::AlwaysUnlocked);
         assert!(cfg.readable_secrets.is_empty());
+        assert!(cfg.allowed_save_extensions.iter().any(|ext| ext == "md"));
         assert_eq!(cfg.writable_secrets.len(), 18);
         for generated in [
             "PQ_SIGNING_SEED_V2",

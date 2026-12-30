@@ -1875,6 +1875,89 @@ button:disabled {
   color: var(--c-text);
 }
 
+.key-save-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-danger {
+  background: var(--c-danger-mist);
+  color: var(--c-danger);
+  border-color: var(--c-danger);
+}
+
+.badge-keychain,
+.badge-keychain[data-state="unavailable"] {
+  background: var(--c-surface-2);
+  color: var(--c-text-dim);
+  border-color: var(--c-stone-edge);
+}
+
+.badge-keychain[data-state="checking"] {
+  background: var(--c-link-mist);
+  color: var(--c-link);
+  border-color: var(--c-link);
+}
+
+.badge-keychain[data-state="saved"] {
+  background: var(--c-pine-mist);
+  color: var(--c-pine);
+  border-color: var(--c-pine);
+}
+
+.badge-keychain[data-state="missing"] {
+  background: var(--c-molten);
+  color: var(--c-text);
+  border-color: var(--c-accent-ledge);
+}
+
+.badge-keychain[data-state="error"] {
+  background: var(--c-danger-mist);
+  color: var(--c-danger);
+  border-color: var(--c-danger);
+}
+
+.inline-confirm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  margin: 8px 0;
+  border-radius: 8px;
+  background: var(--c-danger-mist);
+  border: var(--line-edge) solid var(--c-danger);
+}
+
+.inline-confirm .consent-copy {
+  margin: 0;
+  font-weight: 700;
+}
+
+.inline-confirm-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.desk-action-status {
+  margin: 0 0 8px;
+}
+
+.desk-action-status[data-state="valid"] {
+  color: var(--c-pine);
+  font-weight: 700;
+}
+
+.desk-action-status[data-state="error"] {
+  color: var(--c-danger);
+  font-weight: 700;
+}
+
 @media (max-width: 900px) {
   .lg-game-act-rail,
   .lg-game-wing-strip,
