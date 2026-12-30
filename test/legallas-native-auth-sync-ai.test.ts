@@ -22,6 +22,10 @@ import {
 } from '../cli/colympus-connect.ts';
 import { CHARACTERS } from '../roster/index.ts';
 import {
+  TARGET_FILE as GENERATED_AI_CLIENTS_FILE,
+  renderRustAiClientTargets,
+} from '../scripts/generate-ai-clients.ts';
+import {
   AI_CLIENTS,
   confirmClientEndpoint,
   evaluateClientConfirmation,
@@ -743,4 +747,22 @@ test('desktop-linux Cargo.toml wires pq-auth-native and pq-auth-tauri v0.2.0 dir
   );
   assert.equal(approveCap.includes('allow-legallas-'), false);
   assert.equal(approveCap.includes('allow-wire-ai-client-config'), false);
+});
+
+test('desktop-linux ai_clients_generated.rs matches @colorado-startups/ai-application-connectors registry', () => {
+  const generated = readFileSync(GENERATED_AI_CLIENTS_FILE, 'utf8');
+  assert.equal(generated, renderRustAiClientTargets());
+  assert.ok(
+    generated.startsWith(
+      '// SPDX-License-Identifier: Apache-2.0\n// GENERATED FROM @colorado-startups/ai-application-connectors/registry/ai-clients.json',
+    ),
+  );
+  assert.ok(generated.includes('DO NOT EDIT BY HAND'));
+
+  const aiConnect = readFileSync(
+    join(ROOT, 'desktop-linux', 'src-tauri', 'src', 'ai_connect.rs'),
+    'utf8',
+  );
+  assert.ok(aiConnect.includes('pub use crate::ai_clients_generated::AI_CLIENT_TARGETS;'));
+  assert.equal(aiConnect.includes('pub const AI_CLIENT_TARGETS'), false);
 });
