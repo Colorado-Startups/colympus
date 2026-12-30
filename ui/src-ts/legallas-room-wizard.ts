@@ -1851,11 +1851,16 @@ export function createLegallasRoomWizardController(opts: {
     roomKeyInput.id = 'lwSyncRoomKeyInput';
     roomKeyInput.value = syncRoomKeyInput;
     roomKeyInput.placeholder = 'legallas-room';
-    roomKeyInput.addEventListener('input', () => {
-      syncRoomKeyInput = roomKeyInput.value.trim();
+    const refreshSyncActionButtons = (): void => {
       const dirty = isSyncConfigDirty();
+      saveTokBtn.disabled = !nativeBridge?.setSyncToken || dirty || busy;
       dryRunBtn.disabled = !nativeBridge?.runSync || !syncConfigured || dirty || busy;
       syncNowBtn.disabled = !nativeBridge?.runSync || !syncConfigured || !syncTokenReady || dirty || busy;
+    };
+
+    roomKeyInput.addEventListener('input', () => {
+      syncRoomKeyInput = roomKeyInput.value.trim();
+      refreshSyncActionButtons();
     });
     roomKeyField.appendChild(roomKeyInput);
 
@@ -1868,9 +1873,7 @@ export function createLegallasRoomWizardController(opts: {
     roomOriginInput.placeholder = 'https://room.yourcompany.org';
     roomOriginInput.addEventListener('input', () => {
       syncRoomOriginInput = roomOriginInput.value.trim();
-      const dirty = isSyncConfigDirty();
-      dryRunBtn.disabled = !nativeBridge?.runSync || !syncConfigured || dirty || busy;
-      syncNowBtn.disabled = !nativeBridge?.runSync || !syncConfigured || !syncTokenReady || dirty || busy;
+      refreshSyncActionButtons();
     });
     roomOriginField.appendChild(roomOriginInput);
     grid.append(roomKeyField, roomOriginField);
@@ -1886,9 +1889,7 @@ export function createLegallasRoomWizardController(opts: {
     folderInput.addEventListener('input', () => {
       syncRootFolderInput = folderInput.value.trim();
       syncCloudProvider = syncRootFolderInput ? detectCloudDriveProvider(syncRootFolderInput) : null;
-      const dirty = isSyncConfigDirty();
-      dryRunBtn.disabled = !nativeBridge?.runSync || !syncConfigured || dirty || busy;
-      syncNowBtn.disabled = !nativeBridge?.runSync || !syncConfigured || !syncTokenReady || dirty || busy;
+      refreshSyncActionButtons();
     });
     folderField.appendChild(folderInput);
     configCard.appendChild(folderField);
@@ -1978,7 +1979,7 @@ export function createLegallasRoomWizardController(opts: {
     const saveTokBtn = makeEl('button', 'btn btn-secondary btn-copy', 'Save Sync Token');
     saveTokBtn.type = 'button';
     saveTokBtn.id = 'lwSyncSaveTokenBtn';
-    saveTokBtn.disabled = !nativeBridge?.setSyncToken || busy;
+    saveTokBtn.disabled = !nativeBridge?.setSyncToken || isSyncConfigDirty() || busy;
     saveTokBtn.addEventListener('click', () => {
       if (!nativeBridge?.setSyncToken) return;
       const rawTok = tokenInput.value;

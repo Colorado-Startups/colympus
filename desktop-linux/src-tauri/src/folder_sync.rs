@@ -1327,8 +1327,11 @@ fn default_config_path<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String
 }
 
 fn default_logs_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
-    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    Ok(dir.join(PRESERVATION_LOGS_DIR))
+    let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    // Canonicalize the OS-provided app_data_dir base (handles symlinked ~/.local/share on Linux)
+    // before appending app-controlled `preservation-logs`.
+    let canon_base = fs::canonicalize(&base).unwrap_or(base);
+    Ok(canon_base.join(PRESERVATION_LOGS_DIR))
 }
 
 pub fn save_sync_config_at(path: &Path, cfg: &PersistedFolderSyncConfig) -> Result<(), String> {
@@ -1734,6 +1737,25 @@ mod tests {
             true,
         ));
         assert!(err.is_err());
+
+        // UTF-16 BOM and invalid UTF-8 text-like files must fail closed as blocked_pii.
+        let utf16_path = room_dir.join("notes_utf16.txt");
+        let bad_utf8_path = room_dir.join("latin1.md");
+        fs::write(&utf16_path, [0xFFu8, 0xFE, b'S', 0, b'S', 0, b'N', 0]).unwrap();
+        fs::write(&bad_utf8_path, [0xFFu8, 0x80, b'x']).unwrap();
+        let outside_logs = base.join("outside-logs");
+        let (_, run) = rt
+            .block_on(run_non_destructive_sync(
+                &cfg,
+                &outside_logs,
+                &MemoryStore::new(),
+                Some(&home),
+                true,
+            ))
+            .unwrap();
+        assert_eq!(run.summary.blocked_pii, 2);
+        assert!(run.summary.all_originals_sha256_unchanged);
+
         fs::remove_dir_all(&base).unwrap();
     }
 

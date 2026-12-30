@@ -188,7 +188,10 @@ export function extractExistingConfiguredUrl(
   }
 
   if (client.configFormat === 'yaml') {
-    const sectionKey = client.remoteConfigKind === 'gooseYaml' ? 'extensions:' : 'mcp_servers:';
+    const allowedSectionKeys =
+      client.remoteConfigKind === 'gooseYaml'
+        ? new Set(['extensions', '"extensions"', "'extensions'"])
+        : new Set(['mcp_servers', '"mcp_servers"', "'mcp_servers'"]);
     const marker = `${slug}:`;
     let inSection = false;
     let inEntry = false;
@@ -197,7 +200,9 @@ export function extractExistingConfiguredUrl(
       const trimmed = line.trim();
       const indent = line.length - line.trimStart().length;
       if (indent === 0 && trimmed && !trimmed.startsWith('#')) {
-        inSection = trimmed === sectionKey || trimmed.startsWith(`${sectionKey} `);
+        const colonIdx = line.indexOf(':');
+        const key = colonIdx > 0 ? line.slice(0, colonIdx).trim() : '';
+        inSection = allowedSectionKeys.has(key);
         inEntry = false;
         continue;
       }

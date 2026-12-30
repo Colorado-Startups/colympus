@@ -7,8 +7,8 @@
 //! - Existing config files are backed up to `<file>.bak.<timestamp>` and updated atomically at `0600`.
 //! - Changing an existing wired endpoint URL requires BOTH `confirm_endpoint_change == true` AND
 //!   explicit Wax Seal SHA-256 approval showing `previousMcpUrl` and `mcpUrl`.
-//! - Portal-only clients (`boodlebox`, `m365-copilot`) return manual handoff instructions without
-//!   touching disk.
+//! - Portal-only/workspace-relative clients (`boodlebox`, `m365-copilot`, `github-copilot`) return
+//!   manual handoff instructions without touching disk.
 
 use std::{
     fs,
@@ -23,7 +23,8 @@ use tauri::{AppHandle, Manager, Runtime, State, WebviewWindow};
 use tauri_plugin_character_kit::PluginState;
 
 use crate::hermes::{
-    reject_symlinks, upsert_hermes_yaml, validate_hermes_mcp_url, validate_teammate_slug,
+    is_mcp_servers_key, reject_symlinks, split_yaml_top_level_header, upsert_hermes_yaml,
+    validate_hermes_mcp_url, validate_teammate_slug,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -526,10 +527,6 @@ pub fn extract_existing_endpoint_url(
             None
         }
         AiConfigFormat::Yaml => {
-            let section_key = match target.kind {
-                AiRemoteConfigKind::GooseYaml => "extensions:",
-                _ => "mcp_servers:",
-            };
             let marker = format!("{slug}:");
             let mut in_section = false;
             let mut in_entry = false;
@@ -537,8 +534,13 @@ pub fn extract_existing_endpoint_url(
             for line in existing.lines() {
                 let trimmed = line.trim();
                 let indent = line.bytes().take_while(|b| *b == b' ').count();
-                if indent == 0 && !trimmed.is_empty() && !trimmed.starts_with('#') {
-                    in_section = trimmed == section_key || trimmed.starts_with(&format!("{section_key} "));
+                if let Some((key, _, _)) = split_yaml_top_level_header(line) {
+                    in_section = match target.kind {
+                        AiRemoteConfigKind::GooseYaml => {
+                            matches!(key, "extensions" | "\"extensions\"" | "'extensions'")
+                        }
+                        _ => is_mcp_servers_key(key),
+                    };
                     in_entry = false;
                     continue;
                 }
@@ -1188,6 +1190,21 @@ mod tests {
         wire_client_config_at(zed_target, &zed_path, "legallas", url_b, true).unwrap();
         let zed_json: Value = serde_json::from_str(&fs::read_to_string(&zed_path).unwrap()).unwrap();
         assert_eq!(zed_json["context_servers"]["legallas"]["url"], url_b);
+
+        // Quoted Hermes YAML section keys ("mcp_servers": and 'mcp_servers':) trigger endpoint-change guard.
+        let hermes_target = find_client_target("hermes").unwrap();
+        for quoted_hdr in ["\"mcp_servers\":", "'mcp_servers':"] {
+            let q_path = dir.join("hermes-quoted.yaml");
+            fs::write(
+                &q_path,
+                format!("{quoted_hdr}\n  legallas:\n    url: \"{url_a}\"\n    auth: oauth\n"),
+            )
+            .unwrap();
+            assert!(wire_client_config_at(hermes_target, &q_path, "legallas", url_b, false).is_err());
+            let ok = wire_client_config_at(hermes_target, &q_path, "legallas", url_b, true).unwrap();
+            assert_eq!(ok["endpointChanged"], true);
+            assert_eq!(ok["previousMcpUrl"], url_a);
+        }
 
         #[cfg(unix)]
         {
