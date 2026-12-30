@@ -339,6 +339,9 @@ async function boot(): Promise<void> {
         reply: turn.reply,
       });
     },
+    onSecretsCleared: () => {
+      legallasRoomWizard.refreshKeychainStatus();
+    },
   });
   deskRef = desk;
 

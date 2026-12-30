@@ -62,6 +62,8 @@
             <label for="deskModelInput" class="sr-only">Model</label>
             <input id="deskModelInput" class="input" type="text" value="llama3.2" placeholder="Model name (any open-weight or cloud ID)">
             <button type="button" class="btn btn-ghost" id="voiceBtn">Speak Reply</button>
+            <button type="button" class="btn btn-ghost" id="deskExportBtn">Export Transcript (.md)</button>
+            <button type="button" class="btn btn-ghost" id="deskResetBtn">Reset Chat</button>
           </div>
         </div>
 
@@ -76,11 +78,30 @@
               <span id="byokConsentCheckLabel">I consent to sending prompts, active conversation history, and teammate system instructions to this cloud BYOK provider</span>
             </label>
             <div class="key-save-group">
+              <span class="badge badge-keychain" id="byokKeyStatusBadge" data-state="unavailable" role="status" aria-live="polite">Web preview (Keychain unavailable)</span>
               <input id="byokKeyInput" class="input input-sm" type="password" placeholder="Save API key to OS Keychain" autocomplete="off">
               <button type="button" class="btn btn-secondary" id="saveKeyBtn">Save Key</button>
+              <button type="button" class="btn btn-ghost" id="removeKeyBtn" disabled>Remove Key</button>
+              <button type="button" class="btn btn-danger" id="clearAllKeysBtn" disabled>Clear All Keys</button>
+            </div>
+          </div>
+          <div id="byokClearConfirmRow" class="inline-confirm" role="alert" hidden>
+            <span id="byokClearConfirmText" class="consent-copy">Remove all saved Direct Desk BYOK and Legallas room keys from OS Keychain? (Folder sync tokens are managed separately in Legallas Folder Sync.)</span>
+            <div class="inline-confirm-actions">
+              <button type="button" class="btn btn-danger" id="confirmClearAllKeysBtn">Confirm Clear All</button>
+              <button type="button" class="btn btn-ghost" id="cancelClearAllKeysBtn">Cancel</button>
             </div>
           </div>
         </div>
+
+        <div id="deskResetConfirmRow" class="inline-confirm" role="alert" hidden>
+          <span id="deskResetConfirmText" class="consent-copy">Reset conversation and live context for this Hero Agent?</span>
+          <div class="inline-confirm-actions">
+            <button type="button" class="btn btn-warn" id="confirmResetChatBtn">Confirm Reset</button>
+            <button type="button" class="btn btn-ghost" id="cancelResetChatBtn">Cancel</button>
+          </div>
+        </div>
+        <p id="deskActionStatus" class="consent-copy desk-action-status" role="status" aria-live="polite" hidden></p>
 
         <div id="deskTranscript" class="transcript" aria-live="polite"></div>
 
