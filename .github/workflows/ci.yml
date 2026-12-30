@@ -20,10 +20,12 @@ jobs:
       paths: |
         cli/**
         roster/**
+        runtime/**
         scripts/**
         test/**
         tools/**
         ui/**
+        worker/**
         package.json
         package-lock.json
         tsconfig.json

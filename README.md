@@ -17,6 +17,7 @@ flowchart LR
 | Direct Character Desk | Instant Sample Mode, local Ollama (`127.0.0.1:11434`, any open-weight model), and Keychain-backed BYOK with explicit consent |
 | Featured AI Host | **Hermes Desktop (MIT)** first, with 22 additional non-PRC hosts inside a clean expandable drawer (`23` total), in-app `Connect Hermes` auto-wire (Linux OSS only, Wax Seal approval), and portable A2A Teammate Pack ZIP export (`save_download`) |
 | Tier 0 Local-First Live Mode | Zero-cloud-account local MCP bridge (`colympus-connect --character legallas --serve-local`, loopback `127.0.0.1:8787` or stdio) backed by persistent SQLite (`~/.local/share/colympus/tier0/<slug>.sqlite`) |
+| Optional Hub Dispatcher Worker | Single Cloudflare Free Worker (`worker/`, `@colorado-startups/colympus/hub-dispatcher`) routing `/<slug>/mcp`, `/<slug>/.well-known/agent-card.json`, and `/health` strictly for enabled slugs with shared SQLite DO alarm scheduling at `0` Cron Triggers; every Hero Agent remains deployable standalone |
 | Cross-Character Handoffs | Pass work between teammates (`Open in Desk`), isolated SHA-256 Wax Seal approvals, and 10-second Recall |
 | Live Quests & XP | `createQuestEngine` progression and `#xpBadge` driven strictly by verified live desk turns and completed live handoffs (never Sample Mode), persisted via `state_save` |
 | Tier 5 CLI Auto-Wirer | `colympus-connect --character legallas --mcp-url https://... --client hermes` (or `--serve-local` for Tier 0) |

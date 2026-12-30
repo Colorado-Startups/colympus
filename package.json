@@ -14,7 +14,8 @@
     ".": "./dist-pkg/index.mjs",
     "./roster": "./dist-pkg/roster.mjs",
     "./roster/characters.json": "./roster/characters.json",
-    "./local-mcp": "./dist-pkg/local-mcp.mjs"
+    "./local-mcp": "./dist-pkg/local-mcp.mjs",
+    "./hub-dispatcher": "./dist-pkg/hub-dispatcher.mjs"
   },
   "files": [
     "dist-pkg/",
@@ -25,10 +26,12 @@
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "typecheck:worker": "tsc -p worker/tsconfig.json --noEmit",
     "build:ui": "node scripts/build-ui.ts",
     "prepare": "npm run build:ui",
     "prepack": "npm run build:ui",
-    "test": "npm run build:ui && npm run typecheck && node tools/check-dashes.ts && node --test test/*.test.ts"
+    "test:worker": "vitest run --config worker/vitest.config.ts",
+    "test": "npm run build:ui && npm run typecheck && npm run typecheck:worker && node tools/check-dashes.ts && node --test test/*.test.ts && npm run test:worker"
   },
   "dependencies": {
     "@colorado-startups/character-kit": "^1.8.1",
@@ -37,9 +40,12 @@
     "three": "0.187.0"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.11.3",
     "@types/node": "^24.0.0",
     "@types/three": "0.187.0",
     "esbuild": "^0.28.2",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.173.1"
   }
 }

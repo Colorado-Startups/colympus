@@ -210,7 +210,14 @@ export function validateProbeEndpointUrl(rawUrl: string): ProbeValidationResult 
     }
   }
 
-  const agentCardUrl = new URL('/.well-known/agent-card.json', validUrl).toString();
+  const trimmedPath = parsed.pathname.length > 1 && parsed.pathname.endsWith('/')
+    ? parsed.pathname.slice(0, -1)
+    : parsed.pathname;
+  const hubMatch = /^\/([a-z0-9][a-z0-9-]{0,63})\/mcp$/.exec(trimmedPath);
+  const agentCardPath = hubMatch
+    ? `/${hubMatch[1]}/.well-known/agent-card.json`
+    : '/.well-known/agent-card.json';
+  const agentCardUrl = new URL(agentCardPath, validUrl).toString();
   return { ok: true, url: validUrl, agentCardUrl };
 }
 

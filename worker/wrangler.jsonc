@@ -1,0 +1,30 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "colympus-hub-dispatcher",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-29",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "HUB_SCHEDULER",
+        "class_name": "ColympusHubScheduler"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["ColympusHubScheduler"]
+    }
+  ],
+  "vars": {
+    "COLYMPUS_ENABLED_SLUGS": "",
+    "COLYMPUS_HUB_AUTH_MODE": "bearer"
+  }
+}
