@@ -332,45 +332,49 @@ pub fn resolve_target_path(target: &AiClientTarget, home: &Path) -> Option<PathB
     Some(path)
 }
 
-fn json_root_and_entry(kind: AiRemoteConfigKind, url: &str, is_local: bool) -> (&'static str, Value) {
+fn json_root_and_entry(kind: AiRemoteConfigKind, url: &str, is_local: bool) -> (&'static [&'static str], Value) {
     match kind {
         AiRemoteConfigKind::OpenclawMcp => (
-            "mcp",
-            json!({ "url": url, "transport": "streamable-http" }),
+            &["mcp", "servers"],
+            if is_local {
+                json!({ "url": url, "transport": "streamable-http" })
+            } else {
+                json!({ "url": url, "transport": "streamable-http", "auth": "oauth" })
+            },
         ),
         AiRemoteConfigKind::OpencodeMcp => (
-            "mcp",
+            &["mcp"],
             json!({ "type": "remote", "url": url, "enabled": true }),
         ),
         AiRemoteConfigKind::ClineStreamableHttp => (
-            "mcpServers",
+            &["mcpServers"],
             json!({ "type": "streamableHttp", "url": url, "disabled": false }),
         ),
         AiRemoteConfigKind::ZedContextServers => (
-            "context_servers",
+            &["context_servers"],
             json!({ "source": "custom", "url": url }),
         ),
         AiRemoteConfigKind::AnythingllmMcp => (
-            "mcpServers",
+            &["mcpServers"],
             json!({ "type": "streamable", "url": url }),
         ),
         AiRemoteConfigKind::GeminiHttpUrl => (
-            "mcpServers",
+            &["mcpServers"],
             json!({ "httpUrl": url }),
         ),
         AiRemoteConfigKind::WindsurfServerUrl => (
-            "mcpServers",
+            &["mcpServers"],
             json!({ "serverUrl": url }),
         ),
         AiRemoteConfigKind::VscodeServers => (
-            "servers",
+            &["servers"],
             json!({ "type": "http", "url": url }),
         ),
         _ => {
             if is_local {
-                ("mcpServers", json!({ "url": url }))
+                (&["mcpServers"], json!({ "url": url }))
             } else {
-                ("mcpServers", json!({ "url": url, "type": "http" }))
+                (&["mcpServers"], json!({ "url": url, "type": "http" }))
             }
         }
     }
@@ -395,8 +399,12 @@ pub fn extract_existing_endpoint_url(
         AiConfigFormat::Portal => None,
         AiConfigFormat::Json => {
             let root: Value = serde_json::from_str(existing).ok()?;
-            let (root_key, _) = json_root_and_entry(target.kind, "", false);
-            let entry = root.get(root_key)?.get(slug)?;
+            let (root_path, _) = json_root_and_entry(target.kind, "", false);
+            let mut cursor = &root;
+            for key in root_path {
+                cursor = cursor.get(*key)?;
+            }
+            let entry = cursor.get(slug)?;
             for field in ["url", "serverUrl", "httpUrl"] {
                 if let Some(u) = entry.get(field).and_then(Value::as_str) {
                     let clean = u.trim();
@@ -408,20 +416,34 @@ pub fn extract_existing_endpoint_url(
             None
         }
         AiConfigFormat::Yaml => {
+            let section_key = match target.kind {
+                AiRemoteConfigKind::GooseYaml => "extensions:",
+                _ => "mcp_servers:",
+            };
             let marker = format!("{slug}:");
+            let mut in_section = false;
             let mut in_entry = false;
             let mut entry_indent = 0usize;
             for line in existing.lines() {
                 let trimmed = line.trim();
                 let indent = line.bytes().take_while(|b| *b == b' ').count();
-                if trimmed == marker || trimmed.starts_with(&format!("{marker} ")) {
+                if indent == 0 && !trimmed.is_empty() && !trimmed.starts_with('#') {
+                    in_section = trimmed == section_key || trimmed.starts_with(&format!("{section_key} "));
+                    in_entry = false;
+                    continue;
+                }
+                if !in_section {
+                    continue;
+                }
+                if !in_entry && (trimmed == marker || trimmed.starts_with(&format!("{marker} "))) {
                     in_entry = true;
                     entry_indent = indent;
                     continue;
                 }
                 if in_entry {
                     if !trimmed.is_empty() && !trimmed.starts_with('#') && indent <= entry_indent {
-                        in_entry = false;
+                        in_entry = trimmed == marker || trimmed.starts_with(&format!("{marker} "));
+                        entry_indent = indent;
                         continue;
                     }
                     if let Some(rest) = trimmed
@@ -439,51 +461,66 @@ pub fn extract_existing_endpoint_url(
         }
         AiConfigFormat::Toml => {
             let section_header = format!("[mcp_servers.{slug}]");
-            let mut in_section = false;
-            let mut in_vibe_entry = false;
-            for line in existing.lines() {
-                let trimmed = line.trim();
-                if target.kind == AiRemoteConfigKind::VibeTomlArray {
+            if target.kind == AiRemoteConfigKind::VibeTomlArray {
+                let mut block_name: Option<String> = None;
+                let mut block_url: Option<String> = None;
+                let mut in_vibe_entry = false;
+                for line in existing.lines() {
+                    let trimmed = line.trim();
                     if trimmed == "[[mcp_servers]]" {
+                        if block_name.as_deref() == Some(slug) && block_url.is_some() {
+                            return block_url;
+                        }
                         in_vibe_entry = true;
-                        in_section = false;
+                        block_name = None;
+                        block_url = None;
                         continue;
                     }
                     if trimmed.starts_with('[') {
+                        if in_vibe_entry && block_name.as_deref() == Some(slug) && block_url.is_some() {
+                            return block_url;
+                        }
                         in_vibe_entry = false;
+                        block_name = None;
+                        block_url = None;
                         continue;
                     }
                     if in_vibe_entry {
                         if let Some(rest) = trimmed.strip_prefix("name =") {
-                            let found_name = unquote_toml_or_yaml(rest);
-                            if found_name == slug {
-                                in_section = true;
+                            let val = unquote_toml_or_yaml(rest);
+                            if !val.is_empty() {
+                                block_name = Some(val);
                             }
-                        } else if in_section
-                            && let Some(rest) = trimmed.strip_prefix("url =")
-                        {
-                            let u = unquote_toml_or_yaml(rest);
-                            if !u.is_empty() {
-                                return Some(u);
+                        } else if let Some(rest) = trimmed.strip_prefix("url =") {
+                            let val = unquote_toml_or_yaml(rest);
+                            if !val.is_empty() {
+                                block_url = Some(val);
                             }
                         }
                     }
-                } else {
-                    if trimmed == section_header {
-                        in_section = true;
-                        continue;
-                    }
-                    if trimmed.starts_with('[') {
-                        in_section = false;
-                        continue;
-                    }
-                    if in_section
-                        && let Some(rest) = trimmed.strip_prefix("url =")
-                    {
-                        let u = unquote_toml_or_yaml(rest);
-                        if !u.is_empty() {
-                            return Some(u);
-                        }
+                }
+                if in_vibe_entry && block_name.as_deref() == Some(slug) {
+                    return block_url;
+                }
+                return None;
+            }
+            let mut in_section = false;
+            for line in existing.lines() {
+                let trimmed = line.trim();
+                if trimmed == section_header {
+                    in_section = true;
+                    continue;
+                }
+                if trimmed.starts_with('[') {
+                    in_section = false;
+                    continue;
+                }
+                if in_section
+                    && let Some(rest) = trimmed.strip_prefix("url =")
+                {
+                    let u = unquote_toml_or_yaml(rest);
+                    if !u.is_empty() {
+                        return Some(u);
                     }
                 }
             }
@@ -653,14 +690,17 @@ pub fn render_next_client_config(
             let root_obj = root
                 .as_object_mut()
                 .ok_or_else(|| String::from("Existing JSON config root must be an object"))?;
-            let (root_key, entry) = json_root_and_entry(target.kind, url, is_local);
-            let section = root_obj
-                .entry(root_key.to_owned())
-                .or_insert_with(|| json!({}));
-            let section_obj = section.as_object_mut().ok_or_else(|| {
-                format!("Existing JSON key '{root_key}' must be an object")
-            })?;
-            section_obj.insert(slug.to_owned(), entry);
+            let (root_path, entry) = json_root_and_entry(target.kind, url, is_local);
+            let mut cursor = root_obj;
+            for key in root_path {
+                let next = cursor
+                    .entry((*key).to_owned())
+                    .or_insert_with(|| json!({}));
+                cursor = next.as_object_mut().ok_or_else(|| {
+                    format!("Existing JSON key '{key}' must be an object")
+                })?;
+            }
+            cursor.insert(slug.to_owned(), entry);
             serde_json::to_string_pretty(&root)
                 .map(|s| format!("{s}\n"))
                 .map_err(|e| e.to_string())
@@ -692,13 +732,24 @@ fn next_backup_path(config_path: &Path) -> PathBuf {
     }
 }
 
-/// Core testable writer enforcing symlink refusal, endpoint-change confirmation, `.bak`, and `0600`.
 pub fn wire_client_config_at(
     target: &AiClientTarget,
     config_path: &Path,
     slug: &str,
     mcp_url: &str,
     confirm_endpoint_change: bool,
+) -> Result<Value, String> {
+    wire_client_config_at_expected(target, config_path, slug, mcp_url, confirm_endpoint_change, None)
+}
+
+/// Core testable writer enforcing symlink refusal, endpoint-change confirmation, TOCTOU check, `.bak`, and `0600`.
+pub fn wire_client_config_at_expected(
+    target: &AiClientTarget,
+    config_path: &Path,
+    slug: &str,
+    mcp_url: &str,
+    confirm_endpoint_change: bool,
+    expected_previous_url: Option<Option<&str>>,
 ) -> Result<Value, String> {
     let safe_slug = validate_teammate_slug(slug)?;
     let (safe_url, is_local) = validate_hermes_mcp_url(mcp_url)?;
@@ -711,6 +762,13 @@ pub fn wire_client_config_at(
     let previous_url = existing
         .as_deref()
         .and_then(|raw| extract_existing_endpoint_url(target, raw, &safe_slug));
+    if let Some(expected) = expected_previous_url
+        && previous_url.as_deref() != expected
+    {
+        return Err(String::from(
+            "Config file changed during approval; please re-confirm the endpoint update",
+        ));
+    }
     let endpoint_changed = previous_url
         .as_deref()
         .is_some_and(|prev| prev != safe_url);
@@ -909,12 +967,13 @@ pub async fn wire_ai_client_config<R: Runtime>(
         )
         .await?;
 
-    wire_client_config_at(
+    wire_client_config_at_expected(
         target,
         &config_path,
         &safe_slug,
         &safe_url,
         confirm_endpoint_change,
+        Some(previous_url.as_deref()),
     )
 }
 
@@ -985,6 +1044,26 @@ mod tests {
         assert!(wire_client_config_at(goose, &goose_path, "legallas", url_b, false).is_err());
         wire_client_config_at(goose, &goose_path, "legallas", url_b, true).unwrap();
         assert!(fs::read_to_string(&goose_path).unwrap().contains(url_b));
+
+        // OpenClaw nests under mcp.servers.<slug> with auth: "oauth".
+        let oc_target = find_client_target("openclaw").unwrap();
+        let oc_path = dir.join("openclaw.json");
+        wire_client_config_at(oc_target, &oc_path, "legallas", url_a, false).unwrap();
+        let oc_json: Value = serde_json::from_str(&fs::read_to_string(&oc_path).unwrap()).unwrap();
+        assert_eq!(oc_json["mcp"]["servers"]["legallas"]["url"], url_a);
+        assert_eq!(oc_json["mcp"]["servers"]["legallas"]["auth"], "oauth");
+        assert!(wire_client_config_at(oc_target, &oc_path, "legallas", url_b, false).is_err());
+        wire_client_config_at(oc_target, &oc_path, "legallas", url_b, true).unwrap();
+        let oc_json2: Value = serde_json::from_str(&fs::read_to_string(&oc_path).unwrap()).unwrap();
+        assert_eq!(oc_json2["mcp"]["servers"]["legallas"]["url"], url_b);
+
+        // Mistral Vibe TOML array handles url before name.
+        let vibe_target = find_client_target("mistral-vibe").unwrap();
+        let vibe_sample = format!("[[mcp_servers]]\nurl = \"{url_a}\"\nname = \"legallas\"\n");
+        assert_eq!(
+            extract_existing_endpoint_url(vibe_target, &vibe_sample, "legallas").as_deref(),
+            Some(url_a)
+        );
 
         #[cfg(unix)]
         {

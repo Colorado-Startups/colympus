@@ -98,15 +98,24 @@ export function extractExistingConfiguredUrl(
   if (client.configFormat === 'json') {
     try {
       const parsed = JSON.parse(raw) as Record<string, unknown>;
-      const rootKey =
-        client.remoteConfigKind === 'vscodeServers'
-          ? 'servers'
-          : client.remoteConfigKind === 'zedContextServers'
-            ? 'context_servers'
-            : client.remoteConfigKind === 'openclawMcp' || client.remoteConfigKind === 'opencodeMcp'
-              ? 'mcp'
-              : 'mcpServers';
-      const section = parsed[rootKey];
+      let section: unknown;
+      if (client.remoteConfigKind === 'openclawMcp') {
+        const mcpRoot = parsed.mcp;
+        section =
+          mcpRoot && typeof mcpRoot === 'object' && !Array.isArray(mcpRoot)
+            ? (mcpRoot as Record<string, unknown>).servers
+            : undefined;
+      } else {
+        const rootKey =
+          client.remoteConfigKind === 'vscodeServers'
+            ? 'servers'
+            : client.remoteConfigKind === 'zedContextServers'
+              ? 'context_servers'
+              : client.remoteConfigKind === 'opencodeMcp'
+                ? 'mcp'
+                : 'mcpServers';
+        section = parsed[rootKey];
+      }
       if (!section || typeof section !== 'object' || Array.isArray(section)) return null;
       const entry = (section as Record<string, unknown>)[slug];
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
@@ -124,20 +133,29 @@ export function extractExistingConfiguredUrl(
   }
 
   if (client.configFormat === 'yaml') {
+    const sectionKey = client.remoteConfigKind === 'gooseYaml' ? 'extensions:' : 'mcp_servers:';
     const marker = `${slug}:`;
+    let inSection = false;
     let inEntry = false;
     let entryIndent = 0;
     for (const line of raw.split(/\r?\n/)) {
       const trimmed = line.trim();
       const indent = line.length - line.trimStart().length;
-      if (trimmed === marker || trimmed.startsWith(`${marker} `)) {
+      if (indent === 0 && trimmed && !trimmed.startsWith('#')) {
+        inSection = trimmed === sectionKey || trimmed.startsWith(`${sectionKey} `);
+        inEntry = false;
+        continue;
+      }
+      if (!inSection) continue;
+      if (!inEntry && (trimmed === marker || trimmed.startsWith(`${marker} `))) {
         inEntry = true;
         entryIndent = indent;
         continue;
       }
       if (inEntry) {
         if (trimmed && !trimmed.startsWith('#') && indent <= entryIndent) {
-          inEntry = false;
+          inEntry = trimmed === marker || trimmed.startsWith(`${marker} `);
+          entryIndent = indent;
           continue;
         }
         if (trimmed.startsWith('url:') || trimmed.startsWith('uri:')) {
@@ -155,25 +173,30 @@ export function extractExistingConfiguredUrl(
     const sectionHeader = `[mcp_servers.${slug}]`;
     let inVibe = false;
     let inTarget = false;
+    let blockName: string | null = null;
+    let blockUrl: string | null = null;
     for (const line of raw.split(/\r?\n/)) {
       const trimmed = line.trim();
       if (isVibe) {
         if (trimmed === '[[mcp_servers]]') {
+          if (inVibe && blockName === slug && blockUrl) return blockUrl;
           inVibe = true;
-          inTarget = false;
+          blockName = null;
+          blockUrl = null;
           continue;
         }
         if (trimmed.startsWith('[')) {
+          if (inVibe && blockName === slug && blockUrl) return blockUrl;
           inVibe = false;
-          inTarget = false;
+          blockName = null;
+          blockUrl = null;
           continue;
         }
         if (inVibe) {
           if (trimmed.startsWith('name =')) {
-            inTarget = unquoteScalar(trimmed.slice('name ='.length)) === slug;
-          } else if (inTarget && trimmed.startsWith('url =')) {
-            const value = unquoteScalar(trimmed.slice('url ='.length));
-            if (value) return value;
+            blockName = unquoteScalar(trimmed.slice('name ='.length)) || null;
+          } else if (trimmed.startsWith('url =')) {
+            blockUrl = unquoteScalar(trimmed.slice('url ='.length)) || null;
           }
         }
       } else {
@@ -191,6 +214,7 @@ export function extractExistingConfiguredUrl(
         }
       }
     }
+    if (isVibe && inVibe && blockName === slug && blockUrl) return blockUrl;
     return null;
   }
 

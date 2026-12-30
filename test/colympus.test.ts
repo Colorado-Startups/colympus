@@ -100,8 +100,12 @@ test('public OSS repository contains zero Store prices or Store IAP SKUs and enf
       false,
       `Unexpected commercial pricing string in ${rel}`,
     );
+    const sanitizedForPrivateCheck = content.replaceAll(
+      '@colorado-startups/ai-application-connectors',
+      '',
+    );
     assert.equal(
-      /StoreKit2|WinRtStore|Colorado-Startups\/[a-z0-9-]+-app(?![a-z0-9-])/i.test(content),
+      /StoreKit2|WinRtStore|Colorado-Startups\/[a-z0-9-]+-app/i.test(sanitizedForPrivateCheck),
       false,
       `Unexpected private store reference in ${rel}`,
     );

@@ -498,13 +498,21 @@ pub fn contains_unredacted_pii(text: &str) -> bool {
     }
     // Scan for labelled EIN/TIN/ITIN/SSN followed within 32 bytes by 9 digits.
     let lower = text.to_ascii_lowercase();
+    let lower_bytes = lower.as_bytes();
     for label in ["social security", "soc. sec", "ssn", "taxpayer id", "ein", "itin"] {
+        let label_bytes = label.as_bytes();
         let mut search_start = 0usize;
-        while let Some(offset) = lower[search_start..].find(label) {
-            let after_label = search_start + offset + label.len();
-            let window_end = (after_label + 32).min(lower.len());
-            let digits_count = lower[after_label..window_end]
-                .bytes()
+        while search_start + label_bytes.len() <= lower_bytes.len() {
+            let Some(offset) = lower_bytes[search_start..]
+                .windows(label_bytes.len())
+                .position(|w| w == label_bytes)
+            else {
+                break;
+            };
+            let after_label = search_start + offset + label_bytes.len();
+            let window_end = (after_label + 32).min(lower_bytes.len());
+            let digits_count = lower_bytes[after_label..window_end]
+                .iter()
                 .filter(|b| b.is_ascii_digit())
                 .count();
             if digits_count >= 9 {
@@ -746,7 +754,13 @@ pub fn verify_preservation_log_file(path: &Path) -> Result<PreservationLogVerifi
             chain_valid = false;
         }
         if !entry.summary.all_originals_sha256_unchanged
-            || entry.entries.iter().any(|e| !e.original_unchanged)
+            || entry.entries.iter().any(|e| {
+                if matches!(e.action.as_str(), "skipped_placeholder" | "skipped_too_large") {
+                    false
+                } else {
+                    !e.original_unchanged || e.sha256_before != e.sha256_after
+                }
+            })
         {
             all_unchanged = false;
         }
@@ -866,6 +880,53 @@ fn walk_folder_readonly(
     Ok(())
 }
 
+/// Resolves a potentially non-existent path by rejecting symlinks on existing ancestors
+/// and canonicalizing the nearest existing ancestor before re-attaching trailing segments.
+fn resolve_path_with_missing(path: &Path) -> Result<PathBuf, String> {
+    if !path.is_absolute()
+        || path.components().any(|c| matches!(c, Component::ParentDir))
+    {
+        return Err(String::from("Path must be absolute without '..' segments"));
+    }
+    let mut existing = PathBuf::new();
+    let mut trailing: Vec<std::ffi::OsString> = Vec::new();
+    let mut missing = false;
+    for comp in path.components() {
+        if missing {
+            if let Component::Normal(seg) = comp {
+                trailing.push(seg.to_os_string());
+            }
+            continue;
+        }
+        let next = existing.join(comp);
+        if matches!(comp, Component::Normal(_)) {
+            match fs::symlink_metadata(&next) {
+                Ok(meta) => {
+                    if meta.file_type().is_symlink() {
+                        return Err(format!("Refusing symlink in path: {}", next.display()));
+                    }
+                    existing = next;
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                    missing = true;
+                    if let Component::Normal(seg) = comp {
+                        trailing.push(seg.to_os_string());
+                    }
+                }
+                Err(err) => return Err(format!("Failed inspecting {}: {err}", next.display())),
+            }
+        } else {
+            existing = next;
+        }
+    }
+    let mut resolved = fs::canonicalize(&existing)
+        .map_err(|e| format!("Failed resolving {}: {e}", existing.display()))?;
+    for seg in trailing {
+        resolved.push(seg);
+    }
+    Ok(resolved)
+}
+
 /// Executes a strictly non-destructive dry-run or live folder sync with daily preservation logging.
 pub async fn run_non_destructive_sync(
     config: &PersistedFolderSyncConfig,
@@ -876,6 +937,14 @@ pub async fn run_non_destructive_sync(
 ) -> Result<(PathBuf, PreservationLogRun), String> {
     let root = validate_sync_root_folder(Path::new(&config.root_folder), home_dir)?;
     let room_origin = validate_buyer_room_origin(&config.room_origin)?;
+    // Ensure logs_dir is strictly outside the watched folder even before it exists.
+    let resolved_logs = resolve_path_with_missing(logs_dir)?;
+    if resolved_logs.starts_with(&root) {
+        return Err(String::from(
+            "Preservation logs directory must be outside the watched folder",
+        ));
+    }
+
     let mut scanned_files: Vec<ScannedFile> = Vec::new();
     let mut entries: Vec<PreservationFileEntry> = Vec::new();
     let mut skipped_placeholder = 0usize;
@@ -894,20 +963,22 @@ pub async fn run_non_destructive_sync(
         &mut skipped_too_large,
     )?;
 
-    // Ensure logs_dir is strictly outside the watched folder.
-    if let Ok(canon_logs) = fs::canonicalize(logs_dir)
-        && canon_logs.starts_with(&root)
-    {
-        return Err(String::from(
-            "Preservation logs directory must be outside the watched folder",
-        ));
-    }
-
     let mut action_by_rel: HashMap<String, String> = HashMap::new();
     let mut upload_candidates: Vec<&ScannedFile> = Vec::new();
     for file in &scanned_files {
-        if is_text_like_path(&file.full_path) && file.size_bytes <= MAX_SCAN_TEXT_BYTES {
-            let text = fs::read_to_string(&file.full_path).unwrap_or_default();
+        if is_text_like_path(&file.full_path) {
+            if file.size_bytes > MAX_SCAN_TEXT_BYTES {
+                blocked_pii += 1;
+                action_by_rel.insert(file.rel_path.clone(), String::from("blocked_pii"));
+                continue;
+            }
+            let Ok(raw_bytes) = fs::read(&file.full_path) else {
+                // Fail closed: unreadable text-like files must never be uploaded unscanned.
+                blocked_pii += 1;
+                action_by_rel.insert(file.rel_path.clone(), String::from("blocked_pii"));
+                continue;
+            };
+            let text = String::from_utf8_lossy(&raw_bytes);
             if contains_unredacted_pii(&text) {
                 blocked_pii += 1;
                 action_by_rel.insert(file.rel_path.clone(), String::from("blocked_pii"));
@@ -1009,6 +1080,14 @@ pub async fn run_non_destructive_sync(
                 for file in &to_upload {
                     let bytes = fs::read(&file.full_path)
                         .map_err(|e| format!("Failed reading {}: {e}", file.rel_path))?;
+                    // Prevent TOCTOU: abort if the source changed between PII scan and upload.
+                    let current_sha = sha256_hex(&bytes);
+                    if current_sha != file.sha256_before {
+                        return Err(format!(
+                            "Source file {} changed during sync; aborting upload for safety",
+                            file.rel_path
+                        ));
+                    }
                     let key = random_uuid_v4()?;
                     let put_resp = client
                         .put(format!("{room_origin}/api/sync/files/{key}"))
@@ -1116,6 +1195,7 @@ pub async fn run_non_destructive_sync(
     }
 
     // Re-hash every original file read-only to confirm SHA-256 unchanged.
+    let total_scanned = scanned_files.len();
     let mut originals_verified_unchanged = 0usize;
     let mut all_unchanged = true;
     for file in scanned_files {
@@ -1151,7 +1231,7 @@ pub async fn run_non_destructive_sync(
         cloud_provider: config.cloud_provider,
         root_folder: root.display().to_string(),
         summary: PreservationLogSummary {
-            scanned: originals_verified_unchanged + if all_unchanged { 0 } else { 1 },
+            scanned: total_scanned,
             uploaded,
             skipped_unchanged,
             skipped_placeholder,
@@ -1388,10 +1468,19 @@ pub fn legallas_sync_status<R: Runtime>(
         Some(c) => has_sync_token(&KeyringStore, &c.room_key).unwrap_or(false),
         None => false,
     };
+    let logs_dir = default_logs_dir(&app)?;
     let latest_log = cfg
         .as_ref()
         .and_then(|c| c.last_log_path.as_deref())
-        .and_then(|p| verify_preservation_log_file(Path::new(p)).ok());
+        .and_then(|p| {
+            let candidate = Path::new(p);
+            let resolved_dir = resolve_path_with_missing(&logs_dir).ok()?;
+            let resolved_file = resolve_path_with_missing(candidate).ok()?;
+            if !resolved_file.starts_with(&resolved_dir) {
+                return None;
+            }
+            verify_preservation_log_file(&resolved_file).ok()
+        });
     Ok(json!({
         "configured": cfg.is_some(),
         "config": cfg,
@@ -1496,6 +1585,46 @@ mod tests {
             detect_cloud_drive_provider(Path::new("/home/alex/Documents/Room")),
             CloudDriveProvider::Local
         );
+    }
+
+    #[test]
+    fn pii_guard_handles_multibyte_utf8_boundaries_and_rejects_logs_inside_root() {
+        // Multi-byte UTF-8 character straddling the 32-byte label window must not panic.
+        let mut s = String::from("ein: ");
+        s.push_str(&"é".repeat(20));
+        s.push_str("12-3456789");
+        let _ = contains_unredacted_pii(&s);
+
+        let raw_base = temp_dir("loginside");
+        fs::create_dir_all(raw_base.join("home").join("Room")).unwrap();
+        let base = fs::canonicalize(&raw_base).unwrap();
+        let home = base.join("home");
+        let room_dir = home.join("Room");
+        let nested_logs = room_dir.join("nonexistent-logs");
+        let cfg = PersistedFolderSyncConfig {
+            schema: FOLDER_SYNC_CONFIG_SCHEMA.to_owned(),
+            room_key: String::from("acme-room"),
+            room_origin: String::from("https://room.acmelegal.org"),
+            root_folder: room_dir.display().to_string(),
+            cloud_provider: CloudDriveProvider::Local,
+            token_fingerprint_prefix: None,
+            last_sync_at: None,
+            last_log_path: None,
+            updated_at: String::from("2026-12-29T00:00:00Z"),
+        };
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let err = rt.block_on(run_non_destructive_sync(
+            &cfg,
+            &nested_logs,
+            &MemoryStore::new(),
+            Some(&home),
+            true,
+        ));
+        assert!(err.is_err());
+        fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]

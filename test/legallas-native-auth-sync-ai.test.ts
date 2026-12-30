@@ -156,9 +156,11 @@ test('CLI --client auto wires detected JSON/TOML/YAML configs at 0600 and enforc
     mkdirSync(join(home, '.hermes'), { recursive: true });
     mkdirSync(join(home, '.gemini', 'antigravity'), { recursive: true });
     mkdirSync(join(home, '.codex'), { recursive: true });
+    mkdirSync(join(home, '.openclaw'), { recursive: true });
     writeFileSync(join(home, '.hermes', 'config.yaml'), 'model: llama3.2\n', 'utf8');
     writeFileSync(join(home, '.gemini', 'antigravity', 'mcp_config.json'), '{}\n', 'utf8');
     writeFileSync(join(home, '.codex', 'config.toml'), 'model = "gpt-5"\n', 'utf8');
+    writeFileSync(join(home, '.openclaw', 'openclaw.json'), '{}\n', 'utf8');
 
     const urlA = 'https://legallas-a.acmelegal.workers.dev/mcp';
     const urlB = 'https://legallas-b.acmelegal.workers.dev/mcp';
@@ -204,7 +206,40 @@ test('CLI --client auto wires detected JSON/TOML/YAML configs at 0600 and enforc
     assert.equal(confirmed.changed, true);
     assert.ok(confirmed.backupPath);
     assert.equal(statSync(agPath).mode & 0o777, 0o600);
-    assert.ok(readFileSync(agPath, 'utf8').includes(urlB));
+    const updatedAg = JSON.parse(readFileSync(agPath, 'utf8')) as {
+      mcpServers: { legallas: { serverUrl: string } };
+    };
+    assert.equal(updatedAg.mcpServers.legallas.serverUrl, urlB);
+
+    // OpenClaw nests under mcp.servers.<slug> and enforces fresh endpoint-change confirmation.
+    const ocPath = join(home, '.openclaw', 'openclaw.json');
+    const initialOc = JSON.parse(readFileSync(ocPath, 'utf8')) as {
+      mcp: { servers: { legallas: { url: string; auth?: string } } };
+    };
+    assert.equal(initialOc.mcp.servers.legallas.url, urlA);
+    assert.throws(() =>
+      wireClientConfig({
+        clientId: 'openclaw',
+        characterSlug: 'legallas',
+        mcpUrl: urlB,
+        filePath: ocPath,
+        requireEndpointChangeConfirmation: true,
+        confirmEndpointChange: false,
+      }),
+    );
+    const confirmedOc = wireClientConfig({
+      clientId: 'openclaw',
+      characterSlug: 'legallas',
+      mcpUrl: urlB,
+      filePath: ocPath,
+      requireEndpointChangeConfirmation: true,
+      confirmEndpointChange: true,
+    });
+    assert.equal(confirmedOc.changed, true);
+    const updatedOc = JSON.parse(readFileSync(ocPath, 'utf8')) as {
+      mcp: { servers: { legallas: { url: string } } };
+    };
+    assert.equal(updatedOc.mcp.servers.legallas.url, urlB);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
@@ -448,6 +483,13 @@ test('Legallas wizard Step 4 & Step 7 persist PQ login and scoped sync credentia
 
   const mockIpc = {
     secretHas: async () => false,
+    pqAuthSessionStatus: async () => ({
+      authenticated: true,
+      member_id: 'owner-1',
+      display_name: 'Founder',
+      email_verified: true,
+      expires_at: null,
+    }),
     pqPasskeyAvailable: async () => true,
     pqPasskeyAuthenticate: async () => {
       events.push('pqPasskeyAuthenticate');

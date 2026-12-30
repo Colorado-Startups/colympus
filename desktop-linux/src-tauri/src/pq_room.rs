@@ -163,9 +163,14 @@ pub fn build_pq_room_profile(
 
     let passkey_rp_id = match passkey_rp_id_raw.map(str::trim).filter(|s| !s.is_empty()) {
         Some(raw) => raw.to_ascii_lowercase(),
-        None => default_rp_id,
+        None => default_rp_id.clone(),
     };
     validate_rp_id(&passkey_rp_id).map_err(|e| format!("Invalid Passkey RP ID: {e}"))?;
+    if passkey_rp_id != default_rp_id && !default_rp_id.ends_with(&format!(".{passkey_rp_id}")) {
+        return Err(String::from(
+            "Passkey RP ID must match or be a parent domain of the buyer data room host",
+        ));
+    }
 
     let profile = PersistedPqRoomProfile {
         schema: PQ_ROOM_PROFILE_SCHEMA.to_owned(),

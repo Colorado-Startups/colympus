@@ -1162,16 +1162,24 @@ export function createLegallasRoomWizardController(opts: {
       })();
     });
 
-    const passkeyLoginBtn = makeEl('button', 'btn btn-secondary', 'Sign In with Passkey');
+    const passkeyLoginBtn = makeEl('button', 'btn btn-secondary', 'Verify with Passkey');
     passkeyLoginBtn.type = 'button';
     passkeyLoginBtn.id = 'lwPasskeyLoginBtn';
-    passkeyLoginBtn.disabled = !ipc || busy || !getWebBaseUrl();
+    passkeyLoginBtn.disabled = !ipc || busy || !pqSessionAuthenticated || !getWebBaseUrl();
+    passkeyLoginBtn.title =
+      'Step-up hardware Passkey verification for an active OS Keychain PQ session (initial sign-in uses OAuth/PKCE).';
     passkeyLoginBtn.addEventListener('click', () => {
       const webBase = getWebBaseUrl();
       if (!ipc || !webBase) return;
       void (async () => {
         busy = true;
         try {
+          const current = await ipc.pqAuthSessionStatus();
+          if (!current.authenticated) {
+            clearSessionState();
+            setStatus('warn', 'Sign in via OAuth/PKCE first before verifying with a hardware Passkey.');
+            return;
+          }
           const avail = await ipc.pqPasskeyAvailable();
           passkeyAvailable = avail;
           if (!avail) {
@@ -1185,7 +1193,7 @@ export function createLegallasRoomWizardController(opts: {
             body: '{}',
           });
           if (optResp.status < 200 || optResp.status >= 300) {
-            throw new Error(`Passkey login options returned HTTP ${optResp.status}`);
+            throw new Error(`Passkey assertion options returned HTTP ${optResp.status}`);
           }
           const options = JSON.parse(optResp.body) as PasskeyRequestOptions;
           const assertion = await ipc.pqPasskeyAuthenticate(options);
@@ -1196,13 +1204,20 @@ export function createLegallasRoomWizardController(opts: {
             body: JSON.stringify(assertion),
           });
           if (verifyResp.status < 200 || verifyResp.status >= 300) {
-            throw new Error(`Passkey login verification returned HTTP ${verifyResp.status}`);
+            throw new Error(`Passkey assertion verification returned HTTP ${verifyResp.status}`);
+          }
+          const confirmed = await ipc.pqAuthSessionStatus();
+          if (!confirmed.authenticated) {
+            clearSessionState();
+            setStatus('warn', 'OS Keychain PQ session is no longer active; sign in again via OAuth/PKCE.');
+            return;
           }
           pqSessionAuthenticated = true;
+          pqMemberLabel = confirmed.display_name ?? confirmed.member_id ?? pqMemberLabel;
           passkeyVerified = true;
-          setStatus('ok', 'Signed in with native Hardware Passkey (persisted in OS Keychain).');
+          setStatus('ok', 'Hardware Passkey assertion verified against active OS Keychain PQ session.');
         } catch (err) {
-          setStatus('danger', `Passkey sign-in failed: ${err instanceof Error ? err.message : String(err)}`);
+          setStatus('danger', `Passkey verification failed: ${err instanceof Error ? err.message : String(err)}`);
         } finally {
           busy = false;
           rerender();
