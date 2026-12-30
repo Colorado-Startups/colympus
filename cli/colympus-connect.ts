@@ -78,7 +78,71 @@ function unquoteScalar(raw: string): string {
   return trimmed;
 }
 
-/** Extracts an existing wired MCP URL for `slug` from a JSON, TOML, or YAML config file. */
+/** Strips JSONC line/block comments and trailing commas outside string literals. */
+function parseJsonc(raw: string): Record<string, unknown> {
+  let stripped = '';
+  let inStr = false;
+  let esc = false;
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i]!;
+    if (inStr) {
+      stripped += ch;
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') {
+      inStr = true;
+      stripped += ch;
+      continue;
+    }
+    if (ch === '/' && raw[i + 1] === '/') {
+      i += 1;
+      while (i + 1 < raw.length && raw[i + 1] !== '\n') i += 1;
+      continue;
+    }
+    if (ch === '/' && raw[i + 1] === '*') {
+      i += 1;
+      while (i + 1 < raw.length && !(raw[i + 1] === '*' && raw[i + 2] === '/')) i += 1;
+      i += 2;
+      continue;
+    }
+    stripped += ch;
+  }
+  let clean = '';
+  inStr = false;
+  esc = false;
+  for (let i = 0; i < stripped.length; i += 1) {
+    const ch = stripped[i]!;
+    if (inStr) {
+      clean += ch;
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') {
+      inStr = true;
+      clean += ch;
+      continue;
+    }
+    if (ch === ',') {
+      let j = i + 1;
+      while (j < stripped.length && /\s/.test(stripped[j]!)) j += 1;
+      if (stripped[j] === '}' || stripped[j] === ']') continue;
+    }
+    clean += ch;
+  }
+  const parsed = JSON.parse(clean) as unknown;
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Existing JSON/JSONC config root must be an object');
+  }
+  return parsed as Record<string, unknown>;
+}
+
+/** Extracts an existing wired MCP URL for `slug` from a JSON/JSONC, TOML, or YAML config file.
+ *  Throws on malformed non-empty JSON/JSONC so endpoint-change confirmation fails closed. */
 export function extractExistingConfiguredUrl(
   filePath: string,
   clientId: string,
@@ -87,49 +151,40 @@ export function extractExistingConfiguredUrl(
   if (!existsSync(filePath)) return null;
   const client = getClient(clientId);
   if (!client || client.configFormat === 'portal') return null;
-  let raw = '';
-  try {
-    raw = readFileSync(filePath, 'utf8');
-  } catch {
-    return null;
-  }
+  const raw = readFileSync(filePath, 'utf8');
   if (!raw.trim()) return null;
 
   if (client.configFormat === 'json') {
-    try {
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
-      let section: unknown;
-      if (client.remoteConfigKind === 'openclawMcp') {
-        const mcpRoot = parsed.mcp;
-        section =
-          mcpRoot && typeof mcpRoot === 'object' && !Array.isArray(mcpRoot)
-            ? (mcpRoot as Record<string, unknown>).servers
-            : undefined;
-      } else {
-        const rootKey =
-          client.remoteConfigKind === 'vscodeServers'
-            ? 'servers'
-            : client.remoteConfigKind === 'zedContextServers'
-              ? 'context_servers'
-              : client.remoteConfigKind === 'opencodeMcp'
-                ? 'mcp'
-                : 'mcpServers';
-        section = parsed[rootKey];
-      }
-      if (!section || typeof section !== 'object' || Array.isArray(section)) return null;
-      const entry = (section as Record<string, unknown>)[slug];
-      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
-      const rec = entry as Record<string, unknown>;
-      for (const field of ['url', 'serverUrl', 'httpUrl']) {
-        const val = rec[field];
-        if (typeof val === 'string' && val.trim()) {
-          return val.trim();
-        }
-      }
-      return null;
-    } catch {
-      return null;
+    const parsed = parseJsonc(raw);
+    let section: unknown;
+    if (client.remoteConfigKind === 'openclawMcp') {
+      const mcpRoot = parsed.mcp;
+      section =
+        mcpRoot && typeof mcpRoot === 'object' && !Array.isArray(mcpRoot)
+          ? (mcpRoot as Record<string, unknown>).servers
+          : undefined;
+    } else {
+      const rootKey =
+        client.remoteConfigKind === 'vscodeServers'
+          ? 'servers'
+          : client.remoteConfigKind === 'zedContextServers'
+            ? 'context_servers'
+            : client.remoteConfigKind === 'opencodeMcp'
+              ? 'mcp'
+              : 'mcpServers';
+      section = parsed[rootKey];
     }
+    if (!section || typeof section !== 'object' || Array.isArray(section)) return null;
+    const entry = (section as Record<string, unknown>)[slug];
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+    const rec = entry as Record<string, unknown>;
+    for (const field of ['url', 'serverUrl', 'httpUrl']) {
+      const val = rec[field];
+      if (typeof val === 'string' && val.trim()) {
+        return val.trim();
+      }
+    }
+    return null;
   }
 
   if (client.configFormat === 'yaml') {

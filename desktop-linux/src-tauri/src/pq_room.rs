@@ -18,9 +18,10 @@ use character_kit_core::{
     pq_auth::PqAuthConfig,
     registry::is_blocked_mcp_host,
 };
-use pq_auth_native::{MAX_JWKS_BYTES, MlDsa65Keyring, SessionConfig, validate_rp_id};
+use pq_auth_native::{MAX_JWKS_BYTES, MlDsa65Keyring, SessionConfig, validate_account_id, validate_rp_id};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager, Runtime, State, WebviewWindow};
 use tauri_plugin_character_kit::PluginState;
 use url::Url;
@@ -213,6 +214,16 @@ pub fn to_pq_auth_config(profile: &PersistedPqRoomProfile) -> Result<PqAuthConfi
         &profile.client_id,
         &profile.audience,
     );
+    // Isolate OS Keychain session/refresh slots strictly per buyer room origin so a new room
+    // can never receive a prior room's refresh_token.
+    let origin_hash: String = Sha256::digest(clean_origin.as_bytes())
+        .iter()
+        .take(8)
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let scoped_account = format!("room-{origin_hash}");
+    validate_account_id(&scoped_account).map_err(|e| e.to_string())?;
+    session.account_id = scoped_account;
     session.scopes = vec![
         String::from("openid"),
         String::from("profile"),
@@ -584,6 +595,20 @@ mod tests {
         let loaded = load_pq_room_profile_at(&path).unwrap().expect("profile must load");
         assert_eq!(loaded, profile);
         assert_eq!(loaded.allowed_origins.len(), 2);
+
+        // Distinct buyer room origins must derive distinct OS Keychain account IDs.
+        let other = build_pq_room_profile(
+            "https://other-room.acmelegal.org",
+            None,
+            Some("colympus-desktop"),
+            None,
+            None,
+        )
+        .unwrap();
+        assert_ne!(
+            to_pq_auth_config(&profile).unwrap().session.account_id,
+            to_pq_auth_config(&other).unwrap().session.account_id
+        );
 
         #[cfg(unix)]
         {

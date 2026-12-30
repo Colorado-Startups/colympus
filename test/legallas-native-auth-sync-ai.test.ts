@@ -240,6 +240,38 @@ test('CLI --client auto wires detected JSON/TOML/YAML configs at 0600 and enforc
       mcp: { servers: { legallas: { url: string } } };
     };
     assert.equal(updatedOc.mcp.servers.legallas.url, urlB);
+
+    // Malformed JSON/JSONC fails closed instead of silently bypassing endpoint-change confirmation.
+    const badJsonPath = join(home, 'broken.json');
+    writeFileSync(badJsonPath, '{ not valid json', 'utf8');
+    assert.throws(() =>
+      wireClientConfig({
+        clientId: 'antigravity',
+        characterSlug: 'legallas',
+        mcpUrl: urlB,
+        filePath: badJsonPath,
+        requireEndpointChangeConfirmation: true,
+        confirmEndpointChange: false,
+      }),
+    );
+
+    // Commented Zed JSONC config triggers endpoint-change guard cleanly.
+    const zedPath = join(home, 'zed-settings.json');
+    writeFileSync(
+      zedPath,
+      `{\n  // Default Zed comment\n  "context_servers": {\n    "legallas": { "source": "custom", "url": "${urlA}", },\n  },\n}\n`,
+      'utf8',
+    );
+    assert.throws(() =>
+      wireClientConfig({
+        clientId: 'zed',
+        characterSlug: 'legallas',
+        mcpUrl: urlB,
+        filePath: zedPath,
+        requireEndpointChangeConfirmation: true,
+        confirmEndpointChange: false,
+      }),
+    );
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

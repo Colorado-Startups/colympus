@@ -289,10 +289,21 @@ export function createLegallasRoomWizardController(opts: {
   let syncTokenReady = false;
   let syncTokenFp: string | null = null;
   let syncConfigured = false;
+  let savedSyncSnapshot: { roomKey: string; roomOrigin: string; rootFolder: string } | null = null;
   let syncMigrateFromKey = '';
   let syncLogs: PreservationLogVerification[] = [];
   let lastSyncRun: PreservationLogRun | null = null;
   let busy = false;
+
+  const isSyncConfigDirty = (): boolean => {
+    if (!syncConfigured || !savedSyncSnapshot) return true;
+    const effectiveOrigin = (syncRoomOriginInput || getWebBaseUrl() || '').trim();
+    return (
+      savedSyncSnapshot.roomKey !== syncRoomKeyInput.trim() ||
+      savedSyncSnapshot.roomOrigin !== effectiveOrigin ||
+      savedSyncSnapshot.rootFolder !== syncRootFolderInput.trim()
+    );
+  };
   let statusKind: 'info' | 'ok' | 'warn' | 'danger' = 'info';
   let statusMessage = ipc
     ? 'Review the non-lawyer notice and connect Cloudflare to begin.'
@@ -323,10 +334,11 @@ export function createLegallasRoomWizardController(opts: {
   };
 
   const getWebBaseUrl = (): string | null => {
+    // Prefer the explicitly saved buyer PQ room origin so a prior deploy never overrides auth calls.
     const raw =
+      configuredPqRoomOrigin ??
       deployedResult?.web.workerUrl ??
       deployedResult?.web.workersDevUrl ??
-      configuredPqRoomOrigin ??
       null;
     return raw ? raw.replace(/\/+$/, '') : null;
   };
@@ -414,6 +426,11 @@ export function createLegallasRoomWizardController(opts: {
             syncRootFolderInput = syncSnap.config.rootFolder;
             syncCloudProvider = syncSnap.config.cloudProvider;
             syncTokenFp = syncSnap.config.tokenFingerprintPrefix ?? null;
+            savedSyncSnapshot = {
+              roomKey: syncSnap.config.roomKey,
+              roomOrigin: syncSnap.config.roomOrigin,
+              rootFolder: syncSnap.config.rootFolder,
+            };
           }
           if (syncSnap.latestLog) {
             syncLogs = [syncSnap.latestLog];
@@ -1836,6 +1853,9 @@ export function createLegallasRoomWizardController(opts: {
     roomKeyInput.placeholder = 'legallas-room';
     roomKeyInput.addEventListener('input', () => {
       syncRoomKeyInput = roomKeyInput.value.trim();
+      const dirty = isSyncConfigDirty();
+      dryRunBtn.disabled = !nativeBridge?.runSync || !syncConfigured || dirty || busy;
+      syncNowBtn.disabled = !nativeBridge?.runSync || !syncConfigured || !syncTokenReady || dirty || busy;
     });
     roomKeyField.appendChild(roomKeyInput);
 
@@ -1848,6 +1868,9 @@ export function createLegallasRoomWizardController(opts: {
     roomOriginInput.placeholder = 'https://room.yourcompany.org';
     roomOriginInput.addEventListener('input', () => {
       syncRoomOriginInput = roomOriginInput.value.trim();
+      const dirty = isSyncConfigDirty();
+      dryRunBtn.disabled = !nativeBridge?.runSync || !syncConfigured || dirty || busy;
+      syncNowBtn.disabled = !nativeBridge?.runSync || !syncConfigured || !syncTokenReady || dirty || busy;
     });
     roomOriginField.appendChild(roomOriginInput);
     grid.append(roomKeyField, roomOriginField);
@@ -1863,6 +1886,9 @@ export function createLegallasRoomWizardController(opts: {
     folderInput.addEventListener('input', () => {
       syncRootFolderInput = folderInput.value.trim();
       syncCloudProvider = syncRootFolderInput ? detectCloudDriveProvider(syncRootFolderInput) : null;
+      const dirty = isSyncConfigDirty();
+      dryRunBtn.disabled = !nativeBridge?.runSync || !syncConfigured || dirty || busy;
+      syncNowBtn.disabled = !nativeBridge?.runSync || !syncConfigured || !syncTokenReady || dirty || busy;
     });
     folderField.appendChild(folderInput);
     configCard.appendChild(folderField);
@@ -1919,6 +1945,11 @@ export function createLegallasRoomWizardController(opts: {
           if (snap.config) {
             syncCloudProvider = snap.config.cloudProvider;
             syncTokenFp = snap.config.tokenFingerprintPrefix ?? null;
+            savedSyncSnapshot = {
+              roomKey: snap.config.roomKey,
+              roomOrigin: snap.config.roomOrigin,
+              rootFolder: snap.config.rootFolder,
+            };
           }
           setStatus('ok', `Sync config saved (${CLOUD_DRIVE_LABELS[syncCloudProvider ?? 'local']}).`);
         } catch (err) {
@@ -2018,11 +2049,12 @@ export function createLegallasRoomWizardController(opts: {
     pane.appendChild(tokenCard);
 
     // Non-destructive sync actions + preservation logs.
+    const syncDirty = isSyncConfigDirty();
     const runActions = makeEl('div', 'lw-actions');
     const dryRunBtn = makeEl('button', 'btn btn-secondary', 'Dry Run (Verify SHA-256)');
     dryRunBtn.type = 'button';
     dryRunBtn.id = 'lwSyncDryRunBtn';
-    dryRunBtn.disabled = !nativeBridge?.runSync || !syncConfigured || busy;
+    dryRunBtn.disabled = !nativeBridge?.runSync || !syncConfigured || syncDirty || busy;
     dryRunBtn.addEventListener('click', () => {
       if (!nativeBridge?.runSync) return;
       void (async () => {
@@ -2052,7 +2084,7 @@ export function createLegallasRoomWizardController(opts: {
     const syncNowBtn = makeEl('button', 'btn btn-primary', 'Sync Folder Now (Non-Destructive)');
     syncNowBtn.type = 'button';
     syncNowBtn.id = 'lwSyncRunNowBtn';
-    syncNowBtn.disabled = !nativeBridge?.runSync || !syncConfigured || !syncTokenReady || busy;
+    syncNowBtn.disabled = !nativeBridge?.runSync || !syncConfigured || !syncTokenReady || syncDirty || busy;
     syncNowBtn.addEventListener('click', () => {
       if (!nativeBridge?.runSync) return;
       void (async () => {

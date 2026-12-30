@@ -214,6 +214,15 @@ pub fn sync_token_keychain_slot(room_key: &str) -> Result<String, String> {
     Ok(format!("sync.{clean}.bearer"))
 }
 
+/// Origin-bound OS Keychain slot preventing a room's scoped sync token from ever being sent
+/// to a different `room_origin`.
+pub fn sync_token_origin_slot(room_key: &str, room_origin: &str) -> Result<String, String> {
+    let clean_key = validate_sync_room_key(room_key)?;
+    let clean_origin = validate_buyer_room_origin(room_origin)?;
+    let digest = sha256_hex(clean_origin.as_bytes());
+    Ok(format!("sync.{clean_key}.{}.bearer", &digest[..12]))
+}
+
 /// Validates the Legallas scoped sync bearer token format (`lgsync_[A-Za-z0-9_-]{24,240}`).
 pub fn validate_sync_bearer_token(raw: &str) -> Result<(), String> {
     let trimmed = raw.trim();
@@ -265,6 +274,57 @@ pub fn has_sync_token(store: &dyn SecretStore, room_key: &str) -> Result<bool, S
         .get(APP_IDENTIFIER, &slot)
         .map_err(|e| e.to_string())?
         .is_some_and(|v| validate_sync_bearer_token(&v).is_ok()))
+}
+
+pub fn get_sync_token_for_origin_zeroized(
+    store: &dyn SecretStore,
+    room_key: &str,
+    room_origin: &str,
+) -> Result<Option<Zeroizing<String>>, String> {
+    let slot = sync_token_origin_slot(room_key, room_origin)?;
+    let raw = store.get(APP_IDENTIFIER, &slot).map_err(|e| e.to_string())?;
+    match raw {
+        Some(v) => {
+            validate_sync_bearer_token(&v)?;
+            Ok(Some(Zeroizing::new(v)))
+        }
+        None => Ok(None),
+    }
+}
+
+pub fn store_sync_token_for_origin(
+    store: &dyn SecretStore,
+    room_key: &str,
+    room_origin: &str,
+    token: &str,
+) -> Result<String, String> {
+    validate_sync_bearer_token(token)?;
+    let slot = sync_token_origin_slot(room_key, room_origin)?;
+    store
+        .set(APP_IDENTIFIER, &slot, token)
+        .map_err(|e| e.to_string())?;
+    Ok(token_fingerprint_prefix(token))
+}
+
+pub fn has_sync_token_for_origin(
+    store: &dyn SecretStore,
+    room_key: &str,
+    room_origin: &str,
+) -> Result<bool, String> {
+    let slot = sync_token_origin_slot(room_key, room_origin)?;
+    Ok(store
+        .get(APP_IDENTIFIER, &slot)
+        .map_err(|e| e.to_string())?
+        .is_some_and(|v| validate_sync_bearer_token(&v).is_ok()))
+}
+
+pub fn delete_sync_token_for_origin(
+    store: &dyn SecretStore,
+    room_key: &str,
+    room_origin: &str,
+) -> Result<(), String> {
+    let slot = sync_token_origin_slot(room_key, room_origin)?;
+    store.delete(APP_IDENTIFIER, &slot).map_err(|e| e.to_string())
 }
 
 pub fn get_sync_token_zeroized(
@@ -978,8 +1038,18 @@ pub async fn run_non_destructive_sync(
                 action_by_rel.insert(file.rel_path.clone(), String::from("blocked_pii"));
                 continue;
             };
-            let text = String::from_utf8_lossy(&raw_bytes);
-            if contains_unredacted_pii(&text) {
+            // Fail closed on UTF-16 BOM or invalid UTF-8 so non-UTF-8 PII cannot bypass screening.
+            if raw_bytes.starts_with(&[0xFF, 0xFE]) || raw_bytes.starts_with(&[0xFE, 0xFF]) {
+                blocked_pii += 1;
+                action_by_rel.insert(file.rel_path.clone(), String::from("blocked_pii"));
+                continue;
+            }
+            let Ok(text) = std::str::from_utf8(&raw_bytes) else {
+                blocked_pii += 1;
+                action_by_rel.insert(file.rel_path.clone(), String::from("blocked_pii"));
+                continue;
+            };
+            if contains_unredacted_pii(text) {
                 blocked_pii += 1;
                 action_by_rel.insert(file.rel_path.clone(), String::from("blocked_pii"));
                 continue;
@@ -989,8 +1059,12 @@ pub async fn run_non_destructive_sync(
     }
 
     if !dry_run && !upload_candidates.is_empty() {
-        let token = get_sync_token_zeroized(store, &config.room_key)?
-            .ok_or_else(|| String::from("Missing scoped sync token (lgsync_...) in OS Keychain"))?;
+        let token = get_sync_token_for_origin_zeroized(store, &config.room_key, &room_origin)?
+            .ok_or_else(|| {
+                String::from(
+                    "Missing scoped sync token (lgsync_...) bound to this room origin in OS Keychain",
+                )
+            })?;
         let client = reqwest::Client::builder()
             .timeout(SYNC_HTTP_TIMEOUT)
             .redirect(reqwest::redirect::Policy::none())
@@ -1340,28 +1414,34 @@ pub fn legallas_sync_configure<R: Runtime>(
     let cfg_path = default_config_path(&app)?;
     let existing = load_sync_config_at(&cfg_path)?;
     let (_, now_iso) = now_utc();
+    let same_binding = existing
+        .as_ref()
+        .is_some_and(|e| e.room_key == clean_key && e.room_origin == clean_origin);
     let cfg = PersistedFolderSyncConfig {
         schema: FOLDER_SYNC_CONFIG_SCHEMA.to_owned(),
         room_key: clean_key.clone(),
-        room_origin: clean_origin,
+        room_origin: clean_origin.clone(),
         root_folder: canon_root.display().to_string(),
         cloud_provider: provider,
-        token_fingerprint_prefix: existing
-            .as_ref()
-            .filter(|e| e.room_key == clean_key)
-            .and_then(|e| e.token_fingerprint_prefix.clone()),
-        last_sync_at: existing
-            .as_ref()
-            .filter(|e| e.room_key == clean_key)
-            .and_then(|e| e.last_sync_at.clone()),
-        last_log_path: existing
-            .as_ref()
-            .filter(|e| e.room_key == clean_key)
-            .and_then(|e| e.last_log_path.clone()),
+        token_fingerprint_prefix: if same_binding {
+            existing.as_ref().and_then(|e| e.token_fingerprint_prefix.clone())
+        } else {
+            None
+        },
+        last_sync_at: if same_binding {
+            existing.as_ref().and_then(|e| e.last_sync_at.clone())
+        } else {
+            None
+        },
+        last_log_path: if same_binding {
+            existing.as_ref().and_then(|e| e.last_log_path.clone())
+        } else {
+            None
+        },
         updated_at: now_iso,
     };
     save_sync_config_at(&cfg_path, &cfg)?;
-    let token_ready = has_sync_token(&KeyringStore, &cfg.room_key)?;
+    let token_ready = has_sync_token_for_origin(&KeyringStore, &cfg.room_key, &cfg.room_origin)?;
     Ok(json!({
         "configured": true,
         "config": cfg,
@@ -1378,16 +1458,17 @@ pub fn legallas_sync_set_token<R: Runtime>(
 ) -> Result<Value, String> {
     require_main_window_label(window.label())?;
     let clean_key = validate_sync_room_key(&room_key)?;
-    let fp = store_sync_token(&KeyringStore, &clean_key, &token)?;
     let cfg_path = default_config_path(&app)?;
-    if let Some(mut cfg) = load_sync_config_at(&cfg_path)?
-        && cfg.room_key == clean_key
-    {
-        let (_, now_iso) = now_utc();
-        cfg.token_fingerprint_prefix = Some(fp.clone());
-        cfg.updated_at = now_iso;
-        save_sync_config_at(&cfg_path, &cfg)?;
+    let mut cfg = load_sync_config_at(&cfg_path)?
+        .ok_or_else(|| String::from("Save sync config with your buyer room origin before storing a scoped sync token"))?;
+    if cfg.room_key != clean_key {
+        return Err(String::from("Room key does not match the saved sync config"));
     }
+    let fp = store_sync_token_for_origin(&KeyringStore, &clean_key, &cfg.room_origin, &token)?;
+    let (_, now_iso) = now_utc();
+    cfg.token_fingerprint_prefix = Some(fp.clone());
+    cfg.updated_at = now_iso;
+    save_sync_config_at(&cfg_path, &cfg)?;
     Ok(json!({
         "saved": true,
         "roomKey": clean_key,
@@ -1397,11 +1478,19 @@ pub fn legallas_sync_set_token<R: Runtime>(
 
 #[tauri::command]
 pub fn legallas_sync_has_token<R: Runtime>(
+    app: AppHandle<R>,
     window: WebviewWindow<R>,
     room_key: String,
 ) -> Result<bool, String> {
     require_main_window_label(window.label())?;
-    has_sync_token(&KeyringStore, &room_key)
+    let cfg_path = default_config_path(&app)?;
+    let Some(cfg) = load_sync_config_at(&cfg_path)? else {
+        return Ok(false);
+    };
+    if cfg.room_key != validate_sync_room_key(&room_key)? {
+        return Ok(false);
+    }
+    has_sync_token_for_origin(&KeyringStore, &cfg.room_key, &cfg.room_origin)
 }
 
 #[tauri::command]
@@ -1412,16 +1501,17 @@ pub fn legallas_sync_delete_token<R: Runtime>(
 ) -> Result<Value, String> {
     require_main_window_label(window.label())?;
     let clean_key = validate_sync_room_key(&room_key)?;
-    delete_sync_token(&KeyringStore, &clean_key)?;
     let cfg_path = default_config_path(&app)?;
     if let Some(mut cfg) = load_sync_config_at(&cfg_path)?
         && cfg.room_key == clean_key
     {
+        delete_sync_token_for_origin(&KeyringStore, &clean_key, &cfg.room_origin)?;
         let (_, now_iso) = now_utc();
         cfg.token_fingerprint_prefix = None;
         cfg.updated_at = now_iso;
         save_sync_config_at(&cfg_path, &cfg)?;
     }
+    delete_sync_token(&KeyringStore, &clean_key)?;
     Ok(json!({ "deleted": true, "roomKey": clean_key }))
 }
 
@@ -1434,24 +1524,44 @@ pub fn legallas_sync_migrate_token<R: Runtime>(
     expected_fingerprint_prefix: Option<String>,
 ) -> Result<Value, String> {
     require_main_window_label(window.label())?;
-    let migrated = migrate_sync_token(
-        &KeyringStore,
-        &from_room_key,
-        &to_room_key,
-        expected_fingerprint_prefix.as_deref(),
-    )?;
-    if migrated {
-        let to_clean = validate_sync_room_key(&to_room_key)?;
-        let cfg_path = default_config_path(&app)?;
-        if let Some(mut cfg) = load_sync_config_at(&cfg_path)?
-            && cfg.room_key == to_clean
-            && let Some(tok) = get_sync_token_zeroized(&KeyringStore, &to_clean)?
-        {
-            let (_, now_iso) = now_utc();
-            cfg.token_fingerprint_prefix = Some(token_fingerprint_prefix(&tok));
-            cfg.updated_at = now_iso;
-            save_sync_config_at(&cfg_path, &cfg)?;
+    let cfg_path = default_config_path(&app)?;
+    let mut cfg = load_sync_config_at(&cfg_path)?
+        .ok_or_else(|| String::from("Save sync config before migrating a scoped sync token"))?;
+    let to_clean = validate_sync_room_key(&to_room_key)?;
+    if cfg.room_key != to_clean {
+        return Err(String::from("Destination room key must match the saved sync config"));
+    }
+    // Migrate only within the same buyer room origin (prevents cross-room token leakage).
+    let from_slot = sync_token_origin_slot(&from_room_key, &cfg.room_origin)?;
+    let to_slot = sync_token_origin_slot(&to_clean, &cfg.room_origin)?;
+    let migrated = if from_slot == to_slot {
+        has_sync_token_for_origin(&KeyringStore, &to_clean, &cfg.room_origin)?
+    } else if let Some(tok) = KeyringStore
+        .get(APP_IDENTIFIER, &from_slot)
+        .map_err(|e| e.to_string())?
+        .map(Zeroizing::new)
+        && validate_sync_bearer_token(&tok).is_ok()
+    {
+        let fp_ok = match expected_fingerprint_prefix.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            Some(expected) => token_fingerprint_prefix(&tok).eq_ignore_ascii_case(expected),
+            None => true,
+        };
+        if fp_ok {
+            KeyringStore
+                .set(APP_IDENTIFIER, &to_slot, &tok)
+                .map_err(|e| e.to_string())?;
+            true
+        } else {
+            false
         }
+    } else {
+        false
+    };
+    if migrated && let Some(tok) = get_sync_token_for_origin_zeroized(&KeyringStore, &to_clean, &cfg.room_origin)? {
+        let (_, now_iso) = now_utc();
+        cfg.token_fingerprint_prefix = Some(token_fingerprint_prefix(&tok));
+        cfg.updated_at = now_iso;
+        save_sync_config_at(&cfg_path, &cfg)?;
     }
     Ok(json!({ "migrated": migrated }))
 }
@@ -1465,7 +1575,7 @@ pub fn legallas_sync_status<R: Runtime>(
     let cfg_path = default_config_path(&app)?;
     let cfg = load_sync_config_at(&cfg_path)?;
     let token_ready = match cfg.as_ref() {
-        Some(c) => has_sync_token(&KeyringStore, &c.room_key).unwrap_or(false),
+        Some(c) => has_sync_token_for_origin(&KeyringStore, &c.room_key, &c.room_origin).unwrap_or(false),
         None => false,
     };
     let logs_dir = default_logs_dir(&app)?;
@@ -1651,6 +1761,12 @@ mod tests {
         delete_sync_token(&store, "acme-room").unwrap();
         assert!(!has_sync_token(&store, "acme-room").unwrap());
         assert!(has_sync_token(&store, "acme-v2").unwrap());
+
+        // Origin-bound slots must isolate identical room keys across distinct room origins.
+        store_sync_token_for_origin(&store, "acme-room", "https://room-a.acmelegal.org", valid_tok)
+            .unwrap();
+        assert!(has_sync_token_for_origin(&store, "acme-room", "https://room-a.acmelegal.org").unwrap());
+        assert!(!has_sync_token_for_origin(&store, "acme-room", "https://room-b.acmelegal.org").unwrap());
     }
 
     #[test]

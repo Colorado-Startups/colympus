@@ -274,12 +274,12 @@ pub const AI_CLIENT_TARGETS: &[AiClientTarget] = &[
     AiClientTarget {
         id: "github-copilot",
         name: "GitHub Copilot",
-        format: AiConfigFormat::Json,
-        kind: AiRemoteConfigKind::VscodeServers,
-        darwin_rel: Some(".vscode/mcp.json"),
-        linux_rel: Some(".vscode/mcp.json"),
-        win_rel: Some(".vscode/mcp.json"),
-        portal_label: None,
+        format: AiConfigFormat::Portal,
+        kind: AiRemoteConfigKind::Portal,
+        darwin_rel: None,
+        linux_rel: None,
+        win_rel: None,
+        portal_label: Some(".vscode/mcp.json (workspace)"),
     },
     AiClientTarget {
         id: "m365-copilot",
@@ -325,6 +325,29 @@ pub fn resolve_target_path(target: &AiClientTarget, home: &Path) -> Option<PathB
     } else {
         target.linux_rel
     }?;
+    // Honor XDG_CONFIG_HOME / XDG_DATA_HOME on Linux when set to an absolute path.
+    if cfg!(not(any(target_os = "macos", target_os = "windows"))) {
+        if let Some(rest) = rel.strip_prefix(".config/")
+            && let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from)
+            && xdg.is_absolute()
+        {
+            let mut p = xdg;
+            for seg in rest.split('/') {
+                p.push(seg);
+            }
+            return Some(p);
+        }
+        if let Some(rest) = rel.strip_prefix(".local/share/")
+            && let Some(xdg) = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from)
+            && xdg.is_absolute()
+        {
+            let mut p = xdg;
+            for seg in rest.split('/') {
+                p.push(seg);
+            }
+            return Some(p);
+        }
+    }
     let mut path = home.to_path_buf();
     for seg in rel.split('/') {
         path.push(seg);
@@ -389,6 +412,93 @@ fn unquote_toml_or_yaml(raw: &str) -> String {
     }
 }
 
+/// Strips JSONC `//` line comments, `/* ... */` block comments, and trailing commas outside strings.
+pub fn parse_jsonc(raw: &str) -> Result<Value, String> {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0usize;
+    let mut in_str = false;
+    let mut esc = false;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if in_str {
+            out.push(b);
+            if esc {
+                esc = false;
+            } else if b == b'\\' {
+                esc = true;
+            } else if b == b'"' {
+                in_str = false;
+            }
+            i += 1;
+            continue;
+        }
+        if b == b'"' {
+            in_str = true;
+            out.push(b);
+            i += 1;
+            continue;
+        }
+        if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+            i += 2;
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+            i += 2;
+            while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                i += 1;
+            }
+            i = (i + 2).min(bytes.len());
+            continue;
+        }
+        out.push(b);
+        i += 1;
+    }
+    // Remove trailing commas immediately before '}' or ']' outside strings.
+    let mut clean = Vec::with_capacity(out.len());
+    let mut j = 0usize;
+    in_str = false;
+    esc = false;
+    while j < out.len() {
+        let b = out[j];
+        if in_str {
+            clean.push(b);
+            if esc {
+                esc = false;
+            } else if b == b'\\' {
+                esc = true;
+            } else if b == b'"' {
+                in_str = false;
+            }
+            j += 1;
+            continue;
+        }
+        if b == b'"' {
+            in_str = true;
+            clean.push(b);
+            j += 1;
+            continue;
+        }
+        if b == b',' {
+            let mut k = j + 1;
+            while k < out.len() && matches!(out[k], b' ' | b'\t' | b'\r' | b'\n') {
+                k += 1;
+            }
+            if k < out.len() && matches!(out[k], b'}' | b']') {
+                j += 1;
+                continue;
+            }
+        }
+        clean.push(b);
+        j += 1;
+    }
+    let text = std::str::from_utf8(&clean).map_err(|e| format!("Invalid UTF-8 in JSONC: {e}"))?;
+    serde_json::from_str(text).map_err(|e| format!("Existing JSON config is invalid: {e}"))
+}
+
 /// Extracts a previously wired MCP URL for `slug` from existing config text, if present.
 pub fn extract_existing_endpoint_url(
     target: &AiClientTarget,
@@ -398,7 +508,7 @@ pub fn extract_existing_endpoint_url(
     match target.format {
         AiConfigFormat::Portal => None,
         AiConfigFormat::Json => {
-            let root: Value = serde_json::from_str(existing).ok()?;
+            let root: Value = parse_jsonc(existing).ok()?;
             let (root_path, _) = json_root_and_entry(target.kind, "", false);
             let mut cursor = &root;
             for key in root_path {
@@ -683,8 +793,7 @@ pub fn render_next_client_config(
         AiConfigFormat::Toml => Ok(upsert_toml_config(target.kind, existing, slug, url)),
         AiConfigFormat::Json => {
             let mut root: Value = match existing.filter(|s| !s.trim().is_empty()) {
-                Some(raw) => serde_json::from_str(raw)
-                    .map_err(|e| format!("Existing JSON config is invalid: {e}"))?,
+                Some(raw) => parse_jsonc(raw)?,
                 None => json!({}),
             };
             let root_obj = root
@@ -998,7 +1107,7 @@ mod tests {
                 .iter()
                 .filter(|c| c.format == AiConfigFormat::Portal)
                 .count(),
-            2
+            3
         );
     }
 
@@ -1064,6 +1173,21 @@ mod tests {
             extract_existing_endpoint_url(vibe_target, &vibe_sample, "legallas").as_deref(),
             Some(url_a)
         );
+
+        // Zed JSONC settings.json with comments and trailing commas round-trips cleanly.
+        let zed_target = find_client_target("zed").unwrap();
+        let zed_path = dir.join("zed.json");
+        fs::write(
+            &zed_path,
+            format!(
+                "{{\n  // Default Zed comment\n  \"context_servers\": {{\n    \"legallas\": {{ \"source\": \"custom\", \"url\": \"{url_a}\", }},\n  }},\n}}\n"
+            ),
+        )
+        .unwrap();
+        assert!(wire_client_config_at(zed_target, &zed_path, "legallas", url_b, false).is_err());
+        wire_client_config_at(zed_target, &zed_path, "legallas", url_b, true).unwrap();
+        let zed_json: Value = serde_json::from_str(&fs::read_to_string(&zed_path).unwrap()).unwrap();
+        assert_eq!(zed_json["context_servers"]["legallas"]["url"], url_b);
 
         #[cfg(unix)]
         {
