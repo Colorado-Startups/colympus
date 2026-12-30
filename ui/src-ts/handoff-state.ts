@@ -96,3 +96,42 @@ export function restoreRecalledHandoffDraft(
     summary: draft.summary,
   };
 }
+
+export function stageCompositionHandoffDraft(
+  state: HandoffDraftState,
+  suggestion: { readonly from: string; readonly to: string; readonly summary: string },
+  currentTarget: string,
+  currentSummary: string,
+): { activeSlug: string; to: string; summary: string; preservedDraft: RecalledHandoffDraft | null } {
+  const existingSaved = state.handoffDraftsBySlug.get(suggestion.from);
+  const trimmedCurrent = currentSummary.trim();
+  const occupiedSummary = trimmedCurrent || existingSaved?.summary.trim() || '';
+  const occupiedTarget = trimmedCurrent
+    ? currentTarget.trim()
+    : (existingSaved?.to.trim() ?? currentTarget.trim());
+  const nextSummary = suggestion.summary.trim();
+
+  let preservedDraft: RecalledHandoffDraft | null = null;
+  if (
+    occupiedSummary &&
+    occupiedTarget &&
+    suggestion.from !== occupiedTarget &&
+    (occupiedTarget !== suggestion.to || occupiedSummary !== nextSummary)
+  ) {
+    preservedDraft = {
+      id: `handoff-draft-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      from: suggestion.from,
+      to: occupiedTarget,
+      summary: occupiedSummary,
+    };
+    state.recalledDrafts.unshift(preservedDraft);
+  }
+
+  saveCharacterHandoffDraft(state, suggestion.from, suggestion.to, suggestion.summary);
+  return {
+    activeSlug: suggestion.from,
+    to: suggestion.to,
+    summary: suggestion.summary,
+    preservedDraft,
+  };
+}

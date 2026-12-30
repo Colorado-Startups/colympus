@@ -13,6 +13,7 @@ import {
   createHandoffDraftState,
   restoreRecalledHandoffDraft,
   saveCharacterHandoffDraft,
+  stageCompositionHandoffDraft,
 } from './handoff-state.ts';
 import {
   createColympusRoster,
@@ -303,6 +304,7 @@ async function boot(): Promise<void> {
     ipc,
     nativeBridge: legallasNativeBridge,
     bundlesConfigured: legallasBundlesConfigured,
+    nativeOAuthEnabled: !hasStoreAdapter,
     onMcpUrlReady: (mcpUrl) => {
       const valid = validatePersistedMcpUrl(mcpUrl);
       if (!valid) return;
@@ -458,10 +460,16 @@ async function boot(): Promise<void> {
 
   const handleAcceptCompositionSuggestion = (suggestion: CompositionHandoffSuggestion): void => {
     switchActiveCharacter(suggestion.from);
-    if (Array.from(handoffSelect.options).some((o) => o.value === suggestion.to)) {
-      handoffSelect.value = suggestion.to;
+    const staged = stageCompositionHandoffDraft(
+      draftState,
+      suggestion,
+      handoffSelect.value,
+      handoffSummary.value,
+    );
+    if (Array.from(handoffSelect.options).some((o) => o.value === staged.to)) {
+      handoffSelect.value = staged.to;
     }
-    handoffSummary.value = suggestion.summary;
+    handoffSummary.value = staged.summary;
     saveCharacterHandoffDraft(draftState, activeSlug, handoffSelect.value, handoffSummary.value);
     compositionSuggestions = compositionSuggestions.filter((item) => item.id !== suggestion.id);
     persistHandoffs();
@@ -574,6 +582,7 @@ async function boot(): Promise<void> {
   const creativeTerrace = createCreativeTerraceController({
     container: creativeTerraceEl,
     ipc,
+    nativeOAuthEnabled: !hasStoreAdapter,
   });
 
   const compositionLinker = createCompositionLinkerController({

@@ -713,3 +713,117 @@ test('Sample Mode awards 0 XP across all 32 Hero Agent quests', () => {
   assert.equal(attempt.awarded, false);
   assert.equal(attempt.snapshot.earnedXp, 0);
 });
+
+test('Creative Terrace hides and disables native OAuth actions when __COLYMPUS_STORE_ADAPTER__ is present', async () => {
+  const prevDoc = globalThis.document;
+  const prevWin = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  let cfConnectCalls = 0;
+  let hfConnectCalls = 0;
+
+  try {
+    const fakeDoc = {
+      createElement: (tag: string) => new FakeEl(tag),
+    };
+    Object.defineProperty(globalThis, 'document', { value: fakeDoc, configurable: true });
+    Object.defineProperty(globalThis, 'window', {
+      value: { __COLYMPUS_STORE_ADAPTER__: { mount: async () => null } },
+      configurable: true,
+    });
+
+    const magelin = ROSTER_MANIFEST.characters.find((c) => c.slug === 'magelin')!;
+    const stubIpc = {
+      cfConnect: async () => {
+        cfConnectCalls += 1;
+        return true;
+      },
+      hfConnect: async () => {
+        hfConnectCalls += 1;
+        return true;
+      },
+    } as unknown as CharacterKitIpc;
+
+    const rootEl = new FakeEl('section');
+    let readyProxyUrl = '';
+    const controller = createCreativeTerraceController({
+      container: rootEl as unknown as HTMLElement,
+      ipc: stubIpc,
+      cfProxyBundleConfigured: true,
+      onProxyUrlReady: (url) => {
+        readyProxyUrl = url;
+      },
+    });
+    controller.render(magelin);
+
+    for (const id of ['ctCfConnectBtn', 'ctCfDisconnectBtn', 'ctCfDeployProxyBtn']) {
+      const btn = rootEl.findById(id)!;
+      assert.ok(btn, `missing ${id}`);
+      assert.equal(btn.hidden, true, `${id} must be hidden in sandboxed mode`);
+      assert.equal(btn.disabled, true, `${id} must be disabled in sandboxed mode`);
+    }
+    const cfGuidance = rootEl.findById('ctCfStoreGuidance');
+    assert.ok(cfGuidance);
+    assert.match(cfGuidance.textContent, /HTTPS Remote \/mcp/);
+
+    rootEl.findById('ctCfConnectBtn')!.dispatch('click');
+    await flushAsync();
+    assert.equal(cfConnectCalls, 0);
+
+    // Existing proxy URL input remains usable without loopback OAuth.
+    const urlInput = rootEl.findById('ctCfProxyUrlInput')!;
+    urlInput.value = 'https://proxy.example.workers.dev';
+    urlInput.dispatch('input');
+    rootEl.findById('ctCfSaveProxyUrlBtn')!.dispatch('click');
+    assert.equal(readyProxyUrl, 'https://proxy.example.workers.dev/');
+
+    // Switch to Step 2 and check Hugging Face gating.
+    rootEl.findById('ctGoStep2Btn')!.dispatch('click');
+    for (const id of [
+      'ctHfConnectBtn',
+      'ctHfRefreshBtn',
+      'ctHfDisconnectBtn',
+      'ctHfCheckGatedBtn',
+      'ctHfDeployBtn',
+    ]) {
+      const btn = rootEl.findById(id)!;
+      assert.ok(btn, `missing ${id}`);
+      assert.equal(btn.hidden, true, `${id} must be hidden in sandboxed mode`);
+      assert.equal(btn.disabled, true, `${id} must be disabled in sandboxed mode`);
+    }
+    const hfGuidance = rootEl.findById('ctHfStoreGuidance');
+    assert.ok(hfGuidance);
+    assert.match(hfGuidance.textContent, /HTTPS Remote \/mcp/);
+
+    rootEl.findById('ctHfConnectBtn')!.dispatch('click');
+    await flushAsync();
+    assert.equal(hfConnectCalls, 0);
+
+    // Explicit nativeOAuthEnabled: false without onProxyUrlReady hides the dead proxy URL input too.
+    Object.defineProperty(globalThis, 'window', { value: {}, configurable: true });
+    const explicitRoot = new FakeEl('section');
+    const explicitCtrl = createCreativeTerraceController({
+      container: explicitRoot as unknown as HTMLElement,
+      ipc: stubIpc,
+      nativeOAuthEnabled: false,
+    });
+    explicitCtrl.render(magelin);
+    assert.equal(explicitRoot.findById('ctCfConnectBtn')!.hidden, true);
+    assert.equal(explicitRoot.findById('ctCfConnectBtn')!.disabled, true);
+    assert.equal(explicitRoot.findById('ctCfProxyUrlInput'), undefined);
+    assert.equal(explicitRoot.findById('ctCfSaveProxyUrlBtn'), undefined);
+    const explicitGuidance = explicitRoot.findById('ctCfStoreGuidance');
+    assert.ok(explicitGuidance);
+    assert.match(explicitGuidance.textContent, /HTTPS Remote \/mcp/);
+    assert.equal(explicitGuidance.textContent.includes('paste its HTTPS proxy URL below'), false);
+  } finally {
+    if (prevDoc === undefined) {
+      delete (globalThis as { document?: Document }).document;
+    } else {
+      Object.defineProperty(globalThis, 'document', { value: prevDoc, configurable: true });
+    }
+    if (prevWin) {
+      Object.defineProperty(globalThis, 'window', prevWin);
+    } else {
+      delete (globalThis as { window?: Window }).window;
+    }
+  }
+});

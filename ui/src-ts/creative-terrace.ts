@@ -504,6 +504,7 @@ export interface CreativeTerraceControllerOptions {
   container: HTMLElement | null;
   ipc?: CharacterKitIpc | null;
   cfProxyBundleConfigured?: boolean;
+  nativeOAuthEnabled?: boolean;
   onProxyUrlReady?: (proxyUrl: string) => void;
 }
 
@@ -513,6 +514,10 @@ export function createCreativeTerraceController(
   const { container, onProxyUrlReady } = opts;
   const ipc = opts.ipc ?? null;
   const cfProxyBundleConfigured = Boolean(opts.cfProxyBundleConfigured);
+  const nativeOAuthEnabled =
+    opts.nativeOAuthEnabled ??
+    (typeof window === 'undefined' ? true : !window.__COLYMPUS_STORE_ADAPTER__);
+  const canUseNativeOAuth = Boolean(ipc && nativeOAuthEnabled);
 
   let activeCharacter: UiCharacter | null = null;
   let activeStep = 0;
@@ -540,9 +545,11 @@ export function createCreativeTerraceController(
   let activeCrusoeStep = 0;
 
   let statusKind: 'info' | 'ok' | 'warn' | 'danger' = 'info';
-  let statusMessage = ipc
-    ? 'Step 1: Connect Cloudflare (PKCE), then Step 2: Connect Hugging Face for your $0/mo unified ZeroGPU Space.'
-    : 'Browser preview mode: 2-step Cloudflare + Hugging Face ZeroGPU plan active ($0/mo idle). Open the desktop app for native PKCE OAuth and Wax Seal deploys.';
+  let statusMessage = !nativeOAuthEnabled
+    ? 'Sandboxed build: native loopback OAuth is disabled. Deploy your Worker proxy or ZeroGPU Space via CLI and connect with an HTTPS Remote /mcp or proxy URL.'
+    : ipc
+      ? 'Step 1: Connect Cloudflare (PKCE), then Step 2: Connect Hugging Face for your $0/mo unified ZeroGPU Space.'
+      : 'Browser preview mode: 2-step Cloudflare + Hugging Face ZeroGPU plan active ($0/mo idle). Open the desktop app for native PKCE OAuth and Wax Seal deploys.';
 
   const setStatus = (kind: 'info' | 'ok' | 'warn' | 'danger', message: string): void => {
     statusKind = kind;
@@ -603,13 +610,26 @@ export function createCreativeTerraceController(
       );
     }
 
+    if (!nativeOAuthEnabled) {
+      const guidance = makeEl(
+        'p',
+        'consent-copy',
+        onProxyUrlReady
+          ? 'Native Cloudflare PKCE OAuth is unavailable in this sandboxed build. Deploy your proxy Worker externally via CLI and paste its HTTPS proxy URL below, or use an HTTPS Remote /mcp URL in the Setup Wizard.'
+          : 'Native Cloudflare PKCE OAuth is unavailable in this sandboxed build. Deploy your proxy Worker externally via CLI and connect using its HTTPS Remote /mcp URL in the Setup Wizard.',
+      );
+      guidance.id = 'ctCfStoreGuidance';
+      pane.appendChild(guidance);
+    }
+
     const actions = makeEl('div', 'terrace-actions');
     const connectBtn = makeEl('button', 'btn btn-primary', 'Connect Cloudflare (PKCE)');
     connectBtn.type = 'button';
     connectBtn.id = 'ctCfConnectBtn';
-    connectBtn.disabled = !ipc || busy;
+    connectBtn.hidden = !nativeOAuthEnabled;
+    connectBtn.disabled = !canUseNativeOAuth || busy;
     connectBtn.addEventListener('click', () => {
-      if (!ipc) return;
+      if (!canUseNativeOAuth || !ipc) return;
       void (async () => {
         busy = true;
         setStatus('info', 'Waiting for Cloudflare browser PKCE sign-in...');
@@ -643,9 +663,10 @@ export function createCreativeTerraceController(
     const disconnectBtn = makeEl('button', 'btn btn-ghost', 'Revoke Setup Token');
     disconnectBtn.type = 'button';
     disconnectBtn.id = 'ctCfDisconnectBtn';
-    disconnectBtn.disabled = !ipc || busy || !cfConnected;
+    disconnectBtn.hidden = !nativeOAuthEnabled;
+    disconnectBtn.disabled = !canUseNativeOAuth || busy || !cfConnected;
     disconnectBtn.addEventListener('click', () => {
-      if (!ipc) return;
+      if (!canUseNativeOAuth || !ipc) return;
       void (async () => {
         busy = true;
         try {
@@ -698,6 +719,7 @@ export function createCreativeTerraceController(
     const deployBtn = makeEl('button', 'btn btn-secondary', 'Deploy Worker Proxy (Wax Seal)');
     deployBtn.type = 'button';
     deployBtn.id = 'ctCfDeployProxyBtn';
+    deployBtn.hidden = !nativeOAuthEnabled;
 
     const planPre = makeEl('pre', 'code-snippet', '');
     planPre.id = 'ctCfPlanPreview';
@@ -711,7 +733,7 @@ export function createCreativeTerraceController(
           bundleKey: cfProxyBundleConfigured ? 'creative_proxy' : null,
         });
         planPre.textContent = JSON.stringify(req, null, 2);
-        deployBtn.disabled = !ipc || busy || !cfConnected || !cfProxyBundleConfigured;
+        deployBtn.disabled = !canUseNativeOAuth || busy || !cfConnected || !cfProxyBundleConfigured;
       } catch (err) {
         planPre.textContent = err instanceof Error ? err.message : String(err);
         deployBtn.disabled = true;
@@ -728,7 +750,7 @@ export function createCreativeTerraceController(
     });
 
     deployBtn.addEventListener('click', () => {
-      if (!ipc || !cfConnected || !cfProxyBundleConfigured || busy) return;
+      if (!canUseNativeOAuth || !ipc || !cfConnected || !cfProxyBundleConfigured || busy) return;
       let freshReq: ReturnType<typeof buildCfProxyDeployRequest>;
       try {
         const cleanScript = validateWorkerScriptName(cfScriptName || DEFAULT_CF_PROXY_SCRIPT_NAME);
@@ -774,35 +796,37 @@ export function createCreativeTerraceController(
     deployActions.append(deployBtn, nextBtn);
     pane.appendChild(deployActions);
 
-    const urlField = makeEl('label', 'terrace-field');
-    urlField.appendChild(makeEl('span', undefined, 'Existing Proxy Worker HTTPS URL (optional, if deployed via CLI)'));
-    const urlRow = makeEl('div', 'terrace-actions');
-    const urlInput = makeEl('input', 'input');
-    urlInput.type = 'url';
-    urlInput.id = 'ctCfProxyUrlInput';
-    urlInput.value = cfProxyUrlInputVal;
-    urlInput.placeholder = 'https://colympus-creative-proxy.your-subdomain.workers.dev';
-    urlInput.addEventListener('input', () => {
-      cfProxyUrlInputVal = urlInput.value;
-    });
-    const saveUrlBtn = makeEl('button', 'btn btn-ghost', 'Use Proxy URL');
-    saveUrlBtn.type = 'button';
-    saveUrlBtn.id = 'ctCfSaveProxyUrlBtn';
-    saveUrlBtn.addEventListener('click', () => {
-      const valid = validateProxyUrl(cfProxyUrlInputVal);
-      if (!valid) {
-        setStatus('warn', 'Enter a valid https:// Worker proxy URL with no embedded credentials.');
-      } else {
-        cfProxyUrl = valid;
-        cfProxyUrlInputVal = valid;
-        onProxyUrlReady?.(valid);
-        setStatus('ok', `Using Cloudflare Worker proxy ${valid}.`);
-      }
-      rerender();
-    });
-    urlRow.append(urlInput, saveUrlBtn);
-    urlField.appendChild(urlRow);
-    pane.appendChild(urlField);
+    if (nativeOAuthEnabled || onProxyUrlReady) {
+      const urlField = makeEl('label', 'terrace-field');
+      urlField.appendChild(makeEl('span', undefined, 'Existing Proxy Worker HTTPS URL (optional, if deployed via CLI)'));
+      const urlRow = makeEl('div', 'terrace-actions');
+      const urlInput = makeEl('input', 'input');
+      urlInput.type = 'url';
+      urlInput.id = 'ctCfProxyUrlInput';
+      urlInput.value = cfProxyUrlInputVal;
+      urlInput.placeholder = 'https://colympus-creative-proxy.your-subdomain.workers.dev';
+      urlInput.addEventListener('input', () => {
+        cfProxyUrlInputVal = urlInput.value;
+      });
+      const saveUrlBtn = makeEl('button', 'btn btn-ghost', 'Use Proxy URL');
+      saveUrlBtn.type = 'button';
+      saveUrlBtn.id = 'ctCfSaveProxyUrlBtn';
+      saveUrlBtn.addEventListener('click', () => {
+        const valid = validateProxyUrl(cfProxyUrlInputVal);
+        if (!valid) {
+          setStatus('warn', 'Enter a valid https:// Worker proxy URL with no embedded credentials.');
+        } else {
+          cfProxyUrl = valid;
+          cfProxyUrlInputVal = valid;
+          onProxyUrlReady?.(valid);
+          setStatus('ok', `Using Cloudflare Worker proxy ${valid}.`);
+        }
+        rerender();
+      });
+      urlRow.append(urlInput, saveUrlBtn);
+      urlField.appendChild(urlRow);
+      pane.appendChild(urlField);
+    }
 
     if (cfProxyUrl) {
       pane.appendChild(makeEl('p', 'terrace-status', `Active proxy: ${cfProxyUrl}`));
@@ -824,13 +848,24 @@ export function createCreativeTerraceController(
       makeEl('p', 'consent-copy', step.detail),
     );
 
+    if (!nativeOAuthEnabled) {
+      const guidance = makeEl(
+        'p',
+        'consent-copy',
+        'Native Hugging Face PKCE OAuth is unavailable in this sandboxed build. Deploy your ZeroGPU Space on huggingface.co or via CLI, then connect using its HTTPS Remote /mcp URL in the Setup Wizard.',
+      );
+      guidance.id = 'ctHfStoreGuidance';
+      pane.appendChild(guidance);
+    }
+
     const actions = makeEl('div', 'terrace-actions');
     const connectBtn = makeEl('button', 'btn btn-primary', 'Connect Hugging Face (PKCE)');
     connectBtn.type = 'button';
     connectBtn.id = 'ctHfConnectBtn';
-    connectBtn.disabled = !ipc || busy;
+    connectBtn.hidden = !nativeOAuthEnabled;
+    connectBtn.disabled = !canUseNativeOAuth || busy;
     connectBtn.addEventListener('click', () => {
-      if (!ipc) return;
+      if (!canUseNativeOAuth || !ipc) return;
       void (async () => {
         busy = true;
         setStatus('info', 'Waiting for Hugging Face browser PKCE sign-in...');
@@ -863,9 +898,10 @@ export function createCreativeTerraceController(
     const refreshBtn = makeEl('button', 'btn btn-secondary', 'Refresh Account Check');
     refreshBtn.type = 'button';
     refreshBtn.id = 'ctHfRefreshBtn';
-    refreshBtn.disabled = !ipc || busy || !hfConnected;
+    refreshBtn.hidden = !nativeOAuthEnabled;
+    refreshBtn.disabled = !canUseNativeOAuth || busy || !hfConnected;
     refreshBtn.addEventListener('click', () => {
-      if (!ipc) return;
+      if (!canUseNativeOAuth || !ipc) return;
       void (async () => {
         busy = true;
         rerender();
@@ -883,9 +919,10 @@ export function createCreativeTerraceController(
     const disconnectBtn = makeEl('button', 'btn btn-ghost', 'Disconnect Hugging Face');
     disconnectBtn.type = 'button';
     disconnectBtn.id = 'ctHfDisconnectBtn';
-    disconnectBtn.disabled = !ipc || busy || !hfConnected;
+    disconnectBtn.hidden = !nativeOAuthEnabled;
+    disconnectBtn.disabled = !canUseNativeOAuth || busy || !hfConnected;
     disconnectBtn.addEventListener('click', () => {
-      if (!ipc) return;
+      if (!canUseNativeOAuth || !ipc) return;
       void (async () => {
         busy = true;
         try {
@@ -940,9 +977,10 @@ export function createCreativeTerraceController(
     const gatedBtn = makeEl('button', 'btn btn-ghost', 'Check Gated Models (5 Agents)');
     gatedBtn.type = 'button';
     gatedBtn.id = 'ctHfCheckGatedBtn';
-    gatedBtn.disabled = !ipc || busy || !hfConnected;
+    gatedBtn.hidden = !nativeOAuthEnabled;
+    gatedBtn.disabled = !canUseNativeOAuth || busy || !hfConnected;
     gatedBtn.addEventListener('click', () => {
-      if (!ipc) return;
+      if (!canUseNativeOAuth || !ipc) return;
       void (async () => {
         busy = true;
         setStatus('info', 'Checking gated model access via native Hugging Face bridge...');
@@ -1052,6 +1090,7 @@ export function createCreativeTerraceController(
     const deployBtn = makeEl('button', 'btn btn-primary', 'Deploy Unified ZeroGPU Space (Wax Seal)');
     deployBtn.type = 'button';
     deployBtn.id = 'ctHfDeployBtn';
+    deployBtn.hidden = !nativeOAuthEnabled;
 
     const planPre = makeEl('pre', 'code-snippet', '');
     planPre.id = 'ctHfPlanPreview';
@@ -1081,7 +1120,7 @@ export function createCreativeTerraceController(
           null,
           2,
         );
-        deployBtn.disabled = !ipc || busy || !hfConnected || !hfAssessment?.eligible;
+        deployBtn.disabled = !canUseNativeOAuth || busy || !hfConnected || !hfAssessment?.eligible;
       } catch (err) {
         planPre.textContent = err instanceof Error ? err.message : String(err);
         deployBtn.disabled = true;
@@ -1098,7 +1137,7 @@ export function createCreativeTerraceController(
     });
 
     deployBtn.addEventListener('click', () => {
-      if (!ipc || busy || !hfConnected || !hfAssessment?.eligible) return;
+      if (!canUseNativeOAuth || !ipc || busy || !hfConnected || !hfAssessment?.eligible) return;
       let cleanSpaceName: string;
       let createReq: ReturnType<typeof buildHfCreateSpaceRequest>;
       try {
