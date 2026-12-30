@@ -28,6 +28,7 @@
     "typecheck": "tsc --noEmit",
     "typecheck:worker": "tsc -p worker/tsconfig.json --noEmit",
     "build:ui": "node scripts/build-ui.ts",
+    "generate:ai-clients": "node scripts/generate-ai-clients.ts",
     "prepare": "npm run build:ui",
     "prepack": "npm run build:ui",
     "test:worker": "vitest run --config worker/vitest.config.ts",

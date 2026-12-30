@@ -1,5 +1,6 @@
 //! Open-source Linux desktop shell for Colympus (AlwaysUnlocked at $0).
 
+mod ai_clients_generated;
 pub mod ai_connect;
 pub mod folder_sync;
 pub mod hermes;
