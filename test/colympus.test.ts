@@ -3607,3 +3607,568 @@ test('Legallas room wizard refreshKeychainStatus clears cached keys and re-queri
     }
   }
 });
+
+function findFakeElements(root: FakeElement, predicate: (el: FakeElement) => boolean): FakeElement[] {
+  const out: FakeElement[] = [];
+  if (predicate(root)) out.push(root);
+  for (const child of root.children) {
+    out.push(...findFakeElements(child, predicate));
+  }
+  return out;
+}
+
+test('roster Webseidon CO-1 composition defaults align with CK-3 domain boundaries and existing slugs', async () => {
+  const { NON_DUPLICATING_DOMAIN_API_BOUNDARIES } = await import(
+    '@colorado-startups/character-kit/worker/federation'
+  );
+  const webseidon = CHARACTERS.find((c) => c.slug === 'webseidon')!;
+  assert.ok(webseidon.composition);
+  assert.equal(webseidon.composition.role, 'site_host');
+  assert.deepEqual(
+    webseidon.composition.defaultTargets.map((t) => t.slug),
+    ['knowstor', 'leaderbeard', 'perkules', 'calendriel', 'guildalf'],
+  );
+  const slugs = new Set(CHARACTERS.map((c) => c.slug));
+  const boundaries = new Set<string>(NON_DUPLICATING_DOMAIN_API_BOUNDARIES);
+  for (const target of webseidon.composition.defaultTargets) {
+    assert.equal(slugs.has(target.slug), true);
+    assert.equal(boundaries.has(target.boundary), true);
+    assert.match(target.defaultSlot, /^[a-z0-9][a-z0-9_-]{0,63}$/);
+  }
+  assert.deepEqual(webseidon.handoffTargets, ['gameia', 'legallas', 'linken']);
+});
+
+test('probeHeroEndpoint parses valid CK-3 federation/embed/questHooks metadata and flags mismatches or unsafe URLs', async () => {
+  const { buildAgentCard } = await import('@colorado-startups/character-kit/worker');
+  const { formatProbeSummary, probeHeroEndpoint } = await import('../ui/src-ts/probe.ts');
+
+  const mcpUrl = 'https://knowstor.coloradostartups.workers.dev/mcp';
+  const cardUrl = 'https://knowstor.coloradostartups.workers.dev/.well-known/agent-card.json';
+  const issuer = 'https://auth.coloradostartups.org';
+  const jwksUrl = 'https://auth.coloradostartups.org/.well-known/jwks.json';
+
+  const validCard = buildAgentCard({
+    slug: 'knowstor',
+    name: 'Knowstor',
+    role: 'Guides & Resources',
+    description: 'Guides directory',
+    mcpUrl,
+    embed: {
+      sections: [
+        {
+          id: 'guides',
+          title: 'Guides Directory',
+          slot: 'guides-directory',
+          url: 'https://knowstor.coloradostartups.workers.dev/embed/guides',
+          mode: 'iframe',
+          auth: 'verified-session',
+          sandbox: ['allow-scripts'],
+        },
+      ],
+      allowedParents: ['https://site.coloradostartups.org'],
+    },
+    federation: {
+      issuer,
+      jwksUrl,
+      audience: 'knowstor',
+    },
+    questHooks: {
+      catalogUrl: 'https://knowstor.coloradostartups.workers.dev/quests.json',
+      jwksUrl,
+      evidenceIssuer: 'cs:knowstor',
+      questIds: ['knowstor_guide'],
+    },
+  });
+
+  const validRes = await probeHeroEndpoint({
+    rawUrl: mcpUrl,
+    fetchPublicHttps: async (url) => (
+      url === mcpUrl
+        ? { status: 405, bodyPrefix: '' }
+        : { status: 200, bodyPrefix: JSON.stringify(validCard) }
+    ),
+  });
+  assert.equal(validRes.state, 'connected');
+  assert.equal(validRes.agentCard?.reachable, true);
+  assert.equal(validRes.agentCard?.metadataErrors, undefined);
+  assert.equal(validRes.agentCard?.federation?.issuer, issuer);
+  assert.equal(validRes.agentCard?.embed?.sections.length, 1);
+  assert.deepEqual(validRes.agentCard?.embed?.allowedParents, ['https://site.coloradostartups.org']);
+  assert.equal(validRes.agentCard?.questHooks?.evidenceIssuer, 'cs:knowstor');
+  const summary = formatProbeSummary(validRes);
+  assert.ok(summary.includes('CK-3:'));
+  assert.ok(summary.includes('PQ federation'));
+  assert.ok(summary.includes('1 embed section'));
+  assert.ok(summary.includes('quest hooks'));
+
+  // Capability mismatch: claims pqFederation without federation object.
+  const mismatchRes = await probeHeroEndpoint({
+    rawUrl: mcpUrl,
+    fetchPublicHttps: async (url) => (
+      url === mcpUrl
+        ? { status: 200, bodyPrefix: '{}' }
+        : {
+            status: 200,
+            bodyPrefix: JSON.stringify({
+              name: 'Knowstor',
+              protocolVersion: 'a2a/1.0',
+              capabilities: { pqFederation: true, embeddableSections: true },
+            }),
+          }
+    ),
+  });
+  assert.equal(mismatchRes.agentCard?.reachable, true);
+  assert.ok((mismatchRes.agentCard?.metadataErrors?.length ?? 0) >= 2);
+  assert.ok(formatProbeSummary(mismatchRes).includes('metadata mismatch'));
+
+  // Unsafe sandbox combination (allow-scripts + allow-same-origin).
+  const badSandboxRes = await probeHeroEndpoint({
+    rawUrl: mcpUrl,
+    fetchPublicHttps: async (url) => (
+      url === mcpUrl
+        ? { status: 200, bodyPrefix: '{}' }
+        : {
+            status: 200,
+            bodyPrefix: JSON.stringify({
+              name: 'Knowstor',
+              embed: {
+                sections: [
+                  {
+                    id: 'unsafe',
+                    title: 'Unsafe',
+                    slot: 'guides-directory',
+                    url: 'https://knowstor.coloradostartups.workers.dev/embed/unsafe',
+                    sandbox: ['allow-scripts', 'allow-same-origin'],
+                  },
+                ],
+              },
+            }),
+          }
+    ),
+  });
+  assert.ok(
+    badSandboxRes.agentCard?.metadataErrors?.some((e) => e.includes('allow-scripts')),
+  );
+
+  // PRC host in federation.jwksUrl and private IP in embed section URL.
+  const badUrlRes = await probeHeroEndpoint({
+    rawUrl: mcpUrl,
+    fetchPublicHttps: async (url) => (
+      url === mcpUrl
+        ? { status: 200, bodyPrefix: '{}' }
+        : {
+            status: 200,
+            bodyPrefix: JSON.stringify({
+              name: 'Knowstor',
+              federation: {
+                issuer,
+                jwksUrl: 'https://api.deepseek.com/.well-known/jwks.json',
+                audience: 'knowstor',
+              },
+              embed: {
+                sections: [
+                  {
+                    id: 'priv',
+                    title: 'Private',
+                    slot: 'guides-directory',
+                    url: 'https://10.0.0.5/embed/priv',
+                  },
+                ],
+              },
+            }),
+          }
+    ),
+  });
+  assert.equal(badUrlRes.agentCard?.metadataErrors?.length, 2);
+  assert.equal(badUrlRes.agentCard?.federation, undefined);
+  assert.equal(badUrlRes.agentCard?.embed, undefined);
+  assert.equal(badUrlRes.agentCard?.url, cardUrl);
+});
+
+test('composition evaluator, manifest builder, and parallel probe handle determinism, PRC/mismatch blocks, and partial failures', async () => {
+  const { buildAgentCard } = await import('@colorado-startups/character-kit/worker');
+  const {
+    COMPOSITION_SCHEMA_VERSION,
+    buildCompositionManifest,
+    evaluateComposition,
+    probeCompositionEndpoints,
+    serializeCompositionManifest,
+  } = await import('../ui/src-ts/composition.ts');
+  const packMod = await import('../ui/src-ts/teammate-pack.ts');
+  assert.equal(packMod.COMPOSITION_SCHEMA_VERSION, COMPOSITION_SCHEMA_VERSION);
+  assert.equal(packMod.buildCompositionManifest, buildCompositionManifest);
+  assert.equal(packMod.serializeCompositionManifest, serializeCompositionManifest);
+
+  const webseidon = CHARACTERS.find((c) => c.slug === 'webseidon')!;
+  const siteUrl = 'https://site.coloradostartups.org';
+  const knowstorUrl = 'https://knowstor.coloradostartups.workers.dev/mcp';
+  const perkulesUrl = 'https://perkules.coloradostartups.workers.dev/mcp';
+  const guildalfUrl = 'https://guildalf.coloradostartups.workers.dev/mcp';
+  const issuer = 'https://auth.coloradostartups.org';
+
+  const makeCard = (slug: string, name: string, mcpUrl: string, cardIssuer = issuer, parents = [siteUrl]) =>
+    buildAgentCard({
+      slug,
+      name,
+      role: 'Hero Agent',
+      description: `${name} worker`,
+      mcpUrl,
+      federation: {
+        issuer: cardIssuer,
+        jwksUrl: `${cardIssuer}/.well-known/jwks.json`,
+        audience: slug,
+      },
+      embed: {
+        sections: [{ id: slug, title: name, slot: `${slug}-slot`, url: `${new URL(mcpUrl).origin}/embed` }],
+        allowedParents: parents,
+      },
+    });
+
+  // Parallel probe skips blocked/PRC URLs and collects partial HTTP 503 failure without aborting.
+  const calls: string[] = [];
+  const probed = await probeCompositionEndpoints({
+    webseidonSiteUrl: siteUrl,
+    targets: [
+      { slug: 'knowstor', enabled: true, mcpUrl: knowstorUrl },
+      { slug: 'perkules', enabled: true, mcpUrl: perkulesUrl },
+      { slug: 'guildalf', enabled: true, mcpUrl: guildalfUrl },
+      { slug: 'calendriel', enabled: true, mcpUrl: 'https://api.deepseek.com/mcp' },
+    ],
+    fetchPublicHttps: async (url) => {
+      calls.push(url);
+      if (url === knowstorUrl) return { status: 405, bodyPrefix: '' };
+      if (url === 'https://knowstor.coloradostartups.workers.dev/.well-known/agent-card.json') {
+        return { status: 200, bodyPrefix: JSON.stringify(makeCard('knowstor', 'Knowstor', knowstorUrl)) };
+      }
+      if (url === perkulesUrl) return { status: 200, bodyPrefix: '{}' };
+      if (url === 'https://perkules.coloradostartups.workers.dev/.well-known/agent-card.json') {
+        return { status: 200, bodyPrefix: JSON.stringify(makeCard('perkules', 'Perkules', perkulesUrl)) };
+      }
+      if (url === guildalfUrl) return { status: 503, bodyPrefix: '' };
+      if (url === siteUrl) return { status: 200, bodyPrefix: '<html></html>' };
+      return { status: 404 };
+    },
+  });
+  assert.equal(calls.some((u) => u.includes('deepseek.com')), false);
+  assert.equal(probed.get('knowstor')?.state, 'connected');
+  assert.equal(probed.get('perkules')?.state, 'connected');
+  assert.equal(probed.get('guildalf')?.state, 'error');
+
+  // Partial failure: 2 ready + 1 HTTP 503 -> exports healthy subset + unresolvedTargets deterministically.
+  const partialEval = evaluateComposition({
+    webseidonCharacter: webseidon,
+    characters: CHARACTERS,
+    webseidonSiteUrl: siteUrl,
+    webseidonProbe: probed.get('webseidon') ?? null,
+    targets: [
+      { slug: 'perkules', enabled: true, mcpUrl: perkulesUrl, probe: probed.get('perkules') ?? null },
+      { slug: 'knowstor', enabled: true, mcpUrl: knowstorUrl, probe: probed.get('knowstor') ?? null },
+      { slug: 'guildalf', enabled: true, mcpUrl: guildalfUrl, probe: probed.get('guildalf') ?? null },
+    ],
+  });
+  assert.equal(partialEval.partial, true);
+  assert.equal(partialEval.canExport, true);
+  assert.equal(partialEval.exportableTargets.length, 2);
+  assert.equal(partialEval.unresolvedTargets.length, 1);
+
+  const manifestA = buildCompositionManifest(partialEval);
+  const manifestB = buildCompositionManifest(partialEval);
+  assert.equal(serializeCompositionManifest(manifestA).json, serializeCompositionManifest(manifestB).json);
+  assert.equal(manifestA.schemaVersion, 'colorado-startups.composition/v1');
+  assert.equal(manifestA.partial, true);
+  assert.deepEqual(manifestA.workers.map((w) => w.slug), ['knowstor', 'perkules']);
+  assert.deepEqual(manifestA.handoffs.map((h) => h.to), ['knowstor', 'perkules']);
+  assert.deepEqual(manifestA.unresolvedTargets?.map((u) => u.slug), ['guildalf']);
+
+  // PRC domain, HTTP, private IP, and placeholder block export.
+  for (const badSite of [
+    'https://api.deepseek.com',
+    'https://chat.qwen.ai',
+    'http://site.coloradostartups.org',
+    'https://127.0.0.1:8787',
+    'https://demo.example./site',
+  ]) {
+    const blockedEval = evaluateComposition({
+      webseidonCharacter: webseidon,
+      characters: CHARACTERS,
+      webseidonSiteUrl: badSite,
+      targets: [{ slug: 'knowstor', enabled: true, mcpUrl: knowstorUrl }],
+    });
+    assert.equal(blockedEval.canExport, false, `Expected blocked site URL: ${badSite}`);
+    assert.throws(() => buildCompositionManifest(blockedEval));
+  }
+
+  // PRC target URL blocks export even when another target is valid.
+  const prcTargetEval = evaluateComposition({
+    webseidonCharacter: webseidon,
+    characters: CHARACTERS,
+    webseidonSiteUrl: siteUrl,
+    targets: [
+      { slug: 'knowstor', enabled: true, mcpUrl: knowstorUrl, probe: probed.get('knowstor') ?? null },
+      { slug: 'leaderbeard', enabled: true, mcpUrl: 'https://qwen.ai/mcp' },
+    ],
+  });
+  assert.equal(prcTargetEval.canExport, false);
+  assert.equal(prcTargetEval.hasSecurityOrContractBlock, true);
+  assert.equal(prcTargetEval.blockedTargets[0]?.failureKind, 'prc_blocked');
+  assert.throws(() => buildCompositionManifest(prcTargetEval));
+
+  // allowedParents mismatch blocks export.
+  const parentMismatchEval = evaluateComposition({
+    webseidonCharacter: webseidon,
+    characters: CHARACTERS,
+    webseidonSiteUrl: siteUrl,
+    targets: [
+      {
+        slug: 'knowstor',
+        enabled: true,
+        mcpUrl: knowstorUrl,
+        probe: {
+          state: 'connected',
+          url: knowstorUrl,
+          mcpStatus: 200,
+          mcpDetail: 'HTTP 200',
+          label: 'Connected',
+          checkedAt: '2026-12-30T00:00:00.000Z',
+          agentCard: {
+            url: 'https://knowstor.coloradostartups.workers.dev/.well-known/agent-card.json',
+            reachable: true,
+            status: 200,
+            embed: makeCard('knowstor', 'Knowstor', knowstorUrl, issuer, ['https://other.coloradostartups.org']).embed,
+          },
+        },
+      },
+    ],
+  });
+  assert.equal(parentMismatchEval.canExport, false);
+  assert.equal(parentMismatchEval.blockedTargets[0]?.failureKind, 'metadata_mismatch');
+
+  // PQ-6 federation issuer mismatch blocks export.
+  const issuerMismatchEval = evaluateComposition({
+    webseidonCharacter: webseidon,
+    characters: CHARACTERS,
+    webseidonSiteUrl: siteUrl,
+    webseidonProbe: {
+      state: 'connected',
+      url: siteUrl,
+      mcpStatus: 200,
+      mcpDetail: 'HTTP 200',
+      label: 'Connected',
+      checkedAt: '2026-12-30T00:00:00.000Z',
+      agentCard: {
+        url: `${siteUrl}/.well-known/agent-card.json`,
+        reachable: true,
+        status: 200,
+        federation: makeCard('webseidon', 'Webseidon', `${siteUrl}/mcp`, 'https://other-issuer.coloradostartups.org').federation,
+      },
+    },
+    targets: [
+      { slug: 'knowstor', enabled: true, mcpUrl: knowstorUrl, probe: probed.get('knowstor') ?? null },
+    ],
+  });
+  assert.equal(issuerMismatchEval.canExport, false);
+  assert.equal(issuerMismatchEval.blockedTargets[0]?.failureKind, 'metadata_mismatch');
+});
+
+test('seedCompositionHandoffSuggestions and renderHandoffQueue stage and dismiss without awarding Sample XP', async () => {
+  const {
+    createColympusRoster,
+    renderHandoffQueue,
+    seedCompositionHandoffSuggestions,
+  } = await import('../ui/src-ts/handoffs.ts');
+
+  const first = seedCompositionHandoffSuggestions([], [
+    {
+      id: 'composition:webseidon->perkules:perks',
+      from: 'webseidon',
+      to: 'perkules',
+      boundary: 'perks',
+      summary: 'Old summary',
+    },
+    {
+      id: 'composition:webseidon->knowstor:directories',
+      from: 'webseidon',
+      to: 'knowstor',
+      boundary: 'directories',
+      summary: 'Wire directories slot',
+    },
+  ]);
+  assert.deepEqual(first.map((s) => s.to), ['knowstor', 'perkules']);
+
+  const updated = seedCompositionHandoffSuggestions(first, [
+    {
+      id: 'composition:webseidon->perkules:perks',
+      from: 'webseidon',
+      to: 'perkules',
+      boundary: 'perks',
+      summary: 'Updated summary',
+    },
+  ]);
+  assert.equal(updated.length, 2);
+  assert.equal(updated[1]?.summary, 'Updated summary');
+
+  const dom = createFakeDom(['handoffTargetSelect', 'handoffQueue']);
+  const prevDoc = globalThis.document;
+  Object.defineProperty(globalThis, 'document', { value: dom.doc, configurable: true });
+  try {
+    const roster = createColympusRoster(CHARACTERS, true);
+    const staged: string[] = [];
+    const dismissed: string[] = [];
+    renderHandoffQueue(
+      roster,
+      CHARACTERS,
+      'webseidon',
+      undefined,
+      [],
+      undefined,
+      undefined,
+      undefined,
+      updated,
+      (s) => staged.push(s.id),
+      (id) => dismissed.push(id),
+    );
+    const queue = dom.byId.get('handoffQueue')!;
+    const rows = findFakeElements(queue, (el) => Boolean(el.dataset.compositionSuggestionId));
+    assert.equal(rows.length, 2);
+    assert.ok(rows[0]!.children[0]!.textContent.includes('[Composition · directories]'));
+
+    const stageBtn = findFakeElements(rows[0]!, (el) => el.textContent === 'Stage Handoff')[0]!;
+    const dismissBtn = findFakeElements(rows[1]!, (el) => el.textContent === 'Dismiss')[0]!;
+    stageBtn.dispatch('click');
+    dismissBtn.dispatch('click');
+    assert.deepEqual(staged, ['composition:webseidon->knowstor:directories']);
+    assert.deepEqual(dismissed, ['composition:webseidon->perkules:perks']);
+    assert.equal(roster.snapshot().handoffs.length, 0, 'Suggestions must not auto-commit handoffs');
+  } finally {
+    if (prevDoc === undefined) {
+      delete (globalThis as { document?: Document }).document;
+    } else {
+      Object.defineProperty(globalThis, 'document', { value: prevDoc, configurable: true });
+    }
+  }
+});
+
+test('createCompositionLinkerController renders only for Webseidon, enforces PRC block, exports composition.json, and seeds handoffs', async () => {
+  const { createCompositionLinkerController } = await import('../ui/src-ts/composition.ts');
+  const { sanitizePersistedState } = await import('../ui/src-ts/state.ts');
+  const webseidon = CHARACTERS.find((c) => c.slug === 'webseidon')!;
+  const assistwen = CHARACTERS.find((c) => c.slug === 'assistwen')!;
+
+  const dom = createFakeDom(['compositionLinkerPanel']);
+  const panel = dom.byId.get('compositionLinkerPanel')!;
+  const prevDoc = globalThis.document;
+  Object.defineProperty(globalThis, 'document', { value: dom.doc, configurable: true });
+
+  const savedDownloads: Array<{ name: string; bytes: Uint8Array }> = [];
+  const seeded: Array<{ id: string; to: string }> = [];
+  const probeCache = new Map<string, import('../ui/src-ts/probe.ts').EndpointProbeResult | null>();
+  const urls: Record<string, string> = {};
+
+  try {
+    const controller = createCompositionLinkerController({
+      container: panel as unknown as HTMLElement,
+      characters: CHARACTERS,
+      ipc: {
+        saveDownload: async (name: string, bytes: Uint8Array) => {
+          savedDownloads.push({ name, bytes });
+          return `/tmp/${name}`;
+        },
+        fetchPublicHttps: async (url: string) => {
+          if (url === 'https://knowstor.coloradostartups.workers.dev/mcp') {
+            return { status: 405, bodyPrefix: '' };
+          }
+          if (url === 'https://knowstor.coloradostartups.workers.dev/.well-known/agent-card.json') {
+            return { status: 200, bodyPrefix: JSON.stringify({ name: 'Knowstor', skills: [] }) };
+          }
+          if (url === 'https://leaderbeard.coloradostartups.workers.dev/mcp') {
+            return { status: 503, bodyPrefix: '' };
+          }
+          return { status: 404 };
+        },
+      } as unknown as Parameters<typeof createCompositionLinkerController>[0]['ipc'],
+      getConfiguredUrls: () => ({ ...urls }),
+      getProbeResult: (slug) => probeCache.get(slug) ?? null,
+      onUrlUpdate: (slug, validUrl) => {
+        if (validUrl) urls[slug] = validUrl;
+        else delete urls[slug];
+      },
+      onProbeUpdate: (slug, result) => {
+        probeCache.set(slug, result);
+      },
+      onSeedHandoffs: (suggestions) => {
+        for (const s of suggestions) seeded.push({ id: s.id, to: s.to });
+      },
+    });
+
+    // Hidden on non-Webseidon heroes.
+    controller.render(assistwen);
+    assert.equal(panel.hidden, true);
+
+    // Visible on Webseidon.
+    controller.render(webseidon);
+    assert.equal(panel.hidden, false);
+
+    const siteInput = findFakeElements(panel, (el) => el.id === 'compositionSiteUrlInput')[0]!;
+    const knowstorInput = findFakeElements(panel, (el) => el.dataset.compositionUrl === 'knowstor')[0]!;
+    const leaderbeardInput = findFakeElements(panel, (el) => el.dataset.compositionUrl === 'leaderbeard')[0]!;
+    const probeBtn = findFakeElements(panel, (el) => el.id === 'compositionProbeBtn')[0]!;
+    const exportBtn = findFakeElements(panel, (el) => el.id === 'compositionExportBtn')[0]!;
+    const seedBtn = findFakeElements(panel, (el) => el.id === 'compositionSeedHandoffsBtn')[0]!;
+
+    // PRC domain blocks export and seed.
+    siteInput.value = 'https://api.deepseek.com';
+    siteInput.dispatch('input');
+    knowstorInput.value = 'https://knowstor.coloradostartups.workers.dev/mcp';
+    knowstorInput.dispatch('input');
+    assert.equal(exportBtn.disabled, true);
+    assert.equal(seedBtn.disabled, true);
+
+    // Valid Webseidon site + Knowstor + Leaderbeard (503 partial failure).
+    siteInput.value = 'https://site.coloradostartups.org';
+    siteInput.dispatch('input');
+    leaderbeardInput.value = 'https://leaderbeard.coloradostartups.workers.dev/mcp';
+    leaderbeardInput.dispatch('input');
+    assert.equal(exportBtn.disabled, false);
+
+    probeBtn.dispatch('click');
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(exportBtn.disabled, false, 'Partial HTTP 503 failure still permits exporting healthy subset');
+
+    exportBtn.dispatch('click');
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(savedDownloads.length, 1);
+    assert.equal(savedDownloads[0]!.name, 'composition.json');
+    const parsed = JSON.parse(new TextDecoder().decode(savedDownloads[0]!.bytes)) as {
+      schemaVersion: string;
+      partial: boolean;
+      workers: Array<{ slug: string }>;
+      unresolvedTargets?: Array<{ slug: string }>;
+    };
+    assert.equal(parsed.schemaVersion, 'colorado-startups.composition/v1');
+    assert.equal(parsed.partial, true);
+    assert.deepEqual(parsed.workers.map((w) => w.slug), ['knowstor']);
+    assert.deepEqual(parsed.unresolvedTargets?.map((u) => u.slug), ['leaderbeard']);
+
+    seedBtn.dispatch('click');
+    assert.deepEqual(seeded, [
+      { id: 'composition:webseidon->knowstor:directories', to: 'knowstor' },
+    ]);
+
+    // Strict CSP, zero innerHTML, and 11-field state allowlist stay intact.
+    const compositionSrc = readFileSync(join(ROOT, 'ui', 'src-ts', 'composition.ts'), 'utf8');
+    assert.equal(/\.innerHTML\s*=|outerHTML|insertAdjacentHTML/.test(compositionSrc), false);
+    assert.equal(/['"]node:/.test(compositionSrc), false);
+    const cleanState = sanitizePersistedState({
+      schemaVersion: 1,
+      activeSlug: 'webseidon',
+      compositionManifest: { partial: true },
+    } as unknown as Parameters<typeof sanitizePersistedState>[0]);
+    assert.equal(Object.keys(cleanState).length, 11);
+  } finally {
+    if (prevDoc === undefined) {
+      delete (globalThis as { document?: Document }).document;
+    } else {
+      Object.defineProperty(globalThis, 'document', { value: prevDoc, configurable: true });
+    }
+  }
+});

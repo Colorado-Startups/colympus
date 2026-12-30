@@ -309,3 +309,16 @@ export function buildBrowserTeammatePack(
     zip: buildStoreZip(entries),
   };
 }
+
+export {
+  buildCompositionHandoffSuggestions,
+  buildCompositionManifest,
+  COMPOSITION_FILE_NAME,
+  COMPOSITION_SCHEMA_VERSION,
+  serializeCompositionManifest,
+  type CompositionManifest,
+  type CompositionManifestHandoff,
+  type CompositionManifestUnresolvedTarget,
+  type CompositionManifestWorker,
+  type SerializedCompositionManifest,
+} from './composition.ts';

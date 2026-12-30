@@ -1958,6 +1958,137 @@ button:disabled {
   font-weight: 700;
 }
 
+.desk-action-status[data-state="warn"] {
+  color: var(--c-text);
+  font-weight: 700;
+}
+
+.composition-panel {
+  display: grid;
+  gap: 10px;
+}
+
+.composition-site-group {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--c-surface-2);
+  border: var(--line-edge) solid var(--c-stone-edge);
+}
+
+.composition-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+}
+
+.composition-target-row {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--c-surface);
+  border: var(--line-edge) solid var(--c-stone-edge);
+}
+
+.composition-target-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.composition-badges,
+.composition-caps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.composition-note {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.composition-note[data-state="blocked"],
+.composition-note[data-state="failed"] {
+  color: var(--c-danger);
+  font-weight: 700;
+}
+
+.composition-note[data-state="ready"] {
+  color: var(--c-pine);
+}
+
+.badge-composition,
+.badge-composition[data-state="unconfigured"] {
+  background: var(--c-surface-2);
+  color: var(--c-text-dim);
+  border-color: var(--c-stone-edge);
+}
+
+.badge-composition[data-state="ready"] {
+  background: var(--c-pine-mist);
+  color: var(--c-pine);
+  border-color: var(--c-pine);
+}
+
+.badge-composition[data-state="degraded"] {
+  background: var(--c-molten);
+  color: var(--c-text);
+  border-color: var(--c-accent-ledge);
+}
+
+.badge-composition[data-state="blocked"],
+.badge-composition[data-state="failed"] {
+  background: var(--c-danger-mist);
+  color: var(--c-danger);
+  border-color: var(--c-danger);
+}
+
+.badge-composition-cap {
+  background: var(--c-link-mist);
+  color: var(--c-link);
+  border-color: var(--c-link);
+}
+
+.composition-preview-head {
+  margin: 4px 0 0;
+  font-size: 0.95rem;
+}
+
+.composition-preview {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.composition-preview-item {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--c-surface-2);
+  border: var(--line-edge) solid var(--c-stone-edge);
+  font-size: 0.88rem;
+}
+
+.composition-preview-item[data-state="ready"] {
+  background: var(--c-pine-mist);
+  border-color: var(--c-pine);
+}
+
+.composition-preview-item[data-state="blocked"],
+.composition-preview-item[data-state="failed"] {
+  background: var(--c-danger-mist);
+  border-color: var(--c-danger);
+  color: var(--c-danger);
+  font-weight: 700;
+}
+
 @media (max-width: 900px) {
   .lg-game-act-rail,
   .lg-game-wing-strip,

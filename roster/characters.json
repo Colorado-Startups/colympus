@@ -634,7 +634,17 @@
         "gameia",
         "legallas",
         "linken"
-      ]
+      ],
+      "composition": {
+        "role": "site_host",
+        "defaultTargets": [
+          { "slug": "knowstor", "boundary": "directories", "defaultSlot": "guides-directory" },
+          { "slug": "leaderbeard", "boundary": "leaderboards", "defaultSlot": "ecosystem-leaderboards" },
+          { "slug": "perkules", "boundary": "perks", "defaultSlot": "startup-perks" },
+          { "slug": "calendriel", "boundary": "calendars", "defaultSlot": "community-events" },
+          { "slug": "guildalf", "boundary": "forums", "defaultSlot": "founder-guilds" }
+        ]
+      }
     },
     {
       "slug": "magelin",

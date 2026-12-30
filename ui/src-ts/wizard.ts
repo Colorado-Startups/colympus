@@ -180,6 +180,57 @@ export function getWizardProbeResult(slug: string): EndpointProbeResult | null {
   return probeResultsBySlug.get(slug) ?? null;
 }
 
+export function setWizardProbeResult(slug: string, result: EndpointProbeResult | null): void {
+  if (!slug) return;
+  if (result) {
+    probeResultsBySlug.set(slug, result);
+  } else {
+    probeResultsBySlug.delete(slug);
+  }
+  if (slug === boundSlug) {
+    syncProbeUi(slug, configuredUrlsBySlug.get(slug) ?? '');
+  }
+}
+
+export function getConfiguredWizardUrls(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [slug, url] of configuredUrlsBySlug.entries()) {
+    if (slug && url) {
+      out[slug] = url;
+    }
+  }
+  return out;
+}
+
+export function setWizardUrlForSlug(slug: string, rawUrl: string): void {
+  if (!slug) return;
+  const clean = rawUrl.trim();
+  const prev = configuredUrlsBySlug.get(slug) ?? '';
+  if (clean) {
+    configuredUrlsBySlug.set(slug, clean);
+  } else {
+    configuredUrlsBySlug.delete(slug);
+  }
+  if (prev.trim() !== clean) {
+    const nextValidation = clean ? validateProbeEndpointUrl(clean) : null;
+    const cached = probeResultsBySlug.get(slug);
+    if (!nextValidation?.ok || !cached || cached.url !== nextValidation.url) {
+      probeSeqBySlug.set(slug, (probeSeqBySlug.get(slug) ?? 0) + 1);
+      probeInFlightBySlug.delete(slug);
+      probeResultsBySlug.delete(slug);
+    }
+  }
+  if (slug === boundSlug && activeCharacterRef) {
+    const urlInput = document.getElementById('wizardMcpUrlInput') as HTMLInputElement | null;
+    if (urlInput && urlInput.value !== clean) {
+      urlInput.value = clean;
+    }
+    renderTierCards(activeCharacterRef);
+    renderRecipes(activeCharacterRef, activeFeaturedHostId);
+    syncProbeUi(slug, clean);
+  }
+}
+
 export function clearWizardProbeCache(): void {
   probeResultsBySlug.clear();
   probeSeqBySlug.clear();
