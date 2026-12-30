@@ -5179,12 +5179,13 @@ test('roster siteQuests validates against CK-2 site-quests.schema.json and stays
       assert.equal(sq.xp, q.xp);
       assert.equal(sq.keeperSlug, character.slug);
       assert.equal(sq.category, q.trigger);
-      assert.ok(sq.evidenceIssuers?.includes(`${character.slug}.coloradostartups.org`));
-      assert.ok(sq.evidenceIssuers?.includes('coloradostartups.org'));
+      const issuers = new Set(sq.evidenceIssuers ?? []);
+      assert.equal(issuers.has(`${character.slug}.coloradostartups.org`), true);
+      assert.equal(issuers.has('coloradostartups.org'), true);
     }
   }
 
-  // Drift, malformed, and prototype-polluting manifests fail closed.
+  // Drift, malformed, missing siteQuestSchema/evidenceIssuers, and prototype-polluting manifests fail closed.
   const built = buildColympusSiteQuestCatalog(ROSTER_MANIFEST);
   assert.equal(built.quests.length, 32);
 
@@ -5198,6 +5199,36 @@ test('roster siteQuests validates against CK-2 site-quests.schema.json and stays
     },
   };
   assert.throws(() => buildColympusSiteQuestCatalog(driftedXp), TypeError);
+
+  const missingSchema = {
+    ...ROSTER_MANIFEST,
+    siteQuestSchema: undefined,
+  };
+  assert.throws(() => buildColympusSiteQuestCatalog(missingSchema), TypeError);
+
+  const missingIssuers = {
+    ...ROSTER_MANIFEST,
+    siteQuests: {
+      ...ROSTER_MANIFEST.siteQuests,
+      quests: ROSTER_MANIFEST.siteQuests.quests.map((q, idx) => {
+        if (idx !== 0) return q;
+        const { evidenceIssuers: _omit, ...rest } = q;
+        return rest;
+      }),
+    },
+  };
+  assert.throws(() => buildColympusSiteQuestCatalog(missingIssuers), TypeError);
+
+  const driftedCategory = {
+    ...ROSTER_MANIFEST,
+    siteQuests: {
+      ...ROSTER_MANIFEST.siteQuests,
+      quests: ROSTER_MANIFEST.siteQuests.quests.map((q, idx) =>
+        idx === 0 ? { ...q, category: 'room_act' } : q,
+      ),
+    },
+  };
+  assert.throws(() => buildColympusSiteQuestCatalog(driftedCategory), TypeError);
 
   const badSchema = {
     ...ROSTER_MANIFEST,
@@ -5244,6 +5275,19 @@ test('isVerifiedQuestEvidence accepts CK-2 signed-evidence receipts and rejects 
     ['blocked PRC issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@api.deepseek.com', false],
     ['blocked loopback ipv4 issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@127.0.0.1', false],
     ['blocked localhost issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@localhost', false],
+    ['colon localhost:8080 issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@localhost:8080', false],
+    ['colon nested localhost issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@local:localhost:3000', false],
+    ['colon example.com:443 issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@example.com:443', false],
+    ['colon trailing-dot example.com.:443 issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@example.com.:443', false],
+    ['colon .example issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@foo.example:443', false],
+    ['colon .local issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@foo.local:8080', false],
+    ['colon .internal issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@foo.internal:443', false],
+    ['colon loopback ip issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@a:127.0.0.1:443', false],
+    ['colon private ip issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@a:10.0.0.1:443', false],
+    ['colon metadata ip issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@a:169.254.169.254:80', false],
+    ['colon PRC issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@a:qwen.ai:1', false],
+    ['colon sample segment issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@hero:sample:fake', false],
+    ['empty colon segment issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@a::b', false],
     ['unauthorized issuer for catalog quest', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@perkules.coloradostartups.org', true],
     ['unknown quest in catalog', 'signed-evidence:ml-dsa-65:unknown_q9:k1:0123456789abcdef@coloradostartups.org', true],
     ['oversized receipt', `signed-evidence:ml-dsa-65:assistwen_q1:${'k'.repeat(64)}:0123456789abcdef@${'a'.repeat(80)}.coloradostartups.org`, true],
@@ -5509,11 +5553,12 @@ test('recordSignedQuestEvidence verifies ML-DSA-65 cross-Hero tokens end-to-end 
 
   assert.equal(controller.snapshot().earnedXp, 0);
 
-  // Accepted Hero issuer token awards XP and stores compact receipt <= 160 chars.
+  // Accepted Hero issuer token (with hyphenated expectedQuestId normalization) awards XP and stores compact receipt <= 160 chars.
   const acceptedDesk = await controller.recordSignedQuestEvidence({
     token: deskToken,
     keyring,
     mode: 'live',
+    expectedQuestId: 'assistwen-q1',
     isUnlocked: (slug) => slug === 'assistwen',
     hasLiveIpc: true,
     nowSeconds: now + 5,

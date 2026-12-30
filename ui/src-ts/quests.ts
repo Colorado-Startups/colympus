@@ -202,21 +202,22 @@ export function toSiteQuestId(localQuestId: string): string {
 function isSafeEvidenceIssuer(issuer: string): boolean {
   if (!issuer || /\s/.test(issuer)) return false;
   const lower = issuer.toLowerCase();
-  if (
-    lower === 'sample' ||
-    lower.startsWith('sample:') ||
-    lower.startsWith('sample.') ||
-    lower.startsWith('sample-') ||
-    lower.startsWith('sample_') ||
-    lower === 'localhost'
-  ) {
-    return false;
-  }
-  const hostPart = lower.includes(':') ? lower.slice(lower.lastIndexOf(':') + 1) : lower;
-  if (lower.includes('.') || hostPart === 'localhost' || /^\d+(?:\.\d+){3}$/.test(lower)) {
-    const candidate = hostPart.includes('.') ? hostPart : lower;
-    if (isBlockedHostname(candidate) !== null) {
+  const segments = lower.split(':');
+  if (segments.some((seg) => seg.length === 0)) return false;
+  for (const seg of segments) {
+    if (
+      seg === 'sample' ||
+      seg.startsWith('sample.') ||
+      seg.startsWith('sample-') ||
+      seg.startsWith('sample_') ||
+      seg === 'localhost'
+    ) {
       return false;
+    }
+    if (seg.includes('.') || /^\d+(?:\.\d+){3}$/.test(seg)) {
+      if (isBlockedHostname(seg) !== null) {
+        return false;
+      }
     }
   }
   return true;
@@ -325,11 +326,9 @@ export function isVerifiedQuestEvidence(
 
 export function buildColympusSiteQuestCatalog(manifest: UiRosterManifest): SiteQuestCatalog {
   const localQuests = extractQuestDefinitions(manifest);
+  const bySlug = new Map(manifest.characters.map((c) => [c.slug, c]));
   if (manifest.siteQuests !== undefined) {
-    if (
-      manifest.siteQuestSchema !== undefined &&
-      manifest.siteQuestSchema !== SITE_QUEST_SCHEMA_ID
-    ) {
+    if (manifest.siteQuestSchema !== SITE_QUEST_SCHEMA_ID) {
       throw new TypeError(
         `manifest.siteQuestSchema must equal "${SITE_QUEST_SCHEMA_ID}"`,
       );
@@ -342,15 +341,23 @@ export function buildColympusSiteQuestCatalog(manifest: UiRosterManifest): SiteQ
     }
     for (const local of localQuests) {
       const sq = catalog.getQuest(local.siteQuestId);
+      const character = bySlug.get(local.characterSlug);
       if (!sq) {
         throw new TypeError(`siteQuests missing entry "${local.siteQuestId}" for "${local.id}"`);
       }
+      const issuers = new Set(sq.evidenceIssuers ?? []);
+      const heroIssuer = `${local.characterSlug}.coloradostartups.org`;
+      const rootIssuer = 'coloradostartups.org';
       if (
         sq.title !== local.title ||
         sq.xp !== local.xp ||
+        sq.keeper !== (character?.name ?? local.characterSlug) ||
         sq.keeperSlug !== local.characterSlug ||
+        sq.category !== local.trigger ||
         sq.verification !== 'signed_evidence' ||
-        sq.guestSyncable !== false
+        sq.guestSyncable !== false ||
+        !issuers.has(heroIssuer) ||
+        !issuers.has(rootIssuer)
       ) {
         throw new TypeError(
           `siteQuests entry "${local.siteQuestId}" drifted from local quest "${local.id}"`,
@@ -360,7 +367,6 @@ export function buildColympusSiteQuestCatalog(manifest: UiRosterManifest): SiteQ
     return catalog;
   }
 
-  const bySlug = new Map(manifest.characters.map((c) => [c.slug, c]));
   const syntheticInput: SiteQuestCatalogInput = {
     schema: SITE_QUEST_SCHEMA_ID,
     version: 1,
@@ -448,8 +454,10 @@ export function createColympusQuestController(opts: {
       : 0;
 
   const sanitizedInitial: Record<string, { completedAt?: string; evidence?: string }> = {};
+  const forbiddenKeys = new Set(['__proto__', 'constructor', 'prototype']);
   if (opts.initialCompleted && typeof opts.initialCompleted === 'object' && !Array.isArray(opts.initialCompleted)) {
     for (const [questId, entry] of Object.entries(opts.initialCompleted)) {
+      if (forbiddenKeys.has(questId)) continue;
       if (!entry || typeof entry !== 'object' || typeof entry.evidence !== 'string') continue;
       const trimmedEvidence = entry.evidence.trim();
       if (!isVerifiedQuestEvidence(trimmedEvidence, siteQuestCatalog)) continue;
@@ -656,7 +664,9 @@ export function createColympusQuestController(opts: {
         expectedAud: input.expectedAud ?? DEFAULT_COLYMPUS_EVIDENCE_AUDIENCE,
         ...(input.expectedIss !== undefined ? { expectedIss: input.expectedIss } : {}),
         ...(input.expectedSub !== undefined ? { expectedSub: input.expectedSub } : {}),
-        ...(input.expectedQuestId !== undefined ? { expectedQuestId: input.expectedQuestId } : {}),
+        ...(input.expectedQuestId !== undefined
+          ? { expectedQuestId: toSiteQuestId(input.expectedQuestId) }
+          : {}),
         ...(input.nowSeconds !== undefined ? { nowSeconds: input.nowSeconds } : {}),
         ...(input.clockSkewSeconds !== undefined ? { clockSkewSeconds: input.clockSkewSeconds } : {}),
         ...(input.maxTokenBytes !== undefined ? { maxTokenBytes: input.maxTokenBytes } : {}),
@@ -708,9 +718,12 @@ export function createColympusQuestController(opts: {
         );
       }
 
-      // Re-check Demo/Sample Mode after async digest before persisting completion.
+      // Re-check Demo/Sample Mode and unlock state after async digest before persisting completion.
       if (engine.snapshot().demoMode) {
         return signedReject('DEMO_MODE', 'Demo/Sample Mode activated before receipt recording completed');
+      }
+      if (typeof input.isUnlocked === 'function' && !input.isUnlocked(quest.characterSlug)) {
+        return signedReject('LOCKED', `Character desk "${quest.characterSlug}" is locked`);
       }
 
       const receipt = formatSignedQuestEvidenceReceipt({

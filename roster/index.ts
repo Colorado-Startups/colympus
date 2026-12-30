@@ -205,12 +205,14 @@ if (siteQuestCatalog.quests.length !== expectedSiteQuestCount) {
 
 for (const entry of RAW_MANIFEST.characters) {
   const heroIssuer = `${entry.slug}.coloradostartups.org`;
+  const rootIssuer = 'coloradostartups.org';
   for (const sampleQuest of entry.sampleQuests) {
     const siteQuestId = sampleQuest.id.replaceAll('-', '_');
     const sq = siteQuestCatalog.getQuest(siteQuestId);
     if (!sq) {
       throw new TypeError(`Missing siteQuests entry "${siteQuestId}" for "${sampleQuest.id}"`);
     }
+    const issuers = new Set(sq.evidenceIssuers ?? []);
     if (
       sq.title !== sampleQuest.title ||
       sq.xp !== sampleQuest.xp ||
@@ -219,8 +221,8 @@ for (const entry of RAW_MANIFEST.characters) {
       sq.category !== sampleQuest.trigger ||
       sq.verification !== 'signed_evidence' ||
       sq.guestSyncable !== false ||
-      !sq.evidenceIssuers?.includes(heroIssuer) ||
-      !sq.evidenceIssuers?.includes('coloradostartups.org')
+      !issuers.has(heroIssuer) ||
+      !issuers.has(rootIssuer)
     ) {
       throw new TypeError(`siteQuests entry "${siteQuestId}" drifted from sampleQuests "${sampleQuest.id}"`);
     }
