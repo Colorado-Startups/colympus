@@ -466,7 +466,7 @@ export function createColympusQuestController(opts: {
       for (const [questId, entry] of Object.entries(raw)) {
         if (count >= MAX_PERSISTED_QUEST_ENTRIES) break;
         if (forbiddenKeys.has(questId)) continue;
-        if (!entry || typeof entry !== 'object' || typeof entry.evidence !== 'string') continue;
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry) || typeof entry.evidence !== 'string') continue;
         const trimmedEvidence = entry.evidence.trim();
         if (!isVerifiedQuestEvidence(trimmedEvidence, siteQuestCatalog)) continue;
         const legacyMapped = Object.hasOwn(LEGACY_QUEST_ID_MAP, questId)

@@ -755,6 +755,7 @@ async function boot(): Promise<void> {
         persistedWizardUrls[slug] = url;
       }
       seedWizardUrls(persistedWizardUrls);
+      legallasGame.setProbeResult(null);
       seedWizardConfirmations(imported.aiClientConfirmations);
       legallasGame.setConfiguredMcpUrl(persistedWizardUrls.legallas ?? null);
       legallasGame.setAiClientConnected(
@@ -792,8 +793,13 @@ async function boot(): Promise<void> {
       } else {
         handoffSummary.value = '';
       }
-      stateStore.scheduleSave(imported);
+      stateStore.scheduleSave({
+        ...imported,
+        activeSlug,
+        questProgress: questController.toPersisted(),
+      });
       await stateStore.flush();
+      return { appliedQuestCount: nextQuestSnap.completedCount };
     },
   });
 }

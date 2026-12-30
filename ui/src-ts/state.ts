@@ -572,6 +572,10 @@ export function parsePortableWorkspace(
   };
 }
 
+export interface WorkspaceConfigApplyResult {
+  readonly appliedQuestCount?: number;
+}
+
 export interface WorkspaceConfigControlsOptions {
   exportBtn: HTMLButtonElement | null;
   importBtn: HTMLButtonElement | null;
@@ -579,7 +583,9 @@ export interface WorkspaceConfigControlsOptions {
   statusEl: HTMLElement | null;
   saveDownload?: ((filename: string, bytes: Uint8Array) => Promise<string>) | null;
   getExportState: () => PersistedColympusState;
-  onApplyImportedState: (state: PersistedColympusState) => Promise<void> | void;
+  onApplyImportedState: (
+    state: PersistedColympusState,
+  ) => Promise<WorkspaceConfigApplyResult | void> | WorkspaceConfigApplyResult | void;
   nowIso?: () => string;
 }
 
@@ -693,17 +699,29 @@ export function bindWorkspaceConfigControls(opts: WorkspaceConfigControlsOptions
       try {
         const rawText = await file.text();
         const parsed = parsePortableWorkspace(rawText);
-        await opts.onApplyImportedState(parsed.state);
+        const applied = await opts.onApplyImportedState(parsed.state);
         const urlCount = Object.keys(parsed.state.wizardUrlsBySlug).length;
         const modelCount = Object.keys(parsed.state.customModelsByProvider).length;
-        const questCount = Object.keys(parsed.state.questProgress.completed).length;
-        const rejectedNote =
-          parsed.rejectedUrlSlugs.length > 0
-            ? `; skipped ${pluralize(parsed.rejectedUrlSlugs.length, 'invalid URL')}`
-            : '';
+        const parsedQuestCount = Object.keys(parsed.state.questProgress.completed).length;
+        const questCount =
+          typeof applied?.appliedQuestCount === 'number'
+            ? applied.appliedQuestCount
+            : parsedQuestCount;
+        const skippedQuestCount = Math.max(0, parsedQuestCount - questCount);
+        const notes: string[] = [];
+        if (parsed.rejectedUrlSlugs.length > 0) {
+          notes.push(`skipped ${pluralize(parsed.rejectedUrlSlugs.length, 'invalid URL')}`);
+        }
+        if (skippedQuestCount > 0) {
+          notes.push(`skipped ${pluralize(skippedQuestCount, 'unverified quest')}`);
+        }
+        if (parsed.strippedConsentCount > 0) {
+          notes.push(`stripped ${pluralize(parsed.strippedConsentCount, 'consent flag')}`);
+        }
+        const suffix = notes.length > 0 ? `; ${notes.join(', ')}` : '';
         setStatus(
           'valid',
-          `Imported workspace config (${pluralize(urlCount, 'MCP URL')}, ${pluralize(modelCount, 'custom model')}, ${pluralize(questCount, 'quest')}${rejectedNote}). Cloud consent stays opt-in on this device.`,
+          `Imported workspace config (${pluralize(urlCount, 'MCP URL')}, ${pluralize(modelCount, 'custom model')}, ${pluralize(questCount, 'quest')}${suffix}). Cloud consent stays opt-in on this device.`,
         );
       } catch (err) {
         setStatus(

@@ -5890,6 +5890,29 @@ test('portable workspace enforces MAX_STATE_BYTES, blocks prototype pollution an
   assert.equal(parsedHuge.state.deskDraftsBySlug.assistwen, undefined);
   assert.equal(parsedHuge.state.recalledDrafts.length, 0);
 
+  const cjkSerialized = serializePortableWorkspace({
+    ...DEFAULT_PERSISTED_STATE,
+    deskDraftsBySlug: { legallas: '中'.repeat(45_000) },
+  });
+  assert.ok(Buffer.byteLength(cjkSerialized, 'utf8') <= MAX_STATE_BYTES);
+  assert.equal(parsePortableWorkspace(cjkSerialized).state.deskDraftsBySlug.legallas, undefined);
+
+  // Compact JSON fallback keeps payload <= maxBytes when pretty formatting would exceed it.
+  const prettyLimitTarget = serializePortableWorkspace(
+    { ...DEFAULT_PERSISTED_STATE, activeSlug: 'legallas' },
+    { exportedAt: '2026-12-30T12:00:00Z' },
+  );
+  const compactTarget = JSON.stringify(JSON.parse(prettyLimitTarget));
+  const compactBytes = Buffer.byteLength(compactTarget, 'utf8');
+  const prettyBytes = Buffer.byteLength(prettyLimitTarget, 'utf8');
+  assert.ok(compactBytes < prettyBytes);
+  const compactSerialized = serializePortableWorkspace(
+    { ...DEFAULT_PERSISTED_STATE, activeSlug: 'legallas' },
+    { exportedAt: '2026-12-30T12:00:00Z', maxBytes: compactBytes },
+  );
+  assert.equal(compactSerialized, compactTarget);
+  assert.ok(Buffer.byteLength(compactSerialized, 'utf8') <= compactBytes);
+
   assert.throws(
     () => parsePortableWorkspace('x'.repeat(MAX_STATE_BYTES + 1)),
     RangeError,
@@ -6071,6 +6094,9 @@ test('workspace config controls handle saveDownload, Blob fallback, import succe
       }),
       onApplyImportedState: async (state) => {
         appliedStates.push(state);
+        return {
+          appliedQuestCount: Object.keys(state.questProgress.completed).filter((id) => id !== 'fake-q1').length,
+        };
       },
     });
 
@@ -6120,6 +6146,10 @@ test('workspace config controls handle saveDownload, Blob fallback, import succe
               completedAt: '2026-12-30T10:00:00Z',
               evidence: 'live-desk:knowstor:ollama_local:llama3.2',
             },
+            'fake-q1': {
+              completedAt: '2026-12-30T10:01:00Z',
+              evidence: 'live-desk:fake:ollama_local:llama3.2',
+            },
           },
         },
       },
@@ -6135,6 +6165,8 @@ test('workspace config controls handle saveDownload, Blob fallback, import succe
     assert.ok(statusEl.textContent.includes('1 custom model'));
     assert.ok(statusEl.textContent.includes('1 quest'));
     assert.ok(statusEl.textContent.includes('skipped 1 invalid URL'));
+    assert.ok(statusEl.textContent.includes('skipped 1 unverified quest'));
+    assert.ok(statusEl.textContent.includes('stripped 1 consent flag'));
     assert.equal(importInput.value, '');
 
     // 3. Import error cases: malformed JSON, wrong format, oversized file (without calling text()).
@@ -6230,6 +6262,7 @@ test('workspace config controls handle saveDownload, Blob fallback, import succe
     assert.equal(keyInput.value, 'typed-unsaved-key');
 
     const quests = createColympusQuestController({ manifest: ROSTER_MANIFEST });
+    quests.setDemoMode(true);
     const replaced = quests.replaceCompleted({
       'knowstor-q1': {
         completedAt: '2026-12-30T10:00:00Z',
@@ -6242,6 +6275,32 @@ test('workspace config controls handle saveDownload, Blob fallback, import succe
     });
     assert.equal(replaced.completedCount, 1);
     assert.equal(replaced.earnedXp, 115);
+    const demoAttempt = quests.recordLiveDeskTurn({
+      characterSlug: 'assistwen',
+      provider: 'ollama_local',
+      model: 'llama3.2',
+      isUnlocked: true,
+      hasLiveIpc: true,
+      reply: 'Should not award while demoMode is true',
+    });
+    assert.equal(demoAttempt.awarded, false);
+
+    // normalizeMcpEndpoint blocks private/metadata HTTPS hosts while preserving Tier 0 loopback.
+    const { normalizeMcpEndpoint, sanitizeAiClientConfirmations } = await import('../ui/src-ts/ai-client-wiring.ts');
+    assert.equal(normalizeMcpEndpoint('http://127.0.0.1:8787/mcp'), 'http://127.0.0.1:8787/mcp');
+    assert.throws(() => normalizeMcpEndpoint('https://169.254.169.254/latest/meta-data'));
+    assert.throws(() => normalizeMcpEndpoint('https://127.0.0.1/mcp'));
+    const cleanedConfs = sanitizeAiClientConfirmations({
+      legallas: {
+        hermes: {
+          clientId: 'hermes',
+          confirmedEndpoint: 'https://169.254.169.254/mcp',
+          confirmedAt: '2026-12-30T10:00:00Z',
+          mode: 'auto_file',
+        },
+      },
+    });
+    assert.deepEqual(cleanedConfs, {});
   } finally {
     URL.createObjectURL = prevCreateUrl;
     URL.revokeObjectURL = prevRevokeUrl;

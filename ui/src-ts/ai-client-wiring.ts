@@ -12,6 +12,7 @@ import {
   type RenderedClientRecipe,
 } from '@colorado-startups/ai-application-connectors/registry';
 import { isStrictLoopbackMcpUrl } from '@colorado-startups/character-kit/app';
+import { hasUnsafeUrlChars, isBlockedHostname } from './url-safety.ts';
 
 export { AI_CLIENTS, getClient, isBlockedPrcHost, renderClientRecipe };
 export type { AiClientEntry, AppRecipeConfig, RenderedClientRecipe };
@@ -74,19 +75,8 @@ export function normalizeMcpEndpoint(rawUrl: string): string {
   if (!clean) {
     throw new TypeError('Endpoint URL cannot be empty.');
   }
-  for (let i = 0; i < clean.length; i += 1) {
-    const code = clean.charCodeAt(i);
-    if (
-      code <= 32 ||
-      code === 127 ||
-      code === 34 ||
-      code === 39 ||
-      code === 92 ||
-      code === 96 ||
-      code === 36
-    ) {
-      throw new TypeError('Enter a valid endpoint URL without whitespace or unsafe characters.');
-    }
+  if (hasUnsafeUrlChars(clean)) {
+    throw new TypeError('Enter a valid endpoint URL without whitespace or unsafe characters.');
   }
   if (clean.startsWith('http://')) {
     if (!isStrictLoopbackMcpUrl(clean)) {
@@ -98,17 +88,9 @@ export function normalizeMcpEndpoint(rawUrl: string): string {
   if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !parsed.hostname) {
     throw new TypeError('Enter a valid https:// endpoint without embedded credentials.');
   }
-  const host = parsed.hostname.toLowerCase().replace(/\.+$/, '');
-  if (
-    host === 'example.com' ||
-    host.endsWith('.example.com') ||
-    host.endsWith('.example') ||
-    host.includes('.example.')
-  ) {
-    throw new TypeError('Replace the placeholder domain with your live Worker /mcp URL.');
-  }
-  if (isBlockedPrcHost(host)) {
-    throw new TypeError(`Blocked host domain: ${parsed.hostname}`);
+  const blocked = isBlockedHostname(parsed.hostname);
+  if (blocked !== null) {
+    throw new TypeError(blocked);
   }
   return parsed.toString();
 }
