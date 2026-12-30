@@ -1959,12 +1959,12 @@ test('colympus-connect --character linken --client antigravity writes mode 0600,
   }
 });
 
-test('wizard Antigravity recipe, 23-host auth badges, and CK-1 client IDs match @colorado-startups/character-kit v1.8.1', async () => {
+test('wizard Antigravity recipe, 23-host auth badges, and CK-1 client IDs match @colorado-startups/character-kit v1.9.0', async () => {
   const { buildValidatedRecipes, formatAuthCapabilityBadge, renderWizardForCharacter, seedWizardUrls } = await import('../ui/src-ts/wizard.ts');
   const kitPkg = JSON.parse(
     readFileSync(join(ROOT, 'node_modules', '@colorado-startups', 'character-kit', 'package.json'), 'utf8'),
   ) as { version: string };
-  assert.equal(kitPkg.version, '1.8.1');
+  assert.equal(kitPkg.version, '1.9.0');
   assert.equal(AI_CLIENTS.length, 23);
 
   for (const character of CHARACTERS) {
