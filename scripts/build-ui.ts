@@ -77,6 +77,18 @@ await Promise.all([
     sourcemap: false,
     logLevel: 'silent',
   }),
+  esbuild.build({
+    entryPoints: [join(ROOT, 'worker', 'src', 'dispatcher.ts')],
+    outfile: join(PKG_DIST_DIR, 'hub-dispatcher.mjs'),
+    bundle: true,
+    format: 'esm',
+    target: ['es2022'],
+    platform: 'neutral',
+    mainFields: ['module', 'main'],
+    external: ['@colorado-startups/character-kit', '@colorado-startups/character-kit/*'],
+    sourcemap: false,
+    logLevel: 'silent',
+  }),
 ]);
 
 chmodSync(join(PKG_DIST_DIR, 'colympus-connect.mjs'), 0o755);

@@ -31,7 +31,8 @@ function walk(dir: string, out: string[] = []): string[] {
 function main(): number {
   const hits: string[] = [];
   for (const file of walk(ROOT)) {
-    if (path.basename(file) === 'check-dashes.ts') continue;
+    const base = path.basename(file);
+    if (base === 'check-dashes.ts' || base === 'worker-configuration.d.ts') continue;
     const rel = path.relative(ROOT, file);
     const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
     for (let i = 0; i < lines.length; i += 1) {
