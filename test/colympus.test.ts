@@ -26,6 +26,7 @@ import {
   buildTeamPack,
   exportTeammatePack,
   exportTeamPack,
+  listSupportedAiClients,
   parseHeroManifest,
   removeBatchClients,
   resolveClientConfigPath,
@@ -4738,6 +4739,93 @@ test('colympus-connect --manifest --export-pack emits deterministic colympus-tea
     assert.throws(() => exportTeamPack({ manifestPath: bigManifest, outDir: badOut }), /exceeds/);
     assert.throws(() => exportTeamPack({ manifestPath: dir, outDir: badOut }), /regular file/);
     assert.equal(existsSync(badOut), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('colympus-connect batch regressions: full removal preflight, platform config paths, missing flag values, duplicate JSON keys, and quoted YAML keys', () => {
+  const dir = mkdtempSync(join(os.tmpdir(), 'colympus-batch-reg-'));
+  const binPath = join(ROOT, 'dist-pkg', 'colympus-connect.mjs');
+  try {
+    // 1. Two-host --all --remove --client auto aborts before modifying Hermes if Codex has inline mcp_servers for a later hero.
+    const twoHostHome = join(dir, 'two-host-home');
+    const hermesCfg = join(twoHostHome, '.hermes', 'config.yaml');
+    const codexCfg = join(twoHostHome, '.codex', 'config.toml');
+    mkdirSync(dirname(hermesCfg), { recursive: true });
+    mkdirSync(dirname(codexCfg), { recursive: true });
+    const hermesBefore = 'mcp_servers:\n  legallas:\n    url: "https://legallas.coloradostartups.workers.dev/mcp"\n';
+    const codexBefore = 'mcp_servers = { legallas = { url = "https://legallas.coloradostartups.workers.dev/mcp" } }\n';
+    writeFileSync(hermesCfg, hermesBefore, 'utf8');
+    writeFileSync(codexCfg, codexBefore, 'utf8');
+    assert.throws(() => removeBatchClients({ all: true, clientId: 'auto', homeDir: twoHostHome }));
+    assert.equal(readFileSync(hermesCfg, 'utf8'), hermesBefore);
+    assert.equal(readFileSync(codexCfg, 'utf8'), codexBefore);
+    assert.equal(readdirSync(dirname(hermesCfg)).filter((f) => f.includes('.bak.')).length, 0);
+    assert.equal(readdirSync(dirname(codexCfg)).filter((f) => f.includes('.bak.')).length, 0);
+
+    // 2. Named clients (jan, claude) resolve to the same platform-aware paths reported by detection.
+    const pathHome = join(dir, 'path-home');
+    const detected = listSupportedAiClients({ homeDir: pathHome });
+    const urlManifest = join(dir, 'urls.json');
+    writeFileSync(urlManifest, JSON.stringify({ legallas: 'https://legallas.coloradostartups.workers.dev/mcp' }), 'utf8');
+    for (const cid of ['jan', 'claude']) {
+      const expectedPath = detected.find((c) => c.id === cid)?.configPath;
+      assert.ok(expectedPath, `Expected detected config path for ${cid}`);
+      const res = wireManifestClients({ manifestPath: urlManifest, clientId: cid, homeDir: pathHome });
+      assert.equal(res[0]?.filePath, expectedPath);
+      assert.equal(existsSync(expectedPath), true);
+      assert.equal(statSync(expectedPath).mode & 0o777, 0o600);
+    }
+
+    // 3. Missing value on --config-path rejects with exit code 2 without modifying default Hermes config.
+    const flagHome = join(dir, 'flag-home');
+    const flagHermes = join(flagHome, '.hermes', 'config.yaml');
+    mkdirSync(dirname(flagHermes), { recursive: true });
+    writeFileSync(flagHermes, hermesBefore, 'utf8');
+    const cliEnv = { ...process.env, HOME: flagHome, USERPROFILE: flagHome };
+    for (const args of [
+      ['--all', '--remove', '--config-path'],
+      ['--all', '--remove', '--config-path', '--client', 'antigravity'],
+    ]) {
+      const res = spawnSync(process.execPath, [binPath, ...args], { encoding: 'utf8', env: cliEnv });
+      assert.equal(res.status, 2, `Expected exit 2 for ${args.join(' ')}`);
+      assert.equal(readFileSync(flagHermes, 'utf8'), hermesBefore);
+      assert.equal(readdirSync(dirname(flagHermes)).filter((f) => f.includes('.bak.')).length, 0);
+    }
+
+    // 4. Duplicate exact keys AND case-variant duplicate keys fail closed before JSON.parse drops earlier values.
+    const dupExact = join(dir, 'dup-exact.json');
+    const dupCase = join(dir, 'dup-case.json');
+    writeFileSync(
+      dupExact,
+      '{"legallas":"https://legallas-a.coloradostartups.workers.dev/mcp","legallas":"https://legallas-b.coloradostartups.workers.dev/mcp"}',
+      'utf8',
+    );
+    writeFileSync(
+      dupCase,
+      '{"Legallas":"https://legallas-a.coloradostartups.workers.dev/mcp","legallas":"https://legallas-b.coloradostartups.workers.dev/mcp"}',
+      'utf8',
+    );
+    const dummyCfg = join(dir, 'dummy.json');
+    writeFileSync(dummyCfg, '{}\n', 'utf8');
+    assert.throws(() => wireManifestClients({ manifestPath: dupExact, clientId: 'antigravity', filePath: dummyCfg }), /Duplicate JSON key/);
+    assert.throws(() => wireManifestClients({ manifestPath: dupCase, clientId: 'antigravity', filePath: dummyCfg }), /Duplicate Hero Agent slug/);
+    assert.equal(readFileSync(dummyCfg, 'utf8'), '{}\n');
+
+    // 5. Quoted YAML hero keys ("legallas": / 'legallas':) trigger endpoint-change confirmation.
+    const newManifest = join(dir, 'new-legallas.json');
+    writeFileSync(newManifest, JSON.stringify({ legallas: 'https://legallas-new.coloradostartups.workers.dev/mcp' }), 'utf8');
+    for (const quoted of ['"legallas"', '\'legallas\'']) {
+      const qYaml = join(dir, `hermes-${quoted.length}.yaml`);
+      const qBefore = `mcp_servers:\n  ${quoted}:\n    url: "https://legallas-old.coloradostartups.workers.dev/mcp"\n`;
+      writeFileSync(qYaml, qBefore, 'utf8');
+      assert.throws(
+        () => wireManifestClients({ manifestPath: newManifest, clientId: 'hermes', filePath: qYaml, requireEndpointChangeConfirmation: true, confirmEndpointChange: false }),
+        /confirm-endpoint-change/,
+      );
+      assert.equal(readFileSync(qYaml, 'utf8'), qBefore);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

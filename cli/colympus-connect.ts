@@ -9,6 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import {
   detectInstalledClients,
   removeClientConfig as removeAacClientConfig,
+  resolveClientConfigPath as resolveAacClientConfigPath,
   writeClientConfig as writeAacClientConfig,
   type DetectedClientEntry,
   type DetectInstalledClientsOptions,
@@ -91,6 +92,121 @@ function unquoteScalar(raw: string): string {
     return trimmed.slice(1, -1);
   }
   return trimmed;
+}
+
+function extractYamlMappingKey(trimmed: string): { key: string; rest: string } | null {
+  if (!trimmed || trimmed.startsWith('#')) return null;
+  if (trimmed.startsWith('"')) {
+    let esc = false;
+    for (let i = 1; i < trimmed.length; i += 1) {
+      const ch = trimmed[i]!;
+      if (esc) {
+        esc = false;
+        continue;
+      }
+      if (ch === '\\') {
+        esc = true;
+        continue;
+      }
+      if (ch === '"') {
+        let j = i + 1;
+        while (j < trimmed.length && (trimmed[j] === ' ' || trimmed[j] === '\t')) j += 1;
+        if (trimmed[j] !== ':') return null;
+        if (j + 1 < trimmed.length && trimmed[j + 1] !== ' ' && trimmed[j + 1] !== '\t') return null;
+        try {
+          const key = JSON.parse(trimmed.slice(0, i + 1)) as unknown;
+          if (typeof key !== 'string') return null;
+          return { key, rest: trimmed.slice(j + 1) };
+        } catch {
+          return null;
+        }
+      }
+    }
+    return null;
+  }
+  if (trimmed.startsWith('\'')) {
+    for (let i = 1; i < trimmed.length; i += 1) {
+      if (trimmed[i] === '\'') {
+        if (trimmed[i + 1] === '\'') {
+          i += 1;
+          continue;
+        }
+        let j = i + 1;
+        while (j < trimmed.length && (trimmed[j] === ' ' || trimmed[j] === '\t')) j += 1;
+        if (trimmed[j] !== ':') return null;
+        if (j + 1 < trimmed.length && trimmed[j + 1] !== ' ' && trimmed[j + 1] !== '\t') return null;
+        return { key: trimmed.slice(1, i).replaceAll('\'\'', '\''), rest: trimmed.slice(j + 1) };
+      }
+    }
+    return null;
+  }
+  for (let i = 0; i < trimmed.length; i += 1) {
+    if (trimmed[i] === ':' && (i + 1 === trimmed.length || trimmed[i + 1] === ' ' || trimmed[i + 1] === '\t')) {
+      const key = trimmed.slice(0, i).trim();
+      return key ? { key, rest: trimmed.slice(i + 1) } : null;
+    }
+  }
+  return null;
+}
+
+function assertNoDuplicateJsonKeys(rawJson: string): void {
+  type Frame = { kind: 'object'; keys: Set<string>; expectingKey: boolean } | { kind: 'array' };
+  const stack: Frame[] = [];
+  for (let i = 0; i < rawJson.length; i += 1) {
+    const ch = rawJson[i]!;
+    if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n') continue;
+    if (ch === '{') {
+      stack.push({ kind: 'object', keys: new Set(), expectingKey: true });
+      continue;
+    }
+    if (ch === '}') {
+      if (stack.length > 0 && stack[stack.length - 1]!.kind === 'object') stack.pop();
+      continue;
+    }
+    if (ch === '[') {
+      stack.push({ kind: 'array' });
+      continue;
+    }
+    if (ch === ']') {
+      if (stack.length > 0 && stack[stack.length - 1]!.kind === 'array') stack.pop();
+      continue;
+    }
+    if (ch === ',') {
+      const top = stack[stack.length - 1];
+      if (top && top.kind === 'object') top.expectingKey = true;
+      continue;
+    }
+    if (ch === ':') {
+      const top = stack[stack.length - 1];
+      if (top && top.kind === 'object') top.expectingKey = false;
+      continue;
+    }
+    if (ch === '"') {
+      const start = i;
+      let esc = false;
+      i += 1;
+      while (i < rawJson.length) {
+        const sc = rawJson[i]!;
+        if (esc) {
+          esc = false;
+        } else if (sc === '\\') {
+          esc = true;
+        } else if (sc === '"') {
+          break;
+        }
+        i += 1;
+      }
+      const top = stack[stack.length - 1];
+      if (top && top.kind === 'object' && top.expectingKey && i < rawJson.length) {
+        const key = JSON.parse(rawJson.slice(start, i + 1)) as string;
+        if (top.keys.has(key)) {
+          throw new TypeError(`Duplicate JSON key in manifest: ${key}`);
+        }
+        top.keys.add(key);
+        top.expectingKey = false;
+      }
+    }
+  }
 }
 
 /** Strips JSONC line/block comments and trailing commas outside string literals. */
@@ -207,7 +323,6 @@ export function extractExistingConfiguredUrl(
       client.remoteConfigKind === 'gooseYaml'
         ? new Set(['extensions', '"extensions"', "'extensions'"])
         : new Set(['mcp_servers', '"mcp_servers"', "'mcp_servers'"]);
-    const marker = `${slug}:`;
     let inSection = false;
     let inEntry = false;
     let entryIndent = 0;
@@ -222,20 +337,20 @@ export function extractExistingConfiguredUrl(
         continue;
       }
       if (!inSection) continue;
-      if (!inEntry && (trimmed === marker || trimmed.startsWith(`${marker} `))) {
+      const pair = extractYamlMappingKey(trimmed);
+      if (!inEntry && pair?.key === slug) {
         inEntry = true;
         entryIndent = indent;
         continue;
       }
       if (inEntry) {
         if (trimmed && !trimmed.startsWith('#') && indent <= entryIndent) {
-          inEntry = trimmed === marker || trimmed.startsWith(`${marker} `);
+          inEntry = pair?.key === slug;
           entryIndent = indent;
           continue;
         }
-        if (trimmed.startsWith('url:') || trimmed.startsWith('uri:')) {
-          const idx = trimmed.indexOf(':');
-          const value = unquoteScalar(trimmed.slice(idx + 1));
+        if (pair && (pair.key === 'url' || pair.key === 'uri')) {
+          const value = unquoteScalar(pair.rest);
           if (value) return value;
         }
       }
@@ -734,7 +849,9 @@ export function readHeroManifest(manifestPath: string): ParsedHeroManifest {
   if (buf.byteLength > MAX_MANIFEST_BYTES) {
     throw new RangeError(`Manifest file exceeds ${MAX_MANIFEST_BYTES} bytes: ${resolved}`);
   }
-  const parsedJson = JSON.parse(buf.toString('utf8')) as unknown;
+  const rawText = buf.toString('utf8');
+  assertNoDuplicateJsonKeys(rawText);
+  const parsedJson = JSON.parse(rawText) as unknown;
   return parseHeroManifest(parsedJson);
 }
 
@@ -812,12 +929,14 @@ function resolveBatchTargets(opts: {
       `${client.name} uses manual portal handoff (${client.configPath}) and has no local config file.`,
     );
   }
+  const resolvedClientId = requestedClient.toLowerCase() === 'claude-code' ? 'claude-code' : client.id;
   const targetPath = opts.filePath
     ? resolve(opts.filePath)
-    : resolveClientConfigPath(client.configPath, opts.homeDir);
+    : (resolveAacClientConfigPath(requestedClient, { homeDir: opts.homeDir }) ??
+      resolveClientConfigPath(client.configPath, opts.homeDir));
   seenPaths.add(targetPath);
   writable.push({
-    clientId: client.id,
+    clientId: resolvedClientId,
     name: client.name,
     filePath: targetPath,
   });
@@ -986,23 +1105,25 @@ export function removeBatchClients(opts: {
     includeLegacyAntigravity: true,
   });
 
-  // Pre-flight symlink and parseability checks across ALL targets before mutating any file.
+  // Pre-flight symlink and parseability checks across ALL targets and ALL slugs before mutating any file.
   for (const target of writable) {
-    if (target.isLegacy) {
-      removeAacClientConfig({
-        filePath: target.filePath,
-        slug: targetSlugs[0]!,
-        format: 'json',
-        remoteConfigKind: 'mcpServers',
-        dryRun: true,
-      });
-    } else {
-      removeAacClientConfig({
-        filePath: target.filePath,
-        clientId: target.clientId,
-        slug: targetSlugs[0]!,
-        dryRun: true,
-      });
+    for (const slug of targetSlugs) {
+      if (target.isLegacy) {
+        removeAacClientConfig({
+          filePath: target.filePath,
+          slug,
+          format: 'json',
+          remoteConfigKind: 'mcpServers',
+          dryRun: true,
+        });
+      } else {
+        removeAacClientConfig({
+          filePath: target.filePath,
+          clientId: target.clientId,
+          slug,
+          dryRun: true,
+        });
+      }
     }
   }
 
@@ -1221,6 +1342,18 @@ function parseArgValue(argv: string[], flag: string): string | undefined {
 const CLI_USAGE =
   'Usage: colympus-connect --character <slug> [--mcp-url <https://.../mcp> | --local-url <http://127.0.0.1:PORT/mcp> | --local-stdio] [--client hermes|auto|<id>] [--confirm-endpoint-change] [--config-path <path>] [--export-pack <dir>] [--remove] | colympus-connect --manifest <path> [--client hermes|auto|<id>] [--confirm-endpoint-change] [--config-path <path>] [--export-pack <dir> | --remove] | colympus-connect --all --remove [--client hermes|auto|<id>] [--config-path <path>] | colympus-connect --list-clients | colympus-connect --serve-local --character <slug> [--port <port>] [--db <path>] [--stdio]\n';
 
+const VALUE_FLAGS = [
+  '--character',
+  '--manifest',
+  '--mcp-url',
+  '--local-url',
+  '--client',
+  '--config-path',
+  '--export-pack',
+  '--port',
+  '--db',
+] as const;
+
 export async function runCli(argv: string[]): Promise<void> {
   const listClients = argv.includes('--list-clients') || argv.includes('--detect');
   if (listClients) {
@@ -1243,6 +1376,14 @@ export async function runCli(argv: string[]): Promise<void> {
       ) + '\n',
     );
     return;
+  }
+
+  for (const flag of VALUE_FLAGS) {
+    if (argv.includes(flag) && parseArgValue(argv, flag) === undefined) {
+      process.stderr.write(CLI_USAGE);
+      process.exitCode = 2;
+      return;
+    }
   }
 
   const characterSlug = parseArgValue(argv, '--character');
