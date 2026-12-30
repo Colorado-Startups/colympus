@@ -1272,6 +1272,111 @@ button:disabled {
   padding: 8px 10px;
 }
 
+.terrace-pills,
+.terrace-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.terrace-pill[data-variant="ok"] {
+  background: var(--c-pine-mist);
+  color: var(--c-pine);
+  border-color: var(--c-pine);
+}
+
+.terrace-pill[data-variant="info"] {
+  background: var(--c-link-mist);
+  color: var(--c-link);
+  border-color: var(--c-link);
+}
+
+.terrace-pill[data-variant="warn"] {
+  background: var(--c-molten);
+  color: var(--c-text);
+  border-color: var(--c-accent-ledge);
+}
+
+.terrace-pill[data-variant="danger"] {
+  background: var(--c-danger-mist);
+  color: var(--c-danger);
+  border-color: var(--c-danger);
+}
+
+.terrace-eligibility {
+  background: var(--c-surface);
+  border: var(--line-edge) solid var(--c-stone-edge);
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.terrace-eligibility[data-tier="pro"],
+.terrace-eligibility[data-tier="free"] {
+  background: var(--c-pine-mist);
+  border-color: var(--c-pine);
+}
+
+.terrace-eligibility[data-tier="ineligible"] {
+  background: var(--c-molten);
+  border-color: var(--c-accent-ledge);
+}
+
+.terrace-status-banner {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--c-surface-2);
+  color: var(--c-text);
+  border: var(--line-edge) solid var(--c-stone-edge);
+}
+
+.terrace-status-banner[data-kind="ok"] {
+  background: var(--c-pine-mist);
+  color: var(--c-pine);
+  border-color: var(--c-pine);
+}
+
+.terrace-status-banner[data-kind="warn"] {
+  background: var(--c-molten);
+  color: var(--c-text);
+  border-color: var(--c-accent-ledge);
+}
+
+.terrace-status-banner[data-kind="danger"] {
+  background: var(--c-danger-mist);
+  color: var(--c-danger);
+  border-color: var(--c-danger);
+}
+
+.terrace-gated-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--c-text);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.terrace-advanced-drawer {
+  margin-top: 4px;
+  border-top: 1px solid var(--c-stone-edge);
+  padding-top: 8px;
+}
+
+.terrace-advanced-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
 /* Legallas Data Room Setup Wizard (LG-3, light-only Brand v6.1.0) */
 .legallas-wizard-panel {
   background: linear-gradient(180deg, var(--c-ground) 0%, var(--c-surface) 100%);
