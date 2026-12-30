@@ -170,7 +170,11 @@ async function adaptCustomHeroCardResponse(
   const cardReq = rewritePath(request, '/.well-known/agent-card.json');
   const fwdHeaders = new Headers(cardReq.headers);
   fwdHeaders.delete('if-none-match');
-  const uncachedReq = new Request(cardReq, { headers: fwdHeaders });
+  const upstreamMethod = request.method === 'HEAD' ? 'GET' : request.method;
+  const uncachedReq = new Request(cardReq.url, {
+    method: upstreamMethod,
+    headers: fwdHeaders,
+  });
 
   const upstream = await invokeCustomHandler(handler, uncachedReq, {
     ...runtimeCtx,
@@ -181,7 +185,11 @@ async function adaptCustomHeroCardResponse(
     return upstream;
   }
 
-  const card = (await upstream.json()) as Record<string, unknown>;
+  const parsed: unknown = await upstream.json();
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return upstream;
+  }
+  const card = parsed as Record<string, unknown>;
   const rootMcp = `${origin}/mcp`;
   const scopedMcp = `${origin}/${slug}/mcp`;
   if (card.mcpUrl === rootMcp) {
@@ -190,6 +198,7 @@ async function adaptCustomHeroCardResponse(
   const body = `${JSON.stringify(card, null, 2)}\n`;
   const etag = makeServerCardEtag(body);
   const headers = new Headers(upstream.headers);
+  headers.delete('content-length');
   headers.set('etag', etag);
   if (etagMatches(ifNoneMatch, etag)) {
     return new Response(null, { status: 304, headers });
@@ -296,11 +305,13 @@ export function createHubDispatcher(config: HubDispatcherConfig): HubDispatcher 
   for (const slug of enabledSlugs) {
     const rawAuthCfg = Object.hasOwn(authBySlug, slug) ? authBySlug[slug] : undefined;
     const effectiveMode: AuthMode = rawAuthCfg?.mode ?? globalAuthMode;
+    const hasExternalServers = Array.isArray(rawAuthCfg?.authorizationServers)
+      && rawAuthCfg.authorizationServers.some((s) => typeof s === 'string' && s.trim().length > 0);
     if (
       effectiveMode === 'oauth'
       && rawAuthCfg?.authorizationServer
-      && !rawAuthCfg.authorizationServer.issuer
-      && (!Array.isArray(rawAuthCfg.authorizationServers) || rawAuthCfg.authorizationServers.length === 0)
+      && !(typeof rawAuthCfg.authorizationServer.issuer === 'string' && rawAuthCfg.authorizationServer.issuer.trim().length > 0)
+      && !hasExternalServers
     ) {
       throw new TypeError(
         `Hub OAuth hero "${slug}" requires an explicit external authorizationServer.issuer or authorizationServers.`,

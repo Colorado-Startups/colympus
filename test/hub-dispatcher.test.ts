@@ -154,7 +154,16 @@ test('Hub Dispatcher supports external custom standalone handlers, OAuth path-sc
   );
   assert.equal(customCard304.status, 304);
 
-  // OAuth hero without explicit external issuer fails closed.
+  const customCardHead = await hubWithCustom.handleRequest(
+    new Request('https://hub.coloradostartups.workers.dev/legallas/.well-known/agent-card.json', {
+      method: 'HEAD',
+    }),
+  );
+  assert.equal(customCardHead.status, 200);
+  assert.equal(customCardHead.headers.get('etag'), customCardEtag);
+  assert.equal(await customCardHead.text(), '');
+
+  // OAuth hero without explicit non-blank external issuer fails closed.
   assert.throws(
     () =>
       createHubDispatcher({
@@ -163,6 +172,7 @@ test('Hub Dispatcher supports external custom standalone handlers, OAuth path-sc
         authBySlug: {
           assistwen: {
             mode: 'oauth',
+            authorizationServers: ['   '],
             authorizationServer: {
               authorization_endpoint: 'https://auth.coloradostartups.workers.dev/authorize',
               token_endpoint: 'https://auth.coloradostartups.workers.dev/token',
