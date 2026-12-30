@@ -143,13 +143,36 @@ export function createHubSchedulerController(
         error: 'Hero Agent is not enabled in this Hub Dispatcher.',
       };
     }
+    let scopedIdempotencyKey: string | undefined;
+    if (input.idempotencyKey !== undefined && input.idempotencyKey !== null) {
+      if (typeof input.idempotencyKey !== 'string') {
+        return {
+          ok: false,
+          status: 400,
+          reason: 'invalid_idempotency_key',
+          error: 'idempotencyKey must be a string.',
+        };
+      }
+      const rawKey = input.idempotencyKey.trim();
+      const prefix = `${scoped.heroSlug}:`;
+      const maxLen = 256 - prefix.length;
+      if (!rawKey || rawKey.length > maxLen) {
+        return {
+          ok: false,
+          status: 400,
+          reason: 'invalid_idempotency_key',
+          error: `idempotencyKey length must be between 1 and ${maxLen}.`,
+        };
+      }
+      scopedIdempotencyKey = `${prefix}${rawKey}`;
+    }
     init();
     return scheduler.scheduleJob({
       jobId: scoped.jobId,
       intervalMs: input.intervalMs,
       ...(input.initialDelayMs !== undefined ? { initialDelayMs: input.initialDelayMs } : {}),
       ...(input.oneShot !== undefined ? { oneShot: input.oneShot } : {}),
-      ...(input.idempotencyKey !== undefined ? { idempotencyKey: input.idempotencyKey } : {}),
+      ...(scopedIdempotencyKey !== undefined ? { idempotencyKey: scopedIdempotencyKey } : {}),
       payload: {
         heroSlug: scoped.heroSlug,
         taskName: scoped.taskName,

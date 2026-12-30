@@ -5,7 +5,9 @@
 import {
   applySecurityHeaders,
   createAuthGate,
+  etagMatches,
   jsonResponse,
+  makeServerCardEtag,
   timingSafeEqual,
   type AuthGateConfig,
   type AuthMode,
@@ -157,6 +159,47 @@ function rewritePath(request: Request, targetPath: string): Request {
   return new Request(rewrittenUrl.toString(), request);
 }
 
+async function adaptCustomHeroCardResponse(
+  handler: StandaloneHeroHandlerLike,
+  request: Request,
+  origin: string,
+  slug: string,
+  runtimeCtx: Record<string, unknown>,
+): Promise<Response> {
+  const ifNoneMatch = request.headers.get('if-none-match');
+  const cardReq = rewritePath(request, '/.well-known/agent-card.json');
+  const fwdHeaders = new Headers(cardReq.headers);
+  fwdHeaders.delete('if-none-match');
+  const uncachedReq = new Request(cardReq, { headers: fwdHeaders });
+
+  const upstream = await invokeCustomHandler(handler, uncachedReq, {
+    ...runtimeCtx,
+    heroSlug: slug,
+  });
+  const ct = (upstream.headers.get('content-type') ?? '').toLowerCase();
+  if (upstream.status !== 200 || !ct.includes('json')) {
+    return upstream;
+  }
+
+  const card = (await upstream.json()) as Record<string, unknown>;
+  const rootMcp = `${origin}/mcp`;
+  const scopedMcp = `${origin}/${slug}/mcp`;
+  if (card.mcpUrl === rootMcp) {
+    card.mcpUrl = scopedMcp;
+  }
+  const body = `${JSON.stringify(card, null, 2)}\n`;
+  const etag = makeServerCardEtag(body);
+  const headers = new Headers(upstream.headers);
+  headers.set('etag', etag);
+  if (etagMatches(ifNoneMatch, etag)) {
+    return new Response(null, { status: 304, headers });
+  }
+  return new Response(request.method === 'HEAD' ? null : body, {
+    status: 200,
+    headers,
+  });
+}
+
 function rewriteOauthWwwAuthenticate(response: Response, origin: string, slug: string): Response {
   const raw = response.headers.get('www-authenticate');
   if (!raw || !raw.includes('resource_metadata=')) return response;
@@ -253,6 +296,16 @@ export function createHubDispatcher(config: HubDispatcherConfig): HubDispatcher 
   for (const slug of enabledSlugs) {
     const rawAuthCfg = Object.hasOwn(authBySlug, slug) ? authBySlug[slug] : undefined;
     const effectiveMode: AuthMode = rawAuthCfg?.mode ?? globalAuthMode;
+    if (
+      effectiveMode === 'oauth'
+      && rawAuthCfg?.authorizationServer
+      && !rawAuthCfg.authorizationServer.issuer
+      && (!Array.isArray(rawAuthCfg.authorizationServers) || rawAuthCfg.authorizationServers.length === 0)
+    ) {
+      throw new TypeError(
+        `Hub OAuth hero "${slug}" requires an explicit external authorizationServer.issuer or authorizationServers.`,
+      );
+    }
     const authConfigured = isAuthConfigReady(rawAuthCfg, effectiveMode);
     const customHandler = Object.hasOwn(customHandlers, slug) ? customHandlers[slug] ?? null : null;
 
@@ -390,10 +443,12 @@ export function createHubDispatcher(config: HubDispatcherConfig): HubDispatcher 
 
     if (parsedRoute.route === 'agent-card') {
       if (mounted.customHandler) {
-        return await invokeCustomHandler(
+        return adaptCustomHeroCardResponse(
           mounted.customHandler,
-          rewritePath(normalizedRequest, '/.well-known/agent-card.json'),
-          { ...runtimeCtx, heroSlug: mounted.slug },
+          normalizedRequest,
+          url.origin,
+          mounted.slug,
+          runtimeCtx,
         );
       }
       if (mounted.worker) {

@@ -11,7 +11,7 @@ import {
   runMcpConformance,
 } from '@colorado-startups/character-kit/conformance';
 import { CHARACTERS } from '../roster/index.ts';
-import { validateProbeEndpointUrl } from '../ui/src-ts/probe.ts';
+import { probeHeroEndpoint, validateProbeEndpointUrl } from '../ui/src-ts/probe.ts';
 import {
   createHubDispatcher,
   createStandaloneHeroWorker,
@@ -138,7 +138,43 @@ test('Hub Dispatcher supports external custom standalone handlers, OAuth path-sc
   );
   assert.equal(disabled.status, 404);
 
-  // Per-hero OAuth path-scoped PRM discovery and WWW-Authenticate rewrite.
+  // Custom mounted hero card adapts mcpUrl to /<slug>/mcp and regenerates ETag.
+  const customCardRes = await hubWithCustom.handleRequest(
+    new Request('https://hub.coloradostartups.workers.dev/legallas/.well-known/agent-card.json'),
+  );
+  assert.equal(customCardRes.status, 200);
+  const customCardEtag = customCardRes.headers.get('etag');
+  assert.ok(customCardEtag);
+  const customCard = await customCardRes.json();
+  assert.equal(customCard.mcpUrl, 'https://hub.coloradostartups.workers.dev/legallas/mcp');
+  const customCard304 = await hubWithCustom.handleRequest(
+    new Request('https://hub.coloradostartups.workers.dev/legallas/.well-known/agent-card.json', {
+      headers: { 'if-none-match': customCardEtag! },
+    }),
+  );
+  assert.equal(customCard304.status, 304);
+
+  // OAuth hero without explicit external issuer fails closed.
+  assert.throws(
+    () =>
+      createHubDispatcher({
+        enabledSlugs: ['assistwen'],
+        authMode: 'oauth',
+        authBySlug: {
+          assistwen: {
+            mode: 'oauth',
+            authorizationServer: {
+              authorization_endpoint: 'https://auth.coloradostartups.workers.dev/authorize',
+              token_endpoint: 'https://auth.coloradostartups.workers.dev/token',
+            },
+            verifyToken: async () => ({ sub: 'founder' }),
+          },
+        },
+      }),
+    /explicit external authorizationServer\.issuer/,
+  );
+
+  // Per-hero OAuth path-scoped PRM discovery, MCP discovery link, and WWW-Authenticate rewrite.
   const oauthHub = createHubDispatcher({
     enabledSlugs: ['assistwen'],
     authMode: 'oauth',
@@ -146,6 +182,7 @@ test('Hub Dispatcher supports external custom standalone handlers, OAuth path-sc
       assistwen: {
         mode: 'oauth',
         authorizationServer: {
+          issuer: 'https://auth.coloradostartups.workers.dev',
           authorization_endpoint: 'https://auth.coloradostartups.workers.dev/authorize',
           token_endpoint: 'https://auth.coloradostartups.workers.dev/token',
         },
@@ -153,6 +190,19 @@ test('Hub Dispatcher supports external custom standalone handlers, OAuth path-sc
       },
     },
   });
+
+  const authedDiscovery = await oauthHub.handleRequest(
+    new Request('https://hub.coloradostartups.workers.dev/assistwen/mcp', {
+      method: 'GET',
+      headers: { authorization: 'Bearer valid-oauth-tok' },
+    }),
+  );
+  assert.equal(authedDiscovery.status, 200);
+  const authedDiscoveryJson = await authedDiscovery.json();
+  assert.equal(
+    authedDiscoveryJson.oauth_protected_resource,
+    'https://hub.coloradostartups.workers.dev/.well-known/oauth-protected-resource/assistwen/mcp',
+  );
 
   const prmEnabled = await oauthHub.handleRequest(
     new Request('https://hub.coloradostartups.workers.dev/.well-known/oauth-protected-resource/assistwen/mcp'),
@@ -213,7 +263,7 @@ test('worker/src and dist-pkg/hub-dispatcher.mjs are pure Web Standards with zer
   assert.equal(typeof mod.createStandaloneHeroWorker, 'function');
 });
 
-test('validateProbeEndpointUrl derives slug-scoped A2A card URL for Hub Dispatcher endpoints', () => {
+test('validateProbeEndpointUrl derives slug-scoped A2A card URL and falls back to root card on 404', async () => {
   const hubCheck = validateProbeEndpointUrl('https://hub.coloradostartups.workers.dev/legallas/mcp');
   assert.equal(hubCheck.ok, true);
   if (hubCheck.ok) {
@@ -231,4 +281,23 @@ test('validateProbeEndpointUrl derives slug-scoped A2A card URL for Hub Dispatch
       'https://linken.coloradostartups.workers.dev/.well-known/agent-card.json',
     );
   }
+
+  // Non-Hub prefixed MCP server (/team/mcp) with card published at root /.well-known/agent-card.json.
+  const probeRes = await probeHeroEndpoint({
+    rawUrl: 'https://custom.coloradostartups.workers.dev/team/mcp',
+    fetchPublicHttps: async (url) => {
+      if (url === 'https://custom.coloradostartups.workers.dev/team/mcp') {
+        return { status: 200, bodyPrefix: JSON.stringify({ service: 'team-mcp' }) };
+      }
+      if (url === 'https://custom.coloradostartups.workers.dev/team/.well-known/agent-card.json') {
+        return { status: 404, bodyPrefix: '' };
+      }
+      if (url === 'https://custom.coloradostartups.workers.dev/.well-known/agent-card.json') {
+        return { status: 200, bodyPrefix: JSON.stringify({ name: 'Team', schemaVersion: 'a2a/1.0' }) };
+      }
+      return { status: 404, bodyPrefix: '' };
+    },
+  });
+  assert.equal(probeRes.agentCard?.reachable, true);
+  assert.equal(probeRes.agentCard?.url, 'https://custom.coloradostartups.workers.dev/.well-known/agent-card.json');
 });

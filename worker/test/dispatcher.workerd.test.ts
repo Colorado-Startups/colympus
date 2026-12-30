@@ -321,6 +321,29 @@ describe('Colympus Hub Dispatcher Worker (workerd)', () => {
       expect(secondRun.executed.length).toBe(1);
       expect(controller.listHeroTicks('assistwen').length).toBe(1);
       await controller.cancelHeroJob('assistwen', 'digest');
+
+      // Shared caller-supplied idempotencyKey across two heroes must NOT suppress the second hero.
+      enabled = ['assistwen', 'legallas'];
+      const sharedA = await controller.scheduleHeroJob('assistwen', {
+        taskName: 'shared-run',
+        intervalMs: 60_000,
+        initialDelayMs: 0,
+        oneShot: true,
+        idempotencyKey: 'same-user-key',
+      });
+      const sharedB = await controller.scheduleHeroJob('legallas', {
+        taskName: 'shared-run',
+        intervalMs: 60_000,
+        initialDelayMs: 0,
+        oneShot: true,
+        idempotencyKey: 'same-user-key',
+      });
+      expect(sharedA.ok).toBe(true);
+      expect(sharedB.ok).toBe(true);
+      expect('deduplicated' in sharedB && sharedB.deduplicated).toBe(false);
+      const sharedRun = await controller.handleAlarm();
+      expect(sharedRun.executed.length).toBe(2);
+      expect(controller.listHeroTicks('legallas').length).toBe(1);
     });
   });
 
@@ -526,5 +549,29 @@ describe('Colympus Hub Dispatcher Worker (workerd)', () => {
     const okJson = (await ok.json()) as { result: { structuredContent: { slug: string; mode: string } } };
     expect(okJson.result.structuredContent.slug).toBe('webseidon');
     expect(okJson.result.structuredContent.mode).toBe('standalone');
+
+    // Unconfigured scheduler returns MCP isError: true on mutating scheduler tools.
+    const unconfSched = await standalone.fetch(
+      new Request('https://webseidon.workers.dev/mcp', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: 'Bearer fixture-webseidon-standalone-0009',
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 3,
+          method: 'tools/call',
+          params: { name: 'hero_schedule_job', arguments: { taskName: 'ping', intervalMs: 60_000 } },
+        }),
+      }),
+    );
+    expect(unconfSched.status).toBe(200);
+    const unconfSchedJson = (await unconfSched.json()) as {
+      result: { isError?: boolean; structuredContent: { ok: boolean; status: number } };
+    };
+    expect(unconfSchedJson.result.isError).toBe(true);
+    expect(unconfSchedJson.result.structuredContent.ok).toBe(false);
+    expect(unconfSchedJson.result.structuredContent.status).toBe(503);
   });
 });

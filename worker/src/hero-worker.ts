@@ -117,6 +117,17 @@ function resolveAuthSchemes(mode: AuthMode): readonly string[] {
   return Object.freeze(['none']);
 }
 
+function formatSchedulerToolResult(res: Record<string, unknown>) {
+  if (res && res.ok === false) {
+    return {
+      content: [{ type: 'text', text: JSON.stringify(res) }],
+      structuredContent: res,
+      isError: true,
+    };
+  }
+  return res;
+}
+
 function buildBuiltinHeroTools(
   hero: HubHeroMetadata,
   mode: 'standalone' | 'hub_dispatcher',
@@ -215,12 +226,12 @@ function buildBuiltinHeroTools(
       handler: async (args, ctx) => {
         const scheduler = getScheduler(ctx);
         if (!scheduler) {
-          return {
+          return formatSchedulerToolResult({
             ok: false,
             status: 503,
             reason: 'scheduler_unconfigured',
             error: 'Durable Object alarm scheduler is not configured for this Hero Agent.',
-          };
+          });
         }
         const taskName = validateHeroTaskName(args?.taskName);
         const intervalMs = args?.intervalMs;
@@ -235,7 +246,7 @@ function buildBuiltinHeroTools(
           throw new RangeError('initialDelayMs must be a non-negative safe integer');
         }
         const idempotencyKey = typeof args?.idempotencyKey === 'string' ? args.idempotencyKey : undefined;
-        return scheduler.scheduleJob({
+        const result = await scheduler.scheduleJob({
           taskName,
           intervalMs,
           ...(initialDelayMs !== undefined ? { initialDelayMs } : {}),
@@ -243,6 +254,7 @@ function buildBuiltinHeroTools(
           ...(idempotencyKey !== undefined ? { idempotencyKey } : {}),
           ...(args?.payload !== undefined ? { payload: args.payload } : {}),
         });
+        return formatSchedulerToolResult(result);
       },
     },
     {
@@ -265,15 +277,16 @@ function buildBuiltinHeroTools(
       handler: async (args, ctx) => {
         const scheduler = getScheduler(ctx);
         if (!scheduler) {
-          return {
+          return formatSchedulerToolResult({
             ok: false,
             status: 503,
             reason: 'scheduler_unconfigured',
             error: 'Durable Object alarm scheduler is not configured for this Hero Agent.',
-          };
+          });
         }
         const taskName = validateHeroTaskName(args?.taskName);
-        return scheduler.cancelJob(taskName);
+        const result = await scheduler.cancelJob(taskName);
+        return formatSchedulerToolResult(result);
       },
     },
   ];
@@ -357,6 +370,11 @@ export function createStandaloneHeroWorker(
     tools,
     auth,
     rateLimit: options.rateLimit,
+    cardExtras: mode === 'hub_dispatcher' && auth.mode === 'oauth'
+      ? (origin) => ({
+          oauth_protected_resource: `${origin}/.well-known/oauth-protected-resource${mcpPath}`,
+        })
+      : undefined,
     fallback: async (request, runtimeCtx) => {
       const url = new URL(request.url);
       if (mode === 'standalone' && url.pathname === '/health') {

@@ -426,9 +426,21 @@ export async function probeHeroEndpoint(opts: {
       'Unable to reach /mcp endpoint.';
   }
 
-  const agentCard = gotHttpResponse
-    ? await probeAgentCard(validation.agentCardUrl, opts.fetchPublicHttps, timeoutMs)
-    : null;
+  const rootCardUrl = new URL('/.well-known/agent-card.json', validation.url).toString();
+  let agentCard: AgentCardProbeResult | null = null;
+  if (gotHttpResponse) {
+    agentCard = await probeAgentCard(validation.agentCardUrl, opts.fetchPublicHttps, timeoutMs);
+    if (
+      !agentCard.reachable
+      && (agentCard.status === 404 || agentCard.status === 410)
+      && validation.agentCardUrl !== rootCardUrl
+    ) {
+      const fallbackCard = await probeAgentCard(rootCardUrl, opts.fetchPublicHttps, timeoutMs);
+      if (fallbackCard.reachable || (fallbackCard.status !== 404 && fallbackCard.status !== 410)) {
+        agentCard = fallbackCard;
+      }
+    }
+  }
 
   return {
     state,
