@@ -3564,6 +3564,36 @@ test('Legallas room wizard refreshKeychainStatus clears cached keys and re-queri
     await new Promise((r) => setTimeout(r, 20));
     assert.ok(hasCalls > callsBeforeRefresh, 'refreshKeychainStatus must re-query secretHas');
     assert.deepEqual(wizard.getState().savedSecretKeys, []);
+
+    // In-flight hydrate resolving AFTER refreshKeychainStatus must not restore stale keys.
+    let resolveStaleResend: ((present: boolean) => void) | null = null;
+    const raceIpc = {
+      secretHas: async (key: string) => {
+        if (key === 'RESEND_API_KEY' && !resolveStaleResend) {
+          return new Promise<boolean>((resolve) => {
+            resolveStaleResend = resolve;
+          });
+        }
+        return false;
+      },
+    };
+    const raceWizard = createLegallasRoomWizardController({
+      container: container as unknown as HTMLElement,
+      ipc: raceIpc as unknown as Parameters<typeof createLegallasRoomWizardController>[0]['ipc'],
+      nativeBridge: null,
+      bundlesConfigured: false,
+    });
+    raceWizard.render(legallas);
+    await new Promise((r) => setTimeout(r, 10));
+    assert.ok(resolveStaleResend, 'Expected in-flight RESEND_API_KEY lookup');
+    raceWizard.refreshKeychainStatus();
+    (resolveStaleResend as (present: boolean) => void)(true);
+    await new Promise((r) => setTimeout(r, 25));
+    assert.deepEqual(
+      raceWizard.getState().savedSecretKeys,
+      [],
+      'Stale in-flight hydrateKeychainStatus result must not overwrite refreshed state',
+    );
   } finally {
     if (prevDoc === undefined) {
       delete (globalThis as { document?: Document }).document;

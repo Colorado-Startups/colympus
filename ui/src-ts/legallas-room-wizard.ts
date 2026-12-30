@@ -258,6 +258,7 @@ export function createLegallasRoomWizardController(opts: {
   let keychainHydrated = false;
   let keychainHydrating = false;
   let keychainRefreshPending = false;
+  let keychainEpoch = 0;
 
   let deployedResult: CfRoomDeployResult | null = null;
   let webHealth: LegallasWebHealthPayload | null = null;
@@ -388,6 +389,7 @@ export function createLegallasRoomWizardController(opts: {
   const hydrateKeychainStatus = async (): Promise<void> => {
     if (!ipc || keychainHydrated || keychainHydrating) return;
     keychainHydrating = true;
+    const epoch = keychainEpoch;
     try {
       const checks = await Promise.all(
         ALL_OPTIONAL_ROOM_SECRET_KEYS.map(async (key) => {
@@ -398,6 +400,7 @@ export function createLegallasRoomWizardController(opts: {
           }
         }),
       );
+      if (epoch !== keychainEpoch) return;
       for (const [key, present] of checks) {
         if (present) savedSecretKeys.add(key);
         else savedSecretKeys.delete(key);
@@ -405,6 +408,7 @@ export function createLegallasRoomWizardController(opts: {
       if (nativeBridge?.getPqRoomStatus) {
         try {
           const pqStatus = await nativeBridge.getPqRoomStatus();
+          if (epoch !== keychainEpoch) return;
           if (pqStatus.configured && pqStatus.profile?.roomOrigin) {
             configuredPqRoomOrigin = pqStatus.profile.roomOrigin;
             if (!buyerRoomOriginInput) buyerRoomOriginInput = pqStatus.profile.roomOrigin;
@@ -422,6 +426,7 @@ export function createLegallasRoomWizardController(opts: {
       if (nativeBridge?.getSyncStatus) {
         try {
           const syncSnap = await nativeBridge.getSyncStatus();
+          if (epoch !== keychainEpoch) return;
           syncConfigured = Boolean(syncSnap.configured);
           syncTokenReady = Boolean(syncSnap.tokenReady);
           if (syncSnap.config) {
@@ -446,6 +451,7 @@ export function createLegallasRoomWizardController(opts: {
       if (nativeBridge?.listSyncLogs) {
         try {
           const listed = await nativeBridge.listSyncLogs(14);
+          if (epoch !== keychainEpoch) return;
           if (Array.isArray(listed.logs)) {
             syncLogs = listed.logs;
           }
@@ -453,12 +459,14 @@ export function createLegallasRoomWizardController(opts: {
           // Non-fatal.
         }
       }
+      if (epoch !== keychainEpoch) return;
       keychainHydrated = true;
       rerender();
     } finally {
       keychainHydrating = false;
       if (keychainRefreshPending) {
         keychainRefreshPending = false;
+        keychainHydrated = false;
         if (activeCharacter?.slug === 'legallas') {
           void hydrateKeychainStatus();
         }
@@ -2296,6 +2304,7 @@ export function createLegallasRoomWizardController(opts: {
       }
     },
     refreshKeychainStatus(): void {
+      keychainEpoch += 1;
       savedSecretKeys.clear();
       keychainHydrated = false;
       if (activeCharacter?.slug === 'legallas') {
