@@ -34,7 +34,7 @@
     "test": "npm run build:ui && npm run typecheck && npm run typecheck:worker && node tools/check-dashes.ts && node --test test/*.test.ts && npm run test:worker"
   },
   "dependencies": {
-    "@colorado-startups/character-kit": "^1.8.1",
+    "@colorado-startups/character-kit": "^1.9.0",
     "@colorado-startups/cloudflare-free-tier-guard": "^1.0.0",
     "@colorado-startups/startup-legal-templates": "^0.2.2",
     "three": "0.187.0"
