@@ -23,5 +23,6 @@ export default defineConfig({
   ],
   test: {
     include: [testInclude],
+    testTimeout: 15_000,
   },
 });

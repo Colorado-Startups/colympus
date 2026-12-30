@@ -25,7 +25,10 @@ import {
   type CompositionHandoffSuggestion,
   type RecalledHandoffDraft,
 } from './handoffs.ts';
-import { hasConfirmedClientForEndpoint } from './ai-client-wiring.ts';
+import {
+  hasConfirmedClientForEndpoint,
+  invalidateStaleConfirmationsForSlug,
+} from './ai-client-wiring.ts';
 import { createLegallasFourActGameController } from './legallas-four-act-game.ts';
 import {
   createLegallasRoomWizardController,
@@ -756,11 +759,24 @@ async function boot(): Promise<void> {
       }
       seedWizardUrls(persistedWizardUrls);
       legallasGame.setProbeResult(null);
-      seedWizardConfirmations(imported.aiClientConfirmations);
+      let localConfirmations = { ...getWizardConfirmations() };
+      for (const character of characters) {
+        localConfirmations = invalidateStaleConfirmationsForSlug(
+          localConfirmations,
+          character.slug,
+          persistedWizardUrls[character.slug] ?? null,
+        );
+      }
+      for (const slug of Object.keys(localConfirmations)) {
+        if (!Object.hasOwn(persistedWizardUrls, slug)) {
+          delete localConfirmations[slug];
+        }
+      }
+      seedWizardConfirmations(localConfirmations);
       legallasGame.setConfiguredMcpUrl(persistedWizardUrls.legallas ?? null);
       legallasGame.setAiClientConnected(
         hasConfirmedClientForEndpoint(
-          imported.aiClientConfirmations,
+          localConfirmations,
           'legallas',
           persistedWizardUrls.legallas ?? null,
         ),
@@ -796,6 +812,7 @@ async function boot(): Promise<void> {
       stateStore.scheduleSave({
         ...imported,
         activeSlug,
+        aiClientConfirmations: localConfirmations,
         questProgress: questController.toPersisted(),
       });
       await stateStore.flush();

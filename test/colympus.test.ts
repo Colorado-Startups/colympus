@@ -5774,7 +5774,7 @@ test('portable workspace serialize/parse round-trips non-secret state, strips co
     },
     consentedProviders: ['anthropic', 'openai'] as Array<'anthropic' | 'openai'>,
     deskDraftsBySlug: {
-      legallas: 'Check key sk-ant-api03-secretvalue1234567890 before sharing',
+      legallas: 'Check key sk-ant-api03-secretvalue1234567890 and sync lgsync_abcdef1234567890abcdef1234567890 before sharing',
     },
     handoffDraftsBySlug: {
       legallas: { to: 'linken', summary: 'Review token api_key=abcd1234efgh5678' },
@@ -5815,10 +5815,12 @@ test('portable workspace serialize/parse round-trips non-secret state, strips co
     exportedAt: '2026-12-30T12:34:56Z',
   });
   assert.equal(exportedJson.includes('consentedProviders'), false);
+  assert.equal(exportedJson.includes('aiClientConfirmations'), false);
   assert.equal(exportedJson.includes('anthropic_api_key'), false);
   assert.equal(exportedJson.includes('apiKey'), false);
   assert.equal(exportedJson.includes('sk-ant-should-never-export'), false);
   assert.equal(exportedJson.includes('sk-ant-api03-secretvalue1234567890'), false);
+  assert.equal(exportedJson.includes('lgsync_abcdef1234567890abcdef1234567890'), false);
   assert.equal(exportedJson.includes('abcd1234efgh5678'), false);
   assert.ok(exportedJson.includes('[REDACTED]'));
 
@@ -5827,6 +5829,7 @@ test('portable workspace serialize/parse round-trips non-secret state, strips co
   assert.equal(envelope.schemaVersion, PORTABLE_WORKSPACE_SCHEMA_VERSION);
   assert.equal(envelope.exportedAt, '2026-12-30T12:34:56Z');
   assert.equal('consentedProviders' in (envelope.workspace as Record<string, unknown>), false);
+  assert.equal('aiClientConfirmations' in (envelope.workspace as Record<string, unknown>), false);
 
   const imported = parsePortableWorkspace(exportedJson);
   assert.equal(imported.exportedAt, '2026-12-30T12:34:56Z');
@@ -5847,22 +5850,21 @@ test('portable workspace serialize/parse round-trips non-secret state, strips co
     Object.keys(imported.state.questProgress.completed).sort(),
     ['assistwen-q1', 'knowstor-q1'],
   );
-  assert.equal(
-    imported.state.aiClientConfirmations.legallas?.hermes?.confirmedEndpoint,
-    'https://legallas.coloradostartups.workers.dev/mcp',
-  );
+  assert.deepEqual(imported.state.aiClientConfirmations, {});
   assert.equal(imported.state.recalledDrafts[0]?.summary, 'Verify TLS cert');
 
-  // Hand-edited backup injecting consentedProviders must still strip consent to [].
+  // Hand-edited backup injecting consentedProviders or aiClientConfirmations must still strip both.
   const tampered = JSON.stringify({
     ...envelope,
     workspace: {
       ...(envelope.workspace as Record<string, unknown>),
       consentedProviders: ['anthropic', 'openai'],
+      aiClientConfirmations: sourceState.aiClientConfirmations,
     },
   });
   const importedTampered = parsePortableWorkspace(tampered);
   assert.deepEqual(importedTampered.state.consentedProviders, []);
+  assert.deepEqual(importedTampered.state.aiClientConfirmations, {});
   assert.equal(importedTampered.strippedConsentCount, 2);
 });
 
@@ -6009,6 +6011,17 @@ test('portable workspace enforces MAX_STATE_BYTES, blocks prototype pollution an
     JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 2, workspace: {} }),
     JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 1 }),
     JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 1, workspace: { schemaVersion: 9 } }),
+    JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 1, workspace: { deskDraftsBySlug: [] } }),
+    JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 1, workspace: { wizardUrlsBySlug: [] } }),
+    JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 1, workspace: { customModelsByProvider: 'bad' } }),
+    JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 1, workspace: { handoffDraftsBySlug: [] } }),
+    JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 1, workspace: { recalledDrafts: {} } }),
+    JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 1, workspace: { questProgress: [] } }),
+    JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 1, workspace: { questProgress: { completed: [] } } }),
+    JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 1, workspace: { activeSlug: 123 } }),
+    JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 1, workspace: { deskProvider: 42 } }),
+    JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 1, workspace: { consentedProviders: 'anthropic' } }),
+    JSON.stringify({ format: PORTABLE_WORKSPACE_FORMAT, schemaVersion: 1, workspace: { aiClientConfirmations: [] } }),
   ];
   for (const bad of invalidPayloads) {
     assert.throws(() => parsePortableWorkspace(bad), `Expected invalid payload to throw: ${bad}`);

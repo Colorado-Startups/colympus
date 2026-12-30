@@ -393,7 +393,10 @@ export function trimDraftsToBudget(
 export const PORTABLE_WORKSPACE_FORMAT = 'colympus-workspace/v1' as const;
 export const PORTABLE_WORKSPACE_SCHEMA_VERSION = 1 as const;
 
-export type PortableWorkspaceState = Omit<PersistedColympusState, 'consentedProviders'>;
+export type PortableWorkspaceState = Omit<
+  PersistedColympusState,
+  'consentedProviders' | 'aiClientConfirmations'
+>;
 
 export interface PortableWorkspaceEnvelope {
   readonly format: typeof PORTABLE_WORKSPACE_FORMAT;
@@ -444,11 +447,15 @@ function redactDraftSecrets(state: PersistedColympusState): PersistedColympusSta
   };
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
 function buildPortableEnvelope(
   state: PersistedColympusState,
   exportedAt: string,
 ): PortableWorkspaceEnvelope {
-  const { consentedProviders: _omitted, ...workspace } = state;
+  const { consentedProviders: _omittedConsent, aiClientConfirmations: _omittedConfs, ...workspace } = state;
   return {
     format: PORTABLE_WORKSPACE_FORMAT,
     schemaVersion: PORTABLE_WORKSPACE_SCHEMA_VERSION,
@@ -467,6 +474,7 @@ export function serializePortableWorkspace(
     ...sanitized,
     activeSlug: FORBIDDEN_PROTO_KEYS.has(sanitized.activeSlug) ? '' : sanitized.activeSlug,
     consentedProviders: [],
+    aiClientConfirmations: {},
   });
   const exportedAt =
     typeof opts?.exportedAt === 'string' && opts.exportedAt.trim()
@@ -521,12 +529,43 @@ export function parsePortableWorkspace(
   if (envelope.schemaVersion !== PORTABLE_WORKSPACE_SCHEMA_VERSION) {
     throw new TypeError('Unsupported workspace backup schema version.');
   }
-  if (!envelope.workspace || typeof envelope.workspace !== 'object' || Array.isArray(envelope.workspace)) {
+  if (!isPlainObject(envelope.workspace)) {
     throw new TypeError('Workspace backup is missing workspace state.');
   }
-  const rawWorkspace = envelope.workspace as Record<string, unknown>;
+  const rawWorkspace = envelope.workspace;
   if (rawWorkspace.schemaVersion !== undefined && rawWorkspace.schemaVersion !== 1) {
     throw new TypeError('Unsupported workspace state schema version.');
+  }
+  if (rawWorkspace.activeSlug !== undefined && typeof rawWorkspace.activeSlug !== 'string') {
+    throw new TypeError('Workspace backup field "activeSlug" must be a string.');
+  }
+  if (rawWorkspace.deskProvider !== undefined && typeof rawWorkspace.deskProvider !== 'string') {
+    throw new TypeError('Workspace backup field "deskProvider" must be a string.');
+  }
+  for (const mapField of [
+    'wizardUrlsBySlug',
+    'customModelsByProvider',
+    'deskDraftsBySlug',
+    'handoffDraftsBySlug',
+    'aiClientConfirmations',
+  ] as const) {
+    if (rawWorkspace[mapField] !== undefined && !isPlainObject(rawWorkspace[mapField])) {
+      throw new TypeError(`Workspace backup field "${mapField}" must be an object.`);
+    }
+  }
+  for (const arrayField of ['consentedProviders', 'recalledDrafts'] as const) {
+    if (rawWorkspace[arrayField] !== undefined && !Array.isArray(rawWorkspace[arrayField])) {
+      throw new TypeError(`Workspace backup field "${arrayField}" must be an array.`);
+    }
+  }
+  if (rawWorkspace.questProgress !== undefined) {
+    if (!isPlainObject(rawWorkspace.questProgress)) {
+      throw new TypeError('Workspace backup field "questProgress" is malformed.');
+    }
+    const rawCompleted = rawWorkspace.questProgress.completed;
+    if (rawCompleted !== undefined && !isPlainObject(rawCompleted)) {
+      throw new TypeError('Workspace backup field "questProgress" is malformed.');
+    }
   }
 
   const strippedConsentCount = Array.isArray(rawWorkspace.consentedProviders)
@@ -534,12 +573,8 @@ export function parsePortableWorkspace(
     : 0;
 
   const rejectedUrlSlugs: string[] = [];
-  if (
-    rawWorkspace.wizardUrlsBySlug &&
-    typeof rawWorkspace.wizardUrlsBySlug === 'object' &&
-    !Array.isArray(rawWorkspace.wizardUrlsBySlug)
-  ) {
-    for (const [slug, url] of Object.entries(rawWorkspace.wizardUrlsBySlug as Record<string, unknown>)) {
+  if (isPlainObject(rawWorkspace.wizardUrlsBySlug)) {
+    for (const [slug, url] of Object.entries(rawWorkspace.wizardUrlsBySlug)) {
       if (FORBIDDEN_PROTO_KEYS.has(slug)) continue;
       if (typeof url !== 'string' || validatePersistedMcpUrl(url) === null) {
         rejectedUrlSlugs.push(slug);
@@ -550,15 +585,18 @@ export function parsePortableWorkspace(
   const sanitized = sanitizePersistedState({
     ...(rawWorkspace as Partial<PersistedColympusState>),
     consentedProviders: [],
+    aiClientConfirmations: {},
   });
   const redacted = redactDraftSecrets({
     ...sanitized,
     activeSlug: FORBIDDEN_PROTO_KEYS.has(sanitized.activeSlug) ? '' : sanitized.activeSlug,
     consentedProviders: [],
+    aiClientConfirmations: {},
   });
   const state: PersistedColympusState = {
     ...trimDraftsToBudget(redacted, maxBytes),
     consentedProviders: [],
+    aiClientConfirmations: {},
   };
 
   return {
