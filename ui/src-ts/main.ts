@@ -35,7 +35,11 @@ import {
 import type { CloudDriveProvider, FolderSyncStatusSnapshot, PreservationLogRun, PreservationLogVerification } from './legallas-folder-sync.ts';
 import { createHeroStageController } from './npc-stage.ts';
 import { createColympusQuestController, renderXpBadge } from './quests.ts';
-import { createColympusStateStore, validatePersistedMcpUrl } from './state.ts';
+import {
+  bindWorkspaceConfigControls,
+  createColympusStateStore,
+  validatePersistedMcpUrl,
+} from './state.ts';
 import type { UiRosterManifest } from './types.ts';
 import {
   getConfiguredWizardUrls,
@@ -721,6 +725,77 @@ async function boot(): Promise<void> {
     }
     handoffSummary.value = initialHandoffDraft.summary;
   }
+
+  bindWorkspaceConfigControls({
+    exportBtn: document.getElementById('exportConfigBtn') as HTMLButtonElement | null,
+    importBtn: document.getElementById('importConfigBtn') as HTMLButtonElement | null,
+    importInput: document.getElementById('importConfigInput') as HTMLInputElement | null,
+    statusEl: document.getElementById('workspaceConfigStatus') as HTMLElement | null,
+    saveDownload: ipc ? (name, bytes) => ipc.saveDownload(name, bytes) : null,
+    getExportState: () => {
+      const draftsObj: Record<string, { to: string; summary: string }> = {};
+      for (const [slug, entry] of handoffDraftsBySlug.entries()) {
+        draftsObj[slug] = { to: entry.to, summary: entry.summary };
+      }
+      return {
+        ...stateStore.getSnapshot(),
+        activeSlug,
+        wizardUrlsBySlug: { ...persistedWizardUrls },
+        aiClientConfirmations: { ...getWizardConfirmations() },
+        questProgress: questController.toPersisted(),
+        handoffDraftsBySlug: draftsObj,
+        recalledDrafts: recalledDrafts.map((d) => ({ ...d })),
+      };
+    },
+    onApplyImportedState: async (imported) => {
+      for (const key of Object.keys(persistedWizardUrls)) {
+        delete persistedWizardUrls[key];
+      }
+      for (const [slug, url] of Object.entries(imported.wizardUrlsBySlug)) {
+        persistedWizardUrls[slug] = url;
+      }
+      seedWizardUrls(persistedWizardUrls);
+      seedWizardConfirmations(imported.aiClientConfirmations);
+      legallasGame.setConfiguredMcpUrl(persistedWizardUrls.legallas ?? null);
+      legallasGame.setAiClientConnected(
+        hasConfirmedClientForEndpoint(
+          imported.aiClientConfirmations,
+          'legallas',
+          persistedWizardUrls.legallas ?? null,
+        ),
+      );
+      desk.applyPersistedState({
+        provider: imported.deskProvider,
+        customModelsByProvider: imported.customModelsByProvider,
+        consentedProviders: [],
+        draftsBySlug: imported.deskDraftsBySlug,
+      });
+      const nextQuestSnap = questController.replaceCompleted(imported.questProgress.completed);
+      renderXpBadge(xpBadge, nextQuestSnap);
+      handoffDraftsBySlug.clear();
+      for (const [slug, entry] of Object.entries(imported.handoffDraftsBySlug)) {
+        handoffDraftsBySlug.set(slug, { to: entry.to, summary: entry.summary });
+      }
+      recalledDrafts.splice(
+        0,
+        recalledDrafts.length,
+        ...imported.recalledDrafts.map((d) => ({ ...d })),
+      );
+      activeSlug = (characters.find((c) => c.slug === imported.activeSlug) ?? characters[0]).slug;
+      selectActiveCharacter();
+      const restoredHandoffDraft = handoffDraftsBySlug.get(activeSlug);
+      if (restoredHandoffDraft) {
+        if (Array.from(handoffSelect.options).some((o) => o.value === restoredHandoffDraft.to)) {
+          handoffSelect.value = restoredHandoffDraft.to;
+        }
+        handoffSummary.value = restoredHandoffDraft.summary;
+      } else {
+        handoffSummary.value = '';
+      }
+      stateStore.scheduleSave(imported);
+      await stateStore.flush();
+    },
+  });
 }
 
 void boot();

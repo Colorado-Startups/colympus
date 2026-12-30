@@ -18,6 +18,7 @@ export interface DeskController {
   setUnlocked(unlocked: boolean): void;
   setConnectionStatus(result: EndpointProbeResult | null): void;
   loadPrompt(text: string): void;
+  applyPersistedState(next: Partial<DeskPersistedState>): void;
   getMode(): DeskMode;
 }
 
@@ -954,7 +955,11 @@ export function initDesk(opts: {
   return {
     setCharacter(character: UiCharacter): void {
       if (character.slug !== activeCharacter.slug) {
-        draftsBySlug.set(activeCharacter.slug, promptInput.value);
+        if (promptInput.value.trim()) {
+          draftsBySlug.set(activeCharacter.slug, promptInput.value);
+        } else {
+          draftsBySlug.delete(activeCharacter.slug);
+        }
         activeCharacter = character;
         promptInput.value = draftsBySlug.get(character.slug) ?? '';
         hideResetConfirm();
@@ -973,6 +978,32 @@ export function initDesk(opts: {
       draftsBySlug.set(activeCharacter.slug, next);
       emitState();
       promptInput.focus();
+    },
+    applyPersistedState(next: Partial<DeskPersistedState>): void {
+      customModelsByProvider.clear();
+      if (next.customModelsByProvider) {
+        for (const [provider, model] of Object.entries(next.customModelsByProvider)) {
+          const clean = model.trim();
+          if (provider !== 'sample' && clean) {
+            customModelsByProvider.set(provider as DeskProvider, clean);
+          }
+        }
+      }
+      consentedProviders.clear();
+      if (Array.isArray(next.consentedProviders)) {
+        for (const provider of next.consentedProviders) {
+          if (isCloudProvider(provider)) consentedProviders.add(provider);
+        }
+      }
+      draftsBySlug.clear();
+      if (next.draftsBySlug) {
+        for (const [slug, text] of Object.entries(next.draftsBySlug)) {
+          if (slug && text.trim()) draftsBySlug.set(slug, text);
+        }
+      }
+      providerSelect.value = next.provider ?? 'sample';
+      promptInput.value = draftsBySlug.get(activeCharacter.slug) ?? '';
+      syncProviderUi();
     },
     getMode(): DeskMode {
       return (providerSelect.value as DeskMode) || 'sample';

@@ -3,12 +3,11 @@ import {
   type CharacterKitIpc,
   type DeskProvider,
 } from '@colorado-startups/character-kit/app';
-import { isBlockedPrcHost } from '@colorado-startups/character-kit/registry';
 import {
   sanitizeAiClientConfirmations,
   type AiClientConfirmationState,
 } from './ai-client-wiring.ts';
-import type { DeskMode } from './desk.ts';
+import { redactSecretsForExport, type DeskMode } from './desk.ts';
 import type { HandoffDraftEntry } from './handoff-state.ts';
 import type { RecalledHandoffDraft } from './handoffs.ts';
 import {
@@ -20,6 +19,7 @@ import {
   type PersistedQuestCompletion,
   type PersistedQuestProgress,
 } from './quests.ts';
+import { hasUnsafeUrlChars, isBlockedHostname } from './url-safety.ts';
 
 export const ALLOWED_CLOUD_PROVIDERS: ReadonlySet<DeskProvider> = new Set([
   'anthropic',
@@ -65,33 +65,23 @@ export const DEFAULT_PERSISTED_STATE: PersistedColympusState = {
   aiClientConfirmations: {},
 };
 
+const FORBIDDEN_PROTO_KEYS: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
+
 export function validatePersistedMcpUrl(rawUrl: string): string | null {
   const clean = rawUrl.trim();
-  if (!clean) return null;
-  for (let i = 0; i < clean.length; i += 1) {
-    const code = clean.charCodeAt(i);
-    if (
-      code <= 32 ||
-      code === 127 ||
-      code === 34 ||
-      code === 39 ||
-      code === 92 ||
-      code === 96 ||
-      code === 36
-    ) {
-      return null;
-    }
+  if (!clean || hasUnsafeUrlChars(clean)) {
+    return null;
   }
   try {
     const parsed = new URL(clean);
     if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !parsed.hostname) {
       return null;
     }
-    const host = parsed.hostname.toLowerCase().replace(/\.+$/, '');
-    if (host === 'example.com' || host.endsWith('.example') || host.includes('.example.')) {
-      return null;
-    }
-    if (isBlockedPrcHost(host)) {
+    if (isBlockedHostname(parsed.hostname) !== null) {
       return null;
     }
     return parsed.toString();
@@ -130,12 +120,18 @@ export function sanitizePersistedState(
   raw: Partial<PersistedColympusState> | null | undefined,
 ): PersistedColympusState {
   const wizardUrlsBySlug: Record<string, string> = {};
-  if (raw?.wizardUrlsBySlug && typeof raw.wizardUrlsBySlug === 'object') {
+  if (raw?.wizardUrlsBySlug && typeof raw.wizardUrlsBySlug === 'object' && !Array.isArray(raw.wizardUrlsBySlug)) {
     for (const [slug, url] of Object.entries(raw.wizardUrlsBySlug)) {
+      if (FORBIDDEN_PROTO_KEYS.has(slug)) continue;
       if (typeof url === 'string') {
         const valid = validatePersistedMcpUrl(url);
         const targetSlug = normalizeLegacySlug(slug);
-        if (targetSlug && valid && (targetSlug === slug || !Object.hasOwn(wizardUrlsBySlug, targetSlug))) {
+        if (
+          targetSlug &&
+          !FORBIDDEN_PROTO_KEYS.has(targetSlug) &&
+          valid &&
+          (targetSlug === slug || !Object.hasOwn(wizardUrlsBySlug, targetSlug))
+        ) {
           wizardUrlsBySlug[targetSlug] = migrateLegacyMcpUrl(slug, valid);
         }
       }
@@ -143,8 +139,13 @@ export function sanitizePersistedState(
   }
 
   const customModelsByProvider: Record<string, string> = {};
-  if (raw?.customModelsByProvider && typeof raw.customModelsByProvider === 'object') {
+  if (
+    raw?.customModelsByProvider &&
+    typeof raw.customModelsByProvider === 'object' &&
+    !Array.isArray(raw.customModelsByProvider)
+  ) {
     for (const [provider, model] of Object.entries(raw.customModelsByProvider)) {
+      if (FORBIDDEN_PROTO_KEYS.has(provider)) continue;
       if (ALLOWED_DESK_MODES.has(provider as DeskMode) && provider !== 'sample' && typeof model === 'string') {
         const clean = model.trim();
         if (clean) {
@@ -167,10 +168,11 @@ export function sanitizePersistedState(
   }
 
   const deskDraftsBySlug: Record<string, string> = {};
-  if (raw?.deskDraftsBySlug && typeof raw.deskDraftsBySlug === 'object') {
+  if (raw?.deskDraftsBySlug && typeof raw.deskDraftsBySlug === 'object' && !Array.isArray(raw.deskDraftsBySlug)) {
     for (const [slug, draft] of Object.entries(raw.deskDraftsBySlug)) {
+      if (FORBIDDEN_PROTO_KEYS.has(slug)) continue;
       const targetSlug = normalizeLegacySlug(slug);
-      if (targetSlug && typeof draft === 'string' && draft.trim()) {
+      if (targetSlug && !FORBIDDEN_PROTO_KEYS.has(targetSlug) && typeof draft === 'string' && draft.trim()) {
         if (targetSlug === slug || !Object.hasOwn(deskDraftsBySlug, targetSlug)) {
           deskDraftsBySlug[targetSlug] = draft;
         }
@@ -179,12 +181,30 @@ export function sanitizePersistedState(
   }
 
   const handoffDraftsBySlug: Record<string, HandoffDraftEntry> = {};
-  if (raw?.handoffDraftsBySlug && typeof raw.handoffDraftsBySlug === 'object') {
+  if (
+    raw?.handoffDraftsBySlug &&
+    typeof raw.handoffDraftsBySlug === 'object' &&
+    !Array.isArray(raw.handoffDraftsBySlug)
+  ) {
     for (const [slug, entry] of Object.entries(raw.handoffDraftsBySlug)) {
+      if (FORBIDDEN_PROTO_KEYS.has(slug)) continue;
       const targetSlug = normalizeLegacySlug(slug);
-      if (targetSlug && entry && typeof entry.to === 'string' && typeof entry.summary === 'string' && entry.summary.trim()) {
+      if (
+        targetSlug &&
+        !FORBIDDEN_PROTO_KEYS.has(targetSlug) &&
+        entry &&
+        typeof entry === 'object' &&
+        !Array.isArray(entry) &&
+        typeof entry.to === 'string' &&
+        typeof entry.summary === 'string' &&
+        entry.summary.trim()
+      ) {
+        const targetTo = normalizeLegacySlug(entry.to);
+        if (FORBIDDEN_PROTO_KEYS.has(entry.to) || FORBIDDEN_PROTO_KEYS.has(targetTo) || !targetTo) {
+          continue;
+        }
         if (targetSlug === slug || !Object.hasOwn(handoffDraftsBySlug, targetSlug)) {
-          handoffDraftsBySlug[targetSlug] = { to: normalizeLegacySlug(entry.to), summary: entry.summary };
+          handoffDraftsBySlug[targetSlug] = { to: targetTo, summary: entry.summary };
         }
       }
     }
@@ -195,6 +215,8 @@ export function sanitizePersistedState(
     for (const draft of raw.recalledDrafts) {
       if (
         draft &&
+        typeof draft === 'object' &&
+        !Array.isArray(draft) &&
         typeof draft.id === 'string' &&
         typeof draft.from === 'string' &&
         typeof draft.to === 'string' &&
@@ -204,10 +226,22 @@ export function sanitizePersistedState(
         draft.to &&
         draft.summary.trim()
       ) {
+        const fromSlug = normalizeLegacySlug(draft.from);
+        const toSlug = normalizeLegacySlug(draft.to);
+        if (
+          FORBIDDEN_PROTO_KEYS.has(draft.from) ||
+          FORBIDDEN_PROTO_KEYS.has(draft.to) ||
+          FORBIDDEN_PROTO_KEYS.has(fromSlug) ||
+          FORBIDDEN_PROTO_KEYS.has(toSlug) ||
+          !fromSlug ||
+          !toSlug
+        ) {
+          continue;
+        }
         recalledDrafts.push({
           id: draft.id,
-          from: normalizeLegacySlug(draft.from),
-          to: normalizeLegacySlug(draft.to),
+          from: fromSlug,
+          to: toSlug,
           summary: draft.summary,
         });
       }
@@ -222,12 +256,11 @@ export function sanitizePersistedState(
   const completedQuests: Record<string, PersistedQuestCompletion> = {};
   const rawCompleted = raw?.questProgress?.completed;
   if (rawCompleted && typeof rawCompleted === 'object' && !Array.isArray(rawCompleted)) {
-    const forbiddenKeys = new Set(['__proto__', 'constructor', 'prototype']);
     const questIdPattern = /^[a-z0-9][a-z0-9_-]{0,63}$/;
     let count = 0;
     for (const [questId, entry] of Object.entries(rawCompleted)) {
       if (count >= MAX_PERSISTED_QUEST_ENTRIES) break;
-      if (forbiddenKeys.has(questId) || !questIdPattern.test(questId)) continue;
+      if (FORBIDDEN_PROTO_KEYS.has(questId) || !questIdPattern.test(questId)) continue;
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
       const rawEvidence = (entry as { evidence?: unknown }).evidence;
       if (typeof rawEvidence !== 'string') continue;
@@ -357,8 +390,337 @@ export function trimDraftsToBudget(
   return next;
 }
 
+export const PORTABLE_WORKSPACE_FORMAT = 'colympus-workspace/v1' as const;
+export const PORTABLE_WORKSPACE_SCHEMA_VERSION = 1 as const;
+
+export type PortableWorkspaceState = Omit<PersistedColympusState, 'consentedProviders'>;
+
+export interface PortableWorkspaceEnvelope {
+  readonly format: typeof PORTABLE_WORKSPACE_FORMAT;
+  readonly schemaVersion: typeof PORTABLE_WORKSPACE_SCHEMA_VERSION;
+  readonly exportedAt: string;
+  readonly workspace: PortableWorkspaceState;
+}
+
+export interface PortableWorkspaceImportResult {
+  readonly state: PersistedColympusState;
+  readonly exportedAt: string | null;
+  readonly strippedConsentCount: number;
+  readonly rejectedUrlSlugs: readonly string[];
+}
+
+export function buildWorkspaceBackupFilename(exportedAtIso: string): string {
+  const safeStamp =
+    exportedAtIso
+      .trim()
+      .replace(/\.\d+Z$/i, 'Z')
+      .replace(/:/g, '-')
+      .replace(/[^A-Za-z0-9TZ_-]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'export';
+  return `colympus-workspace-${safeStamp}.json`;
+}
+
+function redactDraftSecrets(state: PersistedColympusState): PersistedColympusState {
+  const deskDraftsBySlug: Record<string, string> = {};
+  for (const [slug, draft] of Object.entries(state.deskDraftsBySlug)) {
+    deskDraftsBySlug[slug] = redactSecretsForExport(draft);
+  }
+  const handoffDraftsBySlug: Record<string, HandoffDraftEntry> = {};
+  for (const [slug, entry] of Object.entries(state.handoffDraftsBySlug)) {
+    handoffDraftsBySlug[slug] = {
+      to: entry.to,
+      summary: redactSecretsForExport(entry.summary),
+    };
+  }
+  const recalledDrafts = state.recalledDrafts.map((draft) => ({
+    ...draft,
+    summary: redactSecretsForExport(draft.summary),
+  }));
+  return {
+    ...state,
+    deskDraftsBySlug,
+    handoffDraftsBySlug,
+    recalledDrafts,
+  };
+}
+
+function buildPortableEnvelope(
+  state: PersistedColympusState,
+  exportedAt: string,
+): PortableWorkspaceEnvelope {
+  const { consentedProviders: _omitted, ...workspace } = state;
+  return {
+    format: PORTABLE_WORKSPACE_FORMAT,
+    schemaVersion: PORTABLE_WORKSPACE_SCHEMA_VERSION,
+    exportedAt,
+    workspace,
+  };
+}
+
+export function serializePortableWorkspace(
+  state: Partial<PersistedColympusState> | null | undefined,
+  opts?: { exportedAt?: string; maxBytes?: number },
+): string {
+  const maxBytes = opts?.maxBytes ?? MAX_STATE_BYTES;
+  const sanitized = sanitizePersistedState(state);
+  let working: PersistedColympusState = redactDraftSecrets({
+    ...sanitized,
+    activeSlug: FORBIDDEN_PROTO_KEYS.has(sanitized.activeSlug) ? '' : sanitized.activeSlug,
+    consentedProviders: [],
+  });
+  const exportedAt =
+    typeof opts?.exportedAt === 'string' && opts.exportedAt.trim()
+      ? opts.exportedAt.trim().slice(0, 64)
+      : new Date().toISOString();
+
+  let serialized = JSON.stringify(buildPortableEnvelope(working, exportedAt), null, 2);
+  while (STATE_UTF8.encode(serialized).length > maxBytes) {
+    const currentBytes = STATE_UTF8.encode(serialized).length;
+    const overage = currentBytes - maxBytes;
+    const prevWorkingBytes = utf8JsonBytes(working);
+    const trimmed = trimDraftsToBudget(working, Math.max(0, prevWorkingBytes - Math.max(1, overage)));
+    const nextWorkingBytes = utf8JsonBytes(trimmed);
+    if (nextWorkingBytes >= prevWorkingBytes) {
+      break;
+    }
+    working = trimmed;
+    serialized = JSON.stringify(buildPortableEnvelope(working, exportedAt), null, 2);
+  }
+  if (STATE_UTF8.encode(serialized).length > maxBytes) {
+    serialized = JSON.stringify(buildPortableEnvelope(working, exportedAt));
+  }
+  if (STATE_UTF8.encode(serialized).length > maxBytes) {
+    throw new RangeError(`Serialized workspace exceeds maximum size of ${maxBytes} bytes.`);
+  }
+  return serialized;
+}
+
+export function parsePortableWorkspace(
+  rawJson: string,
+  maxBytes = MAX_STATE_BYTES,
+): PortableWorkspaceImportResult {
+  if (typeof rawJson !== 'string' || rawJson.trim().length === 0) {
+    throw new TypeError('Workspace backup file is empty.');
+  }
+  if (STATE_UTF8.encode(rawJson).length > maxBytes) {
+    throw new RangeError(`Workspace backup exceeds maximum size of ${maxBytes} bytes.`);
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson, (key, value) => (FORBIDDEN_PROTO_KEYS.has(key) ? undefined : value));
+  } catch {
+    throw new SyntaxError('Invalid JSON in workspace backup file.');
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new TypeError('Workspace backup must be a JSON object.');
+  }
+  const envelope = parsed as Record<string, unknown>;
+  if (envelope.format !== PORTABLE_WORKSPACE_FORMAT) {
+    throw new TypeError('Unsupported workspace backup format.');
+  }
+  if (envelope.schemaVersion !== PORTABLE_WORKSPACE_SCHEMA_VERSION) {
+    throw new TypeError('Unsupported workspace backup schema version.');
+  }
+  if (!envelope.workspace || typeof envelope.workspace !== 'object' || Array.isArray(envelope.workspace)) {
+    throw new TypeError('Workspace backup is missing workspace state.');
+  }
+  const rawWorkspace = envelope.workspace as Record<string, unknown>;
+  if (rawWorkspace.schemaVersion !== undefined && rawWorkspace.schemaVersion !== 1) {
+    throw new TypeError('Unsupported workspace state schema version.');
+  }
+
+  const strippedConsentCount = Array.isArray(rawWorkspace.consentedProviders)
+    ? rawWorkspace.consentedProviders.length
+    : 0;
+
+  const rejectedUrlSlugs: string[] = [];
+  if (
+    rawWorkspace.wizardUrlsBySlug &&
+    typeof rawWorkspace.wizardUrlsBySlug === 'object' &&
+    !Array.isArray(rawWorkspace.wizardUrlsBySlug)
+  ) {
+    for (const [slug, url] of Object.entries(rawWorkspace.wizardUrlsBySlug as Record<string, unknown>)) {
+      if (FORBIDDEN_PROTO_KEYS.has(slug)) continue;
+      if (typeof url !== 'string' || validatePersistedMcpUrl(url) === null) {
+        rejectedUrlSlugs.push(slug);
+      }
+    }
+  }
+
+  const sanitized = sanitizePersistedState({
+    ...(rawWorkspace as Partial<PersistedColympusState>),
+    consentedProviders: [],
+  });
+  const redacted = redactDraftSecrets({
+    ...sanitized,
+    activeSlug: FORBIDDEN_PROTO_KEYS.has(sanitized.activeSlug) ? '' : sanitized.activeSlug,
+    consentedProviders: [],
+  });
+  const state: PersistedColympusState = {
+    ...trimDraftsToBudget(redacted, maxBytes),
+    consentedProviders: [],
+  };
+
+  return {
+    state,
+    exportedAt:
+      typeof envelope.exportedAt === 'string' && envelope.exportedAt.trim()
+        ? envelope.exportedAt.trim().slice(0, 64)
+        : null,
+    strippedConsentCount,
+    rejectedUrlSlugs,
+  };
+}
+
+export interface WorkspaceConfigControlsOptions {
+  exportBtn: HTMLButtonElement | null;
+  importBtn: HTMLButtonElement | null;
+  importInput: HTMLInputElement | null;
+  statusEl: HTMLElement | null;
+  saveDownload?: ((filename: string, bytes: Uint8Array) => Promise<string>) | null;
+  getExportState: () => PersistedColympusState;
+  onApplyImportedState: (state: PersistedColympusState) => Promise<void> | void;
+  nowIso?: () => string;
+}
+
+function pluralize(count: number, singular: string, plural = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
+export function bindWorkspaceConfigControls(opts: WorkspaceConfigControlsOptions): void {
+  const { exportBtn, importBtn, importInput, statusEl } = opts;
+  const setStatus = (state: 'valid' | 'error' | 'info', message: string): void => {
+    if (!statusEl) return;
+    statusEl.hidden = false;
+    statusEl.dataset.state = state;
+    statusEl.textContent = message;
+  };
+
+  if (exportBtn) {
+    exportBtn.addEventListener('click', async () => {
+      const exportedAtIso = opts.nowIso ? opts.nowIso() : new Date().toISOString();
+      const filename = buildWorkspaceBackupFilename(exportedAtIso);
+      let bytes: Uint8Array;
+      try {
+        const json = serializePortableWorkspace(opts.getExportState(), { exportedAt: exportedAtIso });
+        bytes = STATE_UTF8.encode(json);
+      } catch (err) {
+        setStatus(
+          'error',
+          `Workspace export failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+        return;
+      }
+
+      if (typeof opts.saveDownload === 'function') {
+        exportBtn.disabled = true;
+        try {
+          const savedPath = await opts.saveDownload(filename, bytes);
+          setStatus(
+            'valid',
+            `Exported non-secret workspace config: ${savedPath} (API keys and cloud consent excluded).`,
+          );
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          if (message === 'Save cancelled') {
+            setStatus('info', 'Workspace export cancelled.');
+          } else {
+            setStatus('error', `Workspace export failed: ${message}`);
+          }
+        } finally {
+          exportBtn.disabled = false;
+        }
+        return;
+      }
+
+      if (typeof Blob === 'function' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+        const copy = new Uint8Array(bytes.byteLength);
+        copy.set(bytes);
+        const blob = new Blob([copy], { type: 'application/json;charset=utf-8' });
+        const objectUrl = URL.createObjectURL(blob);
+        let clicked = false;
+        try {
+          const link = document.createElement('a') as HTMLAnchorElement & { click?: () => void };
+          link.setAttribute('href', objectUrl);
+          link.setAttribute('download', filename);
+          if (typeof link.click === 'function') {
+            link.click();
+          }
+          clicked = true;
+          setStatus(
+            'valid',
+            `Downloaded non-secret workspace config: ${filename} (API keys and cloud consent excluded).`,
+          );
+        } catch (err) {
+          setStatus(
+            'error',
+            `Workspace export failed: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        } finally {
+          if (typeof URL.revokeObjectURL === 'function') {
+            if (clicked) {
+              setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+            } else {
+              URL.revokeObjectURL(objectUrl);
+            }
+          }
+        }
+      } else {
+        setStatus('error', 'Workspace export is unavailable in this environment.');
+      }
+    });
+  }
+
+  if (importBtn && importInput) {
+    importBtn.addEventListener('click', () => {
+      importInput.value = '';
+      importInput.click();
+    });
+
+    importInput.addEventListener('change', async () => {
+      const file = importInput.files?.[0];
+      if (!file) return;
+      if (typeof file.size === 'number' && file.size > MAX_STATE_BYTES) {
+        importInput.value = '';
+        setStatus(
+          'error',
+          `Workspace import failed: file exceeds maximum size of ${MAX_STATE_BYTES} bytes.`,
+        );
+        return;
+      }
+
+      importBtn.disabled = true;
+      try {
+        const rawText = await file.text();
+        const parsed = parsePortableWorkspace(rawText);
+        await opts.onApplyImportedState(parsed.state);
+        const urlCount = Object.keys(parsed.state.wizardUrlsBySlug).length;
+        const modelCount = Object.keys(parsed.state.customModelsByProvider).length;
+        const questCount = Object.keys(parsed.state.questProgress.completed).length;
+        const rejectedNote =
+          parsed.rejectedUrlSlugs.length > 0
+            ? `; skipped ${pluralize(parsed.rejectedUrlSlugs.length, 'invalid URL')}`
+            : '';
+        setStatus(
+          'valid',
+          `Imported workspace config (${pluralize(urlCount, 'MCP URL')}, ${pluralize(modelCount, 'custom model')}, ${pluralize(questCount, 'quest')}${rejectedNote}). Cloud consent stays opt-in on this device.`,
+        );
+      } catch (err) {
+        setStatus(
+          'error',
+          `Workspace import failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      } finally {
+        importInput.value = '';
+        importBtn.disabled = false;
+      }
+    });
+  }
+}
+
 export interface StateStoreController {
   load(): Promise<PersistedColympusState>;
+  getSnapshot(): PersistedColympusState;
   scheduleSave(next: Partial<PersistedColympusState>): void;
   flush(): Promise<void>;
 }
@@ -406,6 +768,9 @@ export function createColympusStateStore(
         current = sanitizePersistedState(DEFAULT_PERSISTED_STATE);
       }
       return current;
+    },
+    getSnapshot(): PersistedColympusState {
+      return sanitizePersistedState(current);
     },
     scheduleSave(next: Partial<PersistedColympusState>): void {
       current = sanitizePersistedState({ ...current, ...next });
