@@ -6030,6 +6030,130 @@ test('portable workspace enforces MAX_STATE_BYTES, blocks prototype pollution an
   }
 });
 
+test('serializePortableWorkspace uses intact compact JSON before trimming drafts when indented JSON exceeds MAX_STATE_BYTES', async () => {
+  const {
+    DEFAULT_PERSISTED_STATE,
+    MAX_STATE_BYTES,
+    parsePortableWorkspace,
+    PORTABLE_WORKSPACE_FORMAT,
+    PORTABLE_WORKSPACE_SCHEMA_VERSION,
+    serializePortableWorkspace,
+  } = await import('../ui/src-ts/state.ts');
+
+  const exportedAt = '2026-12-30T12:00:00Z';
+  const recalledDrafts = Array.from({ length: 250 }, (_, idx) => {
+    const label = String(idx).padStart(3, '0');
+    return {
+      id: `rec-${label}`,
+      from: 'assistwen',
+      to: 'webseidon',
+      summary: `Follow-up note ${label}`,
+    };
+  });
+  const baseWorkspace = {
+    ...DEFAULT_PERSISTED_STATE,
+    activeSlug: 'legallas',
+    deskProvider: 'anthropic' as const,
+    handoffDraftsBySlug: {
+      legallas: { to: 'linken', summary: 'Keep handoff intact' },
+    },
+    recalledDrafts,
+    deskDraftsBySlug: {
+      assistwen: 'Keep small desk draft intact',
+      legallas: '',
+    },
+  };
+  const makeEnvelope = (ws: typeof DEFAULT_PERSISTED_STATE) => {
+    const { consentedProviders: _c, aiClientConfirmations: _a, ...portable } = ws;
+    return {
+      format: PORTABLE_WORKSPACE_FORMAT,
+      schemaVersion: PORTABLE_WORKSPACE_SCHEMA_VERSION,
+      exportedAt,
+      workspace: portable,
+    };
+  };
+  const baseCompactBytes = Buffer.byteLength(JSON.stringify(makeEnvelope(baseWorkspace)), 'utf8');
+  const padLen = MAX_STATE_BYTES - 256 - baseCompactBytes;
+  assert.ok(padLen > 0, `Expected positive padLen, got ${padLen}`);
+
+  const workspace = {
+    ...baseWorkspace,
+    deskDraftsBySlug: {
+      ...baseWorkspace.deskDraftsBySlug,
+      legallas: 'p'.repeat(padLen),
+    },
+  };
+  const expectedCompact = JSON.stringify(makeEnvelope(workspace));
+  const expectedPretty = JSON.stringify(makeEnvelope(workspace), null, 2);
+  assert.ok(Buffer.byteLength(expectedPretty, 'utf8') > MAX_STATE_BYTES);
+  assert.ok(Buffer.byteLength(expectedCompact, 'utf8') <= MAX_STATE_BYTES);
+
+  const serialized = serializePortableWorkspace(workspace, { exportedAt });
+  assert.equal(serialized, expectedCompact);
+  assert.ok(Buffer.byteLength(serialized, 'utf8') <= MAX_STATE_BYTES);
+
+  const reimported = parsePortableWorkspace(serialized);
+  assert.deepEqual(reimported.state.deskDraftsBySlug, workspace.deskDraftsBySlug);
+  assert.deepEqual(reimported.state.handoffDraftsBySlug, workspace.handoffDraftsBySlug);
+  assert.deepEqual(reimported.state.recalledDrafts, workspace.recalledDrafts);
+  assert.equal(reimported.state.recalledDrafts.length, 250);
+
+  // Boundary trim case: compact JSON exceeds MAX_STATE_BYTES by +500 bytes while indented JSON
+  // of the trimmed result still exceeds MAX_STATE_BYTES. Only the single largest draft (legallas)
+  // should be trimmed, preserving assistwen, linken, handoffDraftsBySlug, and all 250 recalledDrafts.
+  const paddedRecalled = Array.from({ length: 250 }, (_, idx) => {
+    const label = String(idx).padStart(3, '0');
+    return {
+      id: `rec-${label}`,
+      from: 'assistwen',
+      to: 'webseidon',
+      summary: `Follow-up note ${label} ${'r'.repeat(360)}`,
+    };
+  });
+  const trimBase = {
+    ...baseWorkspace,
+    recalledDrafts: paddedRecalled,
+    deskDraftsBySlug: {
+      assistwen: 'Keep small desk draft intact',
+      linken: 'k'.repeat(1500),
+      legallas: '',
+    },
+  };
+  const trimBaseCompactBytes = Buffer.byteLength(JSON.stringify(makeEnvelope(trimBase)), 'utf8');
+  const trimPadLen = MAX_STATE_BYTES + 500 - trimBaseCompactBytes;
+  assert.ok(
+    trimPadLen > 1500,
+    `Expected legallas padLen (${trimPadLen}) to exceed linken (1500) so only legallas is victim`,
+  );
+
+  const trimWorkspace = {
+    ...trimBase,
+    deskDraftsBySlug: {
+      ...trimBase.deskDraftsBySlug,
+      legallas: 'p'.repeat(trimPadLen),
+    },
+  };
+  assert.ok(Buffer.byteLength(JSON.stringify(makeEnvelope(trimWorkspace)), 'utf8') > MAX_STATE_BYTES);
+
+  const trimmedSerialized = serializePortableWorkspace(trimWorkspace, { exportedAt });
+  assert.ok(Buffer.byteLength(trimmedSerialized, 'utf8') <= MAX_STATE_BYTES);
+
+  const trimmedReimported = parsePortableWorkspace(trimmedSerialized);
+  assert.equal(trimmedReimported.state.deskDraftsBySlug.legallas, undefined);
+  assert.equal(trimmedReimported.state.deskDraftsBySlug.assistwen, trimWorkspace.deskDraftsBySlug.assistwen);
+  assert.equal(trimmedReimported.state.deskDraftsBySlug.linken, trimWorkspace.deskDraftsBySlug.linken);
+  assert.deepEqual(trimmedReimported.state.handoffDraftsBySlug, trimWorkspace.handoffDraftsBySlug);
+  assert.deepEqual(trimmedReimported.state.recalledDrafts, trimWorkspace.recalledDrafts);
+  assert.equal(trimmedReimported.state.recalledDrafts.length, 250);
+
+  const trimmedPretty = JSON.stringify(makeEnvelope(trimmedReimported.state), null, 2);
+  assert.ok(
+    Buffer.byteLength(trimmedPretty, 'utf8') > MAX_STATE_BYTES,
+    'Expected indented JSON of the trimmed workspace to still exceed MAX_STATE_BYTES',
+  );
+  assert.equal(trimmedSerialized, JSON.stringify(makeEnvelope(trimmedReimported.state)));
+});
+
 test('workspace config controls handle saveDownload, Blob fallback, import success, and import error reporting', async () => {
   const indexHtml = readFileSync(join(ROOT, 'ui', 'index.html'), 'utf8');
   assert.ok(indexHtml.includes('id="exportConfigBtn"'));
