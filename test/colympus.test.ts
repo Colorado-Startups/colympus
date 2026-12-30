@@ -235,8 +235,18 @@ class FakeElement {
     return child;
   }
 
+  append(...nodes: FakeElement[]): void {
+    this.children.push(...nodes);
+  }
+
   replaceChildren(...nodes: FakeElement[]): void {
     this.children = [...nodes];
+  }
+
+  removeChild(child: FakeElement): FakeElement {
+    const idx = this.children.indexOf(child);
+    if (idx !== -1) this.children.splice(idx, 1);
+    return child;
   }
 
   setAttribute(name: string, val: string): void {
@@ -2883,6 +2893,8 @@ test('Direct Desk Keychain status, delete, clear-all confirmation, race guard, a
     const secretOps: string[] = [];
     const deferredResolvers = new Map<string, (val: boolean) => void>();
     let useDeferredHas = false;
+    let clearAllShouldFail = false;
+    let secretsClearedCallbackCount = 0;
 
     const fakeIpc = {
       secretHas: async (key: string) => {
@@ -2905,6 +2917,9 @@ test('Direct Desk Keychain status, delete, clear-all confirmation, race guard, a
       secretClearAll: async () => {
         secretOps.push('clear_all');
         savedKeys.clear();
+        if (clearAllShouldFail) {
+          throw new Error('partial keychain failure');
+        }
       },
       characterDeskChat: async () => ({ reply: 'ok' }),
     };
@@ -2927,6 +2942,9 @@ test('Direct Desk Keychain status, delete, clear-all confirmation, race guard, a
       ipc: fakeIpc as unknown as Parameters<typeof initDesk>[0]['ipc'],
       initialCharacter: CHARACTERS[0],
       initialUnlocked: true,
+      onSecretsCleared: () => {
+        secretsClearedCallbackCount += 1;
+      },
     });
     await new Promise((r) => setTimeout(r, 15));
     assert.equal(badge.dataset.state, 'missing');
@@ -2985,14 +3003,27 @@ test('Direct Desk Keychain status, delete, clear-all confirmation, race guard, a
     assert.equal(clearConfirmRow.hidden, true);
     assert.equal(savedKeys.has('anthropic_api_key'), true);
 
-    // Confirm Clear All deletes all saved keys and updates badge.
+    // Confirm Clear All deletes all saved keys, updates badge, and notifies room wizard.
     clearAllKeysBtn.dispatch('click');
     confirmClearAllBtn.dispatch('click');
     await new Promise((r) => setTimeout(r, 15));
     assert.equal(savedKeys.size, 0);
     assert.equal(clearConfirmRow.hidden, true);
     assert.equal(badge.dataset.state, 'missing');
-    assert.equal(actionStatus.textContent, 'Cleared all saved keys from OS Keychain.');
+    assert.equal(
+      actionStatus.textContent,
+      'Cleared saved BYOK and room keys from OS Keychain (folder sync tokens unchanged).',
+    );
+    assert.equal(secretsClearedCallbackCount, 1);
+
+    // Partial failure in secretClearAll still fires onSecretsCleared so cached inventories refresh.
+    clearAllShouldFail = true;
+    clearAllKeysBtn.dispatch('click');
+    confirmClearAllBtn.dispatch('click');
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(secretsClearedCallbackCount, 2);
+    assert.ok(String(dom.byId.get('deskActionStatus')!.textContent).includes('Keychain clear failed'));
+    clearAllShouldFail = false;
 
     // Switching provider hides an open Clear All confirmation.
     clearAllKeysBtn.dispatch('click');
@@ -3214,6 +3245,11 @@ test('Direct Desk Markdown transcript export formats deterministically, redacts 
   const bearerTok = ['Bearer ', 'abcDEF1234567890_token'].join('');
   const jwtTok = ['eyJhbGciOiJIUzI1NiJ9', 'eyJzdWIiOiIxMjM0NTY3ODkwIn0', 'SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c'].join('.');
   const assignTok = ['api_key=', '"superSecretValue1234"'].join('');
+  const jsonApiKey = JSON.stringify({ api_key: 'jsonApiKeySecret12345' });
+  const jsonClientSecret = JSON.stringify({ clientSecret: 'jsonClientSecret12345' });
+  const jsonResendKey = JSON.stringify({ RESEND_API_KEY: 'jsonResendSecret12345' });
+  const jsonAccessTok = JSON.stringify({ accessToken: 'jsonAccessToken123456' });
+  const singleQuoteRefresh = `'refresh_token': 'singleQuoteRefresh12345'`;
   const pemBlock = ['-----BEGIN ', 'PRIVATE KEY-----\nMIIEvQIBADAN\n-----END ', 'PRIVATE KEY-----'].join('');
 
   const leaked = [
@@ -3226,6 +3262,11 @@ test('Direct Desk Markdown transcript export formats deterministically, redacts 
     bearerTok,
     jwtTok,
     assignTok,
+    jsonApiKey,
+    jsonClientSecret,
+    jsonResendKey,
+    jsonAccessTok,
+    singleQuoteRefresh,
     pemBlock,
   ].join('\n');
   const redacted = redactSecretsForExport(leaked);
@@ -3239,6 +3280,11 @@ test('Direct Desk Markdown transcript export formats deterministically, redacts 
     'abcDEF1234567890_token',
     jwtTok,
     'superSecretValue1234',
+    'jsonApiKeySecret12345',
+    'jsonClientSecret12345',
+    'jsonResendSecret12345',
+    'jsonAccessToken123456',
+    'singleQuoteRefresh12345',
     'MIIEvQIBADAN',
   ]) {
     assert.equal(redacted.includes(secret), false, `Expected secret to be redacted: ${secret}`);
@@ -3275,7 +3321,7 @@ test('Direct Desk Markdown transcript export formats deterministically, redacts 
     '- **Mode:** `sample`',
     '- **Model:** `sample`',
     '- **Exported:** `2026-12-30T14:22:33.000Z`',
-    '- **Privacy:** Local Markdown export only. OS Keychain secrets and raw tokens are excluded.',
+    '- **Privacy:** Local Markdown export only (retains up to latest 40 transcript entries per session). OS Keychain secrets and raw tokens are excluded.',
     '',
     '---',
     '',
@@ -3394,6 +3440,131 @@ test('Direct Desk Markdown transcript export formats deterministically, redacts 
   } finally {
     URL.createObjectURL = prevCreateUrl;
     URL.revokeObjectURL = prevRevokeUrl;
+    if (prevDoc === undefined) {
+      delete (globalThis as { document?: Document }).document;
+    } else {
+      Object.defineProperty(globalThis, 'document', { value: prevDoc, configurable: true });
+    }
+    if (prevWin) {
+      Object.defineProperty(globalThis, 'window', prevWin);
+    } else {
+      delete (globalThis as { window?: Window }).window;
+    }
+  }
+});
+
+test('Direct Desk keeps visible transcript DOM bubbles aligned with 40-entry export retention', async () => {
+  const { initDesk } = await import('../ui/src-ts/desk.ts');
+  const dom = createFakeDom([
+    'deskProviderSelect',
+    'deskModelInput',
+    'byokConsentBox',
+    'cloudConsentCheck',
+    'byokKeyInput',
+    'saveKeyBtn',
+    'deskExportBtn',
+    'deskActionStatus',
+    'deskTranscript',
+    'deskForm',
+    'deskPromptInput',
+    'micBtn',
+    'voiceBtn',
+  ]);
+  const prevDoc = globalThis.document;
+  const prevWin = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'document', { value: dom.doc, configurable: true });
+  Object.defineProperty(globalThis, 'window', { value: {}, configurable: true });
+
+  try {
+    const saved: string[] = [];
+    const fakeIpc = {
+      saveDownload: async (_name: string, bytes: Uint8Array) => {
+        saved.push(new TextDecoder().decode(bytes));
+        return '/tmp/out.md';
+      },
+      secretSet: async () => {},
+      characterDeskChat: async () => ({ reply: 'ok' }),
+    };
+    const promptInput = dom.byId.get('deskPromptInput')!;
+    const form = dom.byId.get('deskForm')!;
+    const transcript = dom.byId.get('deskTranscript')!;
+    const exportBtn = dom.byId.get('deskExportBtn')!;
+    initDesk({
+      ipc: fakeIpc as unknown as Parameters<typeof initDesk>[0]['ipc'],
+      initialCharacter: CHARACTERS[0],
+      initialUnlocked: true,
+      nowIso: () => '2026-12-30T14:22:33.000Z',
+    });
+
+    for (let i = 1; i <= 21; i += 1) {
+      promptInput.value = `Turn ${i} marker`;
+      form.dispatch('submit', { preventDefault: () => {} });
+    }
+    assert.equal(transcript.children.length, 40, 'Visible DOM bubbles must stay capped at 40 entries');
+    assert.equal(
+      transcript.children.some((b) => b.textContent.includes('Turn 1 marker')),
+      false,
+      'Oldest evicted turn must not remain visible in DOM',
+    );
+    assert.ok(transcript.children.some((b) => b.textContent.includes('Turn 21 marker')));
+
+    exportBtn.dispatch('click');
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0]!.includes('Turn 1 marker'), false);
+    assert.ok(saved[0]!.includes('Turn 21 marker'));
+  } finally {
+    if (prevDoc === undefined) {
+      delete (globalThis as { document?: Document }).document;
+    } else {
+      Object.defineProperty(globalThis, 'document', { value: prevDoc, configurable: true });
+    }
+    if (prevWin) {
+      Object.defineProperty(globalThis, 'window', prevWin);
+    } else {
+      delete (globalThis as { window?: Window }).window;
+    }
+  }
+});
+
+test('Legallas room wizard refreshKeychainStatus clears cached keys and re-queries secretHas', async () => {
+  const { createLegallasRoomWizardController } = await import('../ui/src-ts/legallas-room-wizard.ts');
+  const legallas = CHARACTERS.find((c) => c.slug === 'legallas')!;
+  const dom = createFakeDom(['legallasWizardRoot']);
+  const container = dom.byId.get('legallasWizardRoot')!;
+  const prevDoc = globalThis.document;
+  const prevWin = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'document', { value: dom.doc, configurable: true });
+  Object.defineProperty(globalThis, 'window', { value: {}, configurable: true });
+
+  try {
+    const keychain = new Set<string>(['RESEND_API_KEY']);
+    let hasCalls = 0;
+    const fakeIpc = {
+      secretHas: async (key: string) => {
+        hasCalls += 1;
+        return keychain.has(key);
+      },
+    };
+    const wizard = createLegallasRoomWizardController({
+      container: container as unknown as HTMLElement,
+      ipc: fakeIpc as unknown as Parameters<typeof createLegallasRoomWizardController>[0]['ipc'],
+      nativeBridge: null,
+      bundlesConfigured: false,
+    });
+
+    wizard.render(legallas);
+    await new Promise((r) => setTimeout(r, 20));
+    assert.ok(hasCalls > 0);
+    assert.deepEqual(wizard.getState().savedSecretKeys, ['RESEND_API_KEY']);
+
+    const callsBeforeRefresh = hasCalls;
+    keychain.clear();
+    wizard.refreshKeychainStatus();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.ok(hasCalls > callsBeforeRefresh, 'refreshKeychainStatus must re-query secretHas');
+    assert.deepEqual(wizard.getState().savedSecretKeys, []);
+  } finally {
     if (prevDoc === undefined) {
       delete (globalThis as { document?: Document }).document;
     } else {

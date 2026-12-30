@@ -102,7 +102,7 @@ const GITHUB_TOKEN_RE = /\b(?:(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|github_pa
 const HF_TOKEN_RE = /\bhf_[A-Za-z0-9]{20,}\b/g;
 const BEARER_TOKEN_RE = /(\bBearer\s+)[A-Za-z0-9._~+/=-]{16,}/gi;
 const ASSIGNMENT_SECRET_RE =
-  /(\b(?:api[_-]?key|access[_-]?token|secret[_-]?key|auth[_-]?token)\s*[:=]\s*["']?)[A-Za-z0-9._~+/=-]{12,}(["']?)/gi;
+  /(\b[a-z0-9_]{0,32}(?:api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|bearer[_-]?token|client[_-]?secret|secret[_-]?key|private[_-]?key|webhook[_-]?secret|signing[_-]?secret|password|passwd|pwd)["']?[ \t]{0,16}[:=][ \t]{0,16}["']?)[A-Za-z0-9._~+/=-]{12,}(["']?)/gi;
 
 function redactPemPrivateKeys(text: string): string {
   let cursor = 0;
@@ -168,7 +168,7 @@ export function formatTranscriptMarkdown(options: FormatTranscriptMarkdownOption
     `- **Mode:** \`${options.mode}\``,
     `- **Model:** \`${options.model}\``,
     `- **Exported:** \`${options.exportedAtIso}\``,
-    '- **Privacy:** Local Markdown export only. OS Keychain secrets and raw tokens are excluded.',
+    '- **Privacy:** Local Markdown export only (retains up to latest 40 transcript entries per session). OS Keychain secrets and raw tokens are excluded.',
     '',
     '---',
     '',
@@ -247,6 +247,7 @@ export function initDesk(opts: {
   initialState?: Partial<DeskPersistedState>;
   onStateChange?: (state: DeskPersistedState) => void;
   onLiveTurnComplete?: (turn: LiveDeskTurnResult) => void;
+  onSecretsCleared?: () => void;
   nowIso?: () => string;
 }): DeskController {
   let activeCharacter = opts.initialCharacter;
@@ -423,7 +424,21 @@ export function initDesk(opts: {
     if (entries.length > MAX_TRANSCRIPT_ENTRIES) {
       entries.splice(0, entries.length - MAX_TRANSCRIPT_ENTRIES);
     }
+    if (character.slug !== activeCharacter.slug) {
+      return;
+    }
     appendBubble(transcript, role, text);
+    while (transcript.children.length > MAX_TRANSCRIPT_ENTRIES) {
+      const oldest = transcript.children[0] as (Element & { remove?: () => void }) | undefined;
+      if (!oldest) break;
+      if (typeof oldest.remove === 'function') {
+        oldest.remove();
+      } else if (typeof transcript.removeChild === 'function') {
+        transcript.removeChild(oldest);
+      } else {
+        break;
+      }
+    }
   };
 
   const renderActiveTranscript = (): void => {
@@ -615,7 +630,10 @@ export function initDesk(opts: {
         keyInput.value = '';
         hideClearConfirm();
         await refreshKeyStatus();
-        reportActionOrTranscript('valid', 'Cleared all saved keys from OS Keychain.');
+        reportActionOrTranscript(
+          'valid',
+          'Cleared saved BYOK and room keys from OS Keychain (folder sync tokens unchanged).',
+        );
       } catch (err) {
         hideClearConfirm();
         await refreshKeyStatus();
@@ -624,6 +642,7 @@ export function initDesk(opts: {
           `Keychain clear failed: ${err instanceof Error ? err.message : String(err)}`,
         );
       } finally {
+        opts.onSecretsCleared?.();
         confirmClearAllKeysBtn.disabled = false;
       }
     });

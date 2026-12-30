@@ -145,6 +145,7 @@ export interface LegallasWizardStateSnapshot {
 
 export interface LegallasRoomWizardController {
   render(character: UiCharacter): void;
+  refreshKeychainStatus(): void;
   getState(): LegallasWizardStateSnapshot;
 }
 
@@ -256,6 +257,7 @@ export function createLegallasRoomWizardController(opts: {
   const savedSecretKeys = new Set<string>();
   let keychainHydrated = false;
   let keychainHydrating = false;
+  let keychainRefreshPending = false;
 
   let deployedResult: CfRoomDeployResult | null = null;
   let webHealth: LegallasWebHealthPayload | null = null;
@@ -455,6 +457,12 @@ export function createLegallasRoomWizardController(opts: {
       rerender();
     } finally {
       keychainHydrating = false;
+      if (keychainRefreshPending) {
+        keychainRefreshPending = false;
+        if (activeCharacter?.slug === 'legallas') {
+          void hydrateKeychainStatus();
+        }
+      }
     }
   };
 
@@ -2285,6 +2293,20 @@ export function createLegallasRoomWizardController(opts: {
       rerender();
       if (character.slug === 'legallas') {
         void hydrateKeychainStatus();
+      }
+    },
+    refreshKeychainStatus(): void {
+      savedSecretKeys.clear();
+      keychainHydrated = false;
+      if (activeCharacter?.slug === 'legallas') {
+        rerender();
+        if (keychainHydrating) {
+          keychainRefreshPending = true;
+        } else {
+          void hydrateKeychainStatus();
+        }
+      } else {
+        onStateChange?.(getState());
       }
     },
     getState,
