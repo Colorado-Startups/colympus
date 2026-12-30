@@ -1299,10 +1299,10 @@ test('createColympusQuestController advances quests on live desk turns and compl
   assert.equal(initial.totalXp, 850);
   assert.equal(initial.earnedXp, 0);
   assert.equal(initial.level, 2);
+  assert.equal(initial.totalQuests, 32);
   assert.equal(initial.completedCount, 0);
-  assert.equal(initial.totalQuests, 30);
   renderXpBadge(badge as unknown as HTMLElement, initial);
-  assert.equal(badge.textContent, '850 XP · Level 2 · 0/30 Quests');
+  assert.equal(badge.textContent, '850 XP · Level 2 · 0/32 Quests');
 
   // Rejected live desk turn cases: sample mode, missing IPC, locked desk, blank reply.
   assert.equal(
@@ -1453,7 +1453,7 @@ test('createColympusQuestController advances quests on live desk turns and compl
   assert.equal(firstDesk.xpDelta, 120);
   assert.equal(firstDesk.snapshot.totalXp, 970);
   assert.equal(firstDesk.snapshot.level, 2);
-  assert.equal(badge.textContent, '970 XP · Level 2 · 1/30 Quests');
+  assert.equal(badge.textContent, '970 XP · Level 2 · 1/32 Quests');
 
   // Repeat live desk turn on assistwen is idempotent.
   const repeatDesk = controller.recordLiveDeskTurn({
@@ -1486,7 +1486,7 @@ test('createColympusQuestController advances quests on live desk turns and compl
   assert.equal(handoffRes.snapshot.totalXp, 1065);
   assert.equal(handoffRes.snapshot.level, 3);
   assert.equal(handoffRes.snapshot.completedCount, 2);
-  assert.equal(badge.textContent, '1065 XP · Level 3 · 2/30 Quests');
+  assert.equal(badge.textContent, '1065 XP · Level 3 · 2/32 Quests');
   assert.equal(badge.dataset.xp, '1065');
   assert.equal(badge.dataset.level, '3');
   assert.equal(badge.dataset.completedQuests, '2');
@@ -1591,7 +1591,7 @@ test('initDesk and renderHandoffQueue drive live quest progression and never awa
     form.dispatch('submit', { preventDefault: () => {} });
     await new Promise((r) => setTimeout(r, 10));
     assert.equal(questController.snapshot().totalXp, 970);
-    assert.equal(xpBadge.textContent, '970 XP · Level 2 · 1/30 Quests');
+    assert.equal(xpBadge.textContent, '970 XP · Level 2 · 1/32 Quests');
 
     // Handoff queue: sample-origin handoff awards 0 XP; live-origin awards webseidon-q2 (+125 XP).
     const roster = createColympusRoster(CHARACTERS, true);
@@ -1639,7 +1639,7 @@ test('initDesk and renderHandoffQueue drive live quest progression and never awa
     assert.equal(completeCalls, 2);
     assert.equal(questController.snapshot().totalXp, 1095);
     assert.equal(questController.snapshot().level, 3);
-    assert.equal(xpBadge.textContent, '1095 XP · Level 3 · 2/30 Quests');
+    assert.equal(xpBadge.textContent, '1095 XP · Level 3 · 2/32 Quests');
 
     // Second click on completed button is a no-op.
     const doneBtn = queueEl.children[1].findAll((el) => el.tagName === 'BUTTON' && el.textContent === 'Done')[0];

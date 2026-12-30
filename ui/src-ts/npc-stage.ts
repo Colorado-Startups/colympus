@@ -322,6 +322,9 @@ function syncDialogQuestState(
   const hasOpenHandoffQuest = character.sampleQuests.some(
     (q) => q.trigger === 'handoff_complete' && !Object.hasOwn(questSnapshot.completed, q.id),
   );
+  const hasOpenRoomActQuest = character.sampleQuests.some(
+    (q) => q.trigger === 'room_act' && !Object.hasOwn(questSnapshot.completed, q.id),
+  );
 
   if (acceptBtn) {
     acceptBtn.hidden = !nextDeskQuest;
@@ -333,6 +336,8 @@ function syncDialogQuestState(
     dialogGiver.textContent = 'Desk Active: live turns and handoffs award XP.';
   } else if (hasOpenHandoffQuest) {
     dialogGiver.textContent = `Send and complete a live handoff to ${character.name} to finish the remaining quest.`;
+  } else if (hasOpenRoomActQuest) {
+    dialogGiver.textContent = `Complete the remaining Acts in the 4-Act Chambers Game panel below to earn live room-backed XP with ${character.name}.`;
   } else {
     dialogGiver.textContent = `All quests completed for ${character.name}.`;
   }

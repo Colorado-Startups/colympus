@@ -295,8 +295,8 @@
       "slug": "legallas",
       "name": "Legallas",
       "title": "Shield of Counsel",
-      "role": "Contract Hygiene & Compliance",
-      "domain": "NDA triage, privacy disclosures, OSS license audits, and risk tables",
+      "role": "4-Act Startup Legal Ops & Chambers Atelier",
+      "domain": "Data room setup, CO/DE incorporation & 83(b), fundraising & venture debt, and litigation war room (not a lawyer)",
       "avatar": "./avatars/legallas-512.png",
       "stage": {
         "model": "./models/legallas.glb",
@@ -306,7 +306,7 @@
         "cameraY": 1.02,
         "cameraZ": 3.85,
         "lookY": 0.96,
-        "questBadge": "Guild Hall Quest",
+        "questBadge": "4-Act Chambers Game",
         "npc": {
           "schema": "colorado-startups.character-npc/v1",
           "version": 1,
@@ -317,30 +317,90 @@
           "baseYaw": 0,
           "cameraY": 1.02,
           "cameraZ": 3.85,
-          "questTitle": "Audit permissive MIT/Apache dependencies",
-          "questTask": "Run Legallas to review permissive MIT and Apache dependencies and flag clauses requiring licensed counsel.",
-          "questWhy": "Surfaces compliance and license risks early in plain-English tables before launch.",
-          "questReward": "+140 XP Guild Hall Quest",
-          "disclosure": "Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions."
+          "questTitle": "Act A: Cloudflare Data Room Setup, PQ Sign-In & Share",
+          "questTask": "Play all 4 Legallas Acts synced with Chambers Atelier (/adventure/): Data Room Setup, Incorporation & 83(b), Fundraising & Venture Debt, and Litigation War Room.",
+          "questWhy": "Guides founders through real data-room setup, open-source templates, diligence prep, and dispute readiness without replacing licensed counsel.",
+          "questReward": "+580 XP 4-Act Campaign",
+          "disclosure": "Legallas is an AI-powered Hero Agent for legal work, not a lawyer or law firm. Using it creates no attorney-client relationship. AI can be wrong. Have your own lawyer review before you sign, file or rely on anything. Review and approve outbound actions."
         }
       },
-      "systemPrompt": "You are Legallas, practical startup legal-ops guide (not a substitute for licensed counsel). Flag redlines cleanly in concise risk tables with plain-English reversals.",
+      "systemPrompt": "You are Legallas, an AI-powered Hero Agent for legal work, not a lawyer or law firm. Using you creates no attorney-client relationship. Guide founders through the 4-Act Chambers Atelier journey (Act A: Cloudflare data room setup & PQ sign-in, Act B: CO/DE incorporation, CC0 founder docs & 30-day IRC 83(b) tracking, Act C: Angels, VCs, Venture Debt & privilege-safe deal rooms, Act D: Litigation War Room, Legal Hold & counsel isolation). Always show options with sources and remind founders to have their own lawyer review before signing, filing, or relying on anything.",
       "sampleQuests": [
         {
-          "id": "legallas-q1",
-          "title": "Audit permissive MIT/Apache dependencies",
+          "id": "legallas-act-a",
+          "title": "Act A: Cloudflare Data Room Setup, PQ Sign-In & Share",
           "xp": 140,
-          "trigger": "desk_turn"
+          "trigger": "desk_turn",
+          "act": "act-a",
+          "actLabel": "Act A",
+          "atelierWings": [
+            "wing-vault"
+          ],
+          "atelierTiers": [
+            "operating-vault"
+          ],
+          "atelierRoute": "/adventure/",
+          "summary": "Verify Cloudflare /health, enroll Passkey or ML-KEM-768 TOTP strong factor, connect an AI host, and send a role-scoped guest invite."
         },
         {
-          "id": "legallas-q2",
-          "title": "Flag mutual NDA outlier clauses",
+          "id": "legallas-act-b",
+          "title": "Act B: Startup Incorporation, Founder Docs & 83(b) Tracker",
           "xp": 125,
-          "trigger": "handoff_complete"
+          "trigger": "handoff_complete",
+          "act": "act-b",
+          "actLabel": "Act B",
+          "atelierWings": [
+            "wing-entity",
+            "wing-equity",
+            "wing-ip"
+          ],
+          "atelierTiers": [
+            "blueprint",
+            "chartered",
+            "founder-locked"
+          ],
+          "atelierRoute": "/adventure/",
+          "summary": "Compare CO vs DE entities, select charter clauses, stage CC0 Founder Docs, and calculate the 30-day IRC 83(b) deadline."
+        },
+        {
+          "id": "legallas-act-c",
+          "title": "Act C: Fundraising (Angels, VCs, Venture Debt & Deal Rooms)",
+          "xp": 150,
+          "trigger": "room_act",
+          "act": "act-c",
+          "actLabel": "Act C",
+          "atelierWings": [
+            "wing-raise"
+          ],
+          "atelierTiers": [
+            "investor-ready"
+          ],
+          "atelierRoute": "/adventure/",
+          "summary": "Run Angel, Seed VC, and Venture Debt diligence simulations, track 15-day Form D, and isolate investor deal rooms."
+        },
+        {
+          "id": "legallas-act-d",
+          "title": "Act D: Litigation War Room (Legal Hold, Seal & Counsel Isolation)",
+          "xp": 165,
+          "trigger": "room_act",
+          "act": "act-d",
+          "actLabel": "Act D",
+          "atelierWings": [
+            "wing-shield"
+          ],
+          "atelierTiers": [
+            "litigation-armored"
+          ],
+          "atelierRoute": "/adventure/",
+          "summary": "Activate Legal Hold with custodians, seal the SHA-256 manifest, revoke investor links, invite outside counsel, and enforce No-AI barriers."
         }
       ],
       "sampleReplies": {
-        "default": "Sample Mode ready. Reviewed sample NDA: reciprocal confidentiality term is 2 years, IP assignment is clean, and indemnity cap needs human review."
+        "default": "Sample Mode ready (0 XP). Legallas is an AI-powered Hero Agent for legal work, not a lawyer or law firm. Select Act A, B, C, or D in the 4-Act Chambers Game panel to explore data room setup, CO/DE incorporation & 83(b), fundraising & Venture Debt diligence, or the Doe v. Harbor Labs Litigation War Room.",
+        "Act A: Cloudflare Data Room Setup, PQ Sign-In & Share": "Sample Mode preview (0 XP, not a lawyer): Act A maps to Chambers Atelier wing-vault (operating-vault). Verify /health, enroll a Passkey or ML-KEM-768 TOTP factor, connect an AI host, and send one role-scoped guest invite. Have your own lawyer review before relying on any output.",
+        "Act B: Startup Incorporation, Founder Docs & 83(b) Tracker": "Sample Mode preview (0 XP, not a lawyer or tax professional): Act B maps to Chambers Atelier wing-entity, wing-equity, and wing-ip. Compare Colorado LLC, Colorado C corp, and Delaware C corp, prepare CC0 founder docs, and check the 30-day IRC 83(b) postmark deadline yourself before mailing.",
+        "Act C: Fundraising (Angels, VCs, Venture Debt & Deal Rooms)": "Sample Mode preview (0 XP, not a lawyer or registered investment adviser): Act C maps to Chambers Atelier wing-raise. Review Angel, Seed VC, and Venture Debt checklists (including SLT-13 negative pledge, warrant coverage arithmetic, and 15-day Form D clock). Legallas does not find or suggest investors.",
+        "Act D: Litigation War Room (Legal Hold, Seal & Counsel Isolation)": "Sample Mode preview (0 XP, not a lawyer): Act D maps to Chambers Atelier wing-shield using the fictional Doe v. Harbor Labs fixture. Keep everything; do not delete documents, chats, or messages. Activate Legal Hold, seal the SHA-256 manifest, revoke investor invites, isolate outside counsel, and keep No-AI material blocked."
       },
       "handoffTargets": [
         "assistwen",

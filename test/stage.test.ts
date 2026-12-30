@@ -52,7 +52,7 @@ const EMPTY_QUEST_SNAPSHOT: QuestProgressSnapshot = {
   level: 2,
   xpPerLevel: 500,
   completedCount: 0,
-  totalQuests: 30,
+  totalQuests: 32,
   completed: {},
 };
 

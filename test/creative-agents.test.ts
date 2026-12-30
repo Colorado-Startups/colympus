@@ -122,9 +122,9 @@ test('Vidionys Clause 5 gate and Vocalrie Decision 30 voice-cloning consent gate
   assert.equal(fullClone.payload.consent_verified, true);
 });
 
-test('Sample Mode awards 0 XP across all 30 Hero Agent quests', () => {
+test('Sample Mode awards 0 XP across all 32 Hero Agent quests', () => {
   const controller = createColympusQuestController({ manifest: ROSTER_MANIFEST });
-  assert.equal(controller.snapshot().totalQuests, 30);
+  assert.equal(controller.snapshot().totalQuests, 32);
   controller.setDemoMode(true);
   const attempt = controller.recordLiveDeskTurn({
     characterSlug: 'magelin',

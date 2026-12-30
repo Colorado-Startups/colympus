@@ -21,6 +21,7 @@ import {
   renderHandoffQueue,
   type RecalledHandoffDraft,
 } from './handoffs.ts';
+import { createLegallasFourActGameController } from './legallas-four-act-game.ts';
 import { createLegallasRoomWizardController } from './legallas-room-wizard.ts';
 import { createHeroStageController } from './npc-stage.ts';
 import { createColympusQuestController, renderXpBadge } from './quests.ts';
@@ -54,6 +55,7 @@ async function boot(): Promise<void> {
   }
   const rawInvoke = globalThis.__TAURI__?.core?.invoke;
   let deskRef: ReturnType<typeof initDesk> | null = null;
+  let legallasGameRef: ReturnType<typeof createLegallasFourActGameController> | null = null;
   setWizardNativeActions({
     saveDownload: ipc ? (name, bytes) => ipc.saveDownload(name, bytes) : null,
     wireHermes:
@@ -63,6 +65,9 @@ async function boot(): Promise<void> {
         : null,
     fetchPublicHttps: ipc ? (url, maxBytes) => ipc.fetchPublicHttps(url, maxBytes) : null,
     onProbeResult: (slug, result) => {
+      if (slug === 'legallas') {
+        legallasGameRef?.setProbeResult(result);
+      }
       if (slug === activeSlug) {
         deskRef?.setConnectionStatus(result);
       }
@@ -82,6 +87,9 @@ async function boot(): Promise<void> {
       persistedWizardUrls[slug] = validUrl;
     } else {
       delete persistedWizardUrls[slug];
+    }
+    if (slug === 'legallas') {
+      legallasGameRef?.setConfiguredMcpUrl(validUrl);
     }
     stateStore.scheduleSave({ wizardUrlsBySlug: { ...persistedWizardUrls } });
   });
@@ -134,6 +142,7 @@ async function boot(): Promise<void> {
   const rosterList = document.getElementById('rosterList') as HTMLElement;
   const heroEl = document.getElementById('activeHero') as HTMLElement;
   const creativeTerraceEl = document.getElementById('creativeTerracePanel') as HTMLElement | null;
+  const legallasGameEl = document.getElementById('legallasGamePanel') as HTMLElement | null;
   const legallasWizardEl = document.getElementById('legallasRoomWizardPanel') as HTMLElement | null;
   const unlockSummary = document.getElementById('unlockSummary') as HTMLElement;
   const xpBadge = document.getElementById('xpBadge') as HTMLElement | null;
@@ -152,25 +161,6 @@ async function boot(): Promise<void> {
     }
   }
 
-  const legallasRoomWizard = createLegallasRoomWizardController({
-    container: legallasWizardEl,
-    ipc,
-    bundlesConfigured: legallasBundlesConfigured,
-    onMcpUrlReady: (mcpUrl) => {
-      const valid = validatePersistedMcpUrl(mcpUrl);
-      if (!valid) return;
-      persistedWizardUrls.legallas = valid;
-      seedWizardUrls(persistedWizardUrls);
-      stateStore.scheduleSave({ wizardUrlsBySlug: { ...persistedWizardUrls } });
-      if (activeSlug === 'legallas') {
-        const legallas = characters.find((c) => c.slug === 'legallas');
-        if (legallas) {
-          renderWizardForCharacter(legallas, manifest.featuredOssClientId);
-        }
-      }
-    },
-  });
-
   let heroStage: ReturnType<typeof createHeroStageController> | null = null;
 
   const questController = createColympusQuestController({
@@ -180,12 +170,64 @@ async function boot(): Promise<void> {
       renderXpBadge(xpBadge, snapshot);
       const active = characters.find((c) => c.slug === activeSlug) ?? characters[0];
       heroStage?.render(active, isSlugUnlocked(active.slug), snapshot);
+      legallasGameRef?.render(active, isSlugUnlocked(active.slug), snapshot);
       heroStage?.celebrate();
       stateStore.scheduleSave({ questProgress });
     },
   });
   questController.setDemoMode(persisted.deskProvider === 'sample');
   renderXpBadge(xpBadge, questController.snapshot());
+
+  const legallasGame = createLegallasFourActGameController({
+    container: legallasGameEl,
+    ipc,
+    onLoadPrompt: (prompt) => {
+      deskRef?.loadPrompt(prompt);
+    },
+    onVerifyLiveAct: ({ act, roomUrl, wings }) => {
+      questController.recordLiveRoomAct({
+        characterSlug: 'legallas',
+        act,
+        roomUrl,
+        wings,
+        mode: legallasGame.isLiveRoomBacked() ? 'live' : 'sample',
+        isUnlocked: isSlugUnlocked('legallas'),
+        hasLiveIpc: Boolean(ipc),
+        roomVerified: legallasGame.isLiveRoomBacked(),
+      });
+    },
+    onLiveModeChange: (liveRoomBacked) => {
+      const deskMode = deskRef?.getMode() ?? persisted.deskProvider;
+      questController.setDemoMode(
+        deskMode === 'sample' && !(activeSlug === 'legallas' && liveRoomBacked),
+      );
+    },
+  });
+  legallasGameRef = legallasGame;
+  legallasGame.setConfiguredMcpUrl(persistedWizardUrls.legallas ?? null);
+
+  const legallasRoomWizard = createLegallasRoomWizardController({
+    container: legallasWizardEl,
+    ipc,
+    bundlesConfigured: legallasBundlesConfigured,
+    onMcpUrlReady: (mcpUrl) => {
+      const valid = validatePersistedMcpUrl(mcpUrl);
+      if (!valid) return;
+      persistedWizardUrls.legallas = valid;
+      seedWizardUrls(persistedWizardUrls);
+      legallasGame.setConfiguredMcpUrl(valid);
+      stateStore.scheduleSave({ wizardUrlsBySlug: { ...persistedWizardUrls } });
+      if (activeSlug === 'legallas') {
+        const legallas = characters.find((c) => c.slug === 'legallas');
+        if (legallas) {
+          renderWizardForCharacter(legallas, manifest.featuredOssClientId);
+        }
+      }
+    },
+    onStateChange: (wizardState) => {
+      legallasGame.setWizardState(wizardState);
+    },
+  });
 
   const desk = initDesk({
     ipc,
@@ -198,7 +240,9 @@ async function boot(): Promise<void> {
       draftsBySlug: persisted.deskDraftsBySlug,
     },
     onStateChange: (nextDesk) => {
-      questController.setDemoMode(nextDesk.provider === 'sample');
+      questController.setDemoMode(
+        nextDesk.provider === 'sample' && !(activeSlug === 'legallas' && legallasGame.isLiveRoomBacked()),
+      );
       stateStore.scheduleSave({
         deskProvider: nextDesk.provider,
         customModelsByProvider: nextDesk.customModelsByProvider,
@@ -415,6 +459,10 @@ async function boot(): Promise<void> {
     renderRoster();
     heroStage?.render(active, unlocked, questController.snapshot());
     renderCreativeTerrace(creativeTerraceEl, active);
+    legallasGame.render(active, unlocked, questController.snapshot());
+    questController.setDemoMode(
+      desk.getMode() === 'sample' && !(active.slug === 'legallas' && legallasGame.isLiveRoomBacked()),
+    );
     legallasRoomWizard.render(active);
     desk.setCharacter(active);
     desk.setUnlocked(unlocked);

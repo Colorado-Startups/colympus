@@ -28,13 +28,37 @@ export {
   type ValidatedCharacterNpc,
 };
 
-export type QuestTrigger = 'desk_turn' | 'handoff_complete';
+export type QuestTrigger = 'desk_turn' | 'handoff_complete' | 'room_act';
+
+export type LegallasActId = 'act-a' | 'act-b' | 'act-c' | 'act-d';
+
+export type AtelierWingId =
+  | 'wing-vault'
+  | 'wing-entity'
+  | 'wing-equity'
+  | 'wing-ip'
+  | 'wing-raise'
+  | 'wing-shield';
+
+export type AtelierTierId =
+  | 'blueprint'
+  | 'chartered'
+  | 'founder-locked'
+  | 'operating-vault'
+  | 'investor-ready'
+  | 'litigation-armored';
 
 export interface SampleQuest {
   readonly id: string;
   readonly title: string;
   readonly xp: number;
   readonly trigger: QuestTrigger;
+  readonly act?: LegallasActId;
+  readonly actLabel?: string;
+  readonly atelierWings?: readonly AtelierWingId[];
+  readonly atelierTiers?: readonly AtelierTierId[];
+  readonly atelierRoute?: string;
+  readonly summary?: string;
 }
 
 export interface CharacterStageConfig {
