@@ -14,6 +14,10 @@ import {
   type NpcPropId,
   type ValidatedCharacterNpc,
 } from '@colorado-startups/character-kit/game/character-npc';
+import {
+  NON_DUPLICATING_DOMAIN_API_BOUNDARIES,
+  type NonDuplicatingDomainBoundary,
+} from '@colorado-startups/character-kit/worker/federation';
 
 export {
   CHARACTER_NPC_DEFAULTS,
@@ -89,6 +93,17 @@ export interface CreativeHeroConfig {
   readonly disclosureText: string;
 }
 
+export interface CharacterCompositionTarget {
+  readonly slug: string;
+  readonly boundary: NonDuplicatingDomainBoundary;
+  readonly defaultSlot: string;
+}
+
+export interface CharacterCompositionConfig {
+  readonly role: 'site_host';
+  readonly defaultTargets: readonly CharacterCompositionTarget[];
+}
+
 export interface CharacterDefinition {
   readonly slug: string;
   readonly name: string;
@@ -99,6 +114,7 @@ export interface CharacterDefinition {
   readonly wing?: 'hall' | 'creative_terrace';
   readonly runtime?: 'cloudflare' | 'crusoe-l40s';
   readonly creative?: CreativeHeroConfig;
+  readonly composition?: CharacterCompositionConfig;
   readonly stage: CharacterStageConfig;
   readonly systemPrompt: string;
   readonly sampleQuests: readonly SampleQuest[];
@@ -151,6 +167,31 @@ for (const entry of RAW_MANIFEST.characters) {
     npc.cameraZ !== (st.cameraZ ?? CHARACTER_NPC_DEFAULTS.cameraZ)
   ) {
     throw new TypeError(`stage.npc metadata drifted from stage fields for "${entry.slug}"`);
+  }
+}
+
+const VALID_ROSTER_SLUGS = new Set(RAW_MANIFEST.characters.map((entry) => entry.slug));
+const VALID_BOUNDARIES = new Set<string>(NON_DUPLICATING_DOMAIN_API_BOUNDARIES);
+for (const entry of RAW_MANIFEST.characters) {
+  if (!entry.composition) continue;
+  if (entry.composition.role !== 'site_host') {
+    throw new TypeError(`composition.role must be "site_host" for "${entry.slug}"`);
+  }
+  const seenTargets = new Set<string>();
+  for (const target of entry.composition.defaultTargets) {
+    if (!VALID_ROSTER_SLUGS.has(target.slug)) {
+      throw new TypeError(`composition target "${target.slug}" for "${entry.slug}" is not in roster`);
+    }
+    if (!VALID_BOUNDARIES.has(target.boundary)) {
+      throw new TypeError(`composition boundary "${target.boundary}" for "${entry.slug}" -> "${target.slug}" is invalid`);
+    }
+    if (!target.defaultSlot || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(target.defaultSlot)) {
+      throw new TypeError(`composition defaultSlot "${target.defaultSlot}" for "${entry.slug}" -> "${target.slug}" is invalid`);
+    }
+    if (seenTargets.has(target.slug)) {
+      throw new TypeError(`composition target "${target.slug}" is duplicated for "${entry.slug}"`);
+    }
+    seenTargets.add(target.slug);
   }
 }
 

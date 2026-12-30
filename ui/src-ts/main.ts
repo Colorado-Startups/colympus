@@ -5,6 +5,7 @@ import {
   type EntitlementSnapshot,
   type RosterHandoff,
 } from '@colorado-startups/character-kit/app';
+import { createCompositionLinkerController } from './composition.ts';
 import { createCreativeTerraceController } from './creative-terrace.ts';
 import { initDesk } from './desk.ts';
 import {
@@ -19,6 +20,8 @@ import {
   isAlwaysUnlockedEntitlement,
   isEntitlementSlugUnlocked,
   renderHandoffQueue,
+  seedCompositionHandoffSuggestions,
+  type CompositionHandoffSuggestion,
   type RecalledHandoffDraft,
 } from './handoffs.ts';
 import { hasConfirmedClientForEndpoint } from './ai-client-wiring.ts';
@@ -34,13 +37,16 @@ import { createColympusQuestController, renderXpBadge } from './quests.ts';
 import { createColympusStateStore, validatePersistedMcpUrl } from './state.ts';
 import type { UiRosterManifest } from './types.ts';
 import {
+  getConfiguredWizardUrls,
   getWizardConfirmations,
   getWizardProbeResult,
   renderWizardForCharacter,
   seedWizardConfirmations,
   seedWizardUrls,
   setWizardNativeActions,
+  setWizardProbeResult,
   setWizardUrlChangeHandler,
+  setWizardUrlForSlug,
   type AiClientWireResult,
   type HermesWireResult,
 } from './wizard.ts';
@@ -65,6 +71,7 @@ async function boot(): Promise<void> {
   const rawInvoke = globalThis.__TAURI__?.core?.invoke;
   let deskRef: ReturnType<typeof initDesk> | null = null;
   let legallasGameRef: ReturnType<typeof createLegallasFourActGameController> | null = null;
+  let compositionLinkerRef: ReturnType<typeof createCompositionLinkerController> | null = null;
   setWizardNativeActions({
     saveDownload: ipc ? (name, bytes) => ipc.saveDownload(name, bytes) : null,
     wireHermes:
@@ -89,6 +96,9 @@ async function boot(): Promise<void> {
       }
       if (slug === activeSlug) {
         deskRef?.setConnectionStatus(result);
+      }
+      if (activeSlug === 'webseidon') {
+        compositionLinkerRef?.refresh();
       }
     },
     onConfirmationsChange: (confirmations, slug, hasConfirmedCurrent) => {
@@ -119,6 +129,9 @@ async function boot(): Promise<void> {
       legallasGameRef?.setAiClientConnected(
         hasConfirmedClientForEndpoint(getWizardConfirmations(), 'legallas', validUrl),
       );
+    }
+    if (activeSlug === 'webseidon') {
+      compositionLinkerRef?.refresh();
     }
     stateStore.scheduleSave({ wizardUrlsBySlug: { ...persistedWizardUrls } });
   });
@@ -173,6 +186,7 @@ async function boot(): Promise<void> {
   const creativeTerraceEl = document.getElementById('creativeTerracePanel') as HTMLElement | null;
   const legallasGameEl = document.getElementById('legallasGamePanel') as HTMLElement | null;
   const legallasWizardEl = document.getElementById('legallasRoomWizardPanel') as HTMLElement | null;
+  const compositionLinkerEl = document.getElementById('compositionLinkerPanel') as HTMLElement | null;
   const unlockSummary = document.getElementById('unlockSummary') as HTMLElement;
   const xpBadge = document.getElementById('xpBadge') as HTMLElement | null;
 
@@ -351,6 +365,7 @@ async function boot(): Promise<void> {
   });
   const recalledDrafts: RecalledHandoffDraft[] = draftState.recalledDrafts;
   const handoffDraftsBySlug = draftState.handoffDraftsBySlug;
+  let compositionSuggestions: CompositionHandoffSuggestion[] = [];
   const handoffForm = document.getElementById('handoffForm') as HTMLFormElement;
   const handoffSelect = document.getElementById('handoffTargetSelect') as HTMLSelectElement;
   const handoffSummary = document.getElementById('handoffSummaryInput') as HTMLInputElement;
@@ -441,6 +456,24 @@ async function boot(): Promise<void> {
     });
   };
 
+  const handleAcceptCompositionSuggestion = (suggestion: CompositionHandoffSuggestion): void => {
+    switchActiveCharacter(suggestion.from);
+    if (Array.from(handoffSelect.options).some((o) => o.value === suggestion.to)) {
+      handoffSelect.value = suggestion.to;
+    }
+    handoffSummary.value = suggestion.summary;
+    saveCharacterHandoffDraft(draftState, activeSlug, handoffSelect.value, handoffSummary.value);
+    compositionSuggestions = compositionSuggestions.filter((item) => item.id !== suggestion.id);
+    persistHandoffs();
+    renderCurrentHandoffs();
+    handoffSummary.focus();
+  };
+
+  const handleDismissCompositionSuggestion = (id: string): void => {
+    compositionSuggestions = compositionSuggestions.filter((item) => item.id !== id);
+    renderCurrentHandoffs();
+  };
+
   const renderCurrentHandoffs = (): void => {
     renderHandoffQueue(
       roster,
@@ -451,6 +484,9 @@ async function boot(): Promise<void> {
       handleRestoreRecalled,
       handleDismissRecalled,
       handleCompleteHandoff,
+      compositionSuggestions,
+      handleAcceptCompositionSuggestion,
+      handleDismissCompositionSuggestion,
     );
   };
 
@@ -540,6 +576,40 @@ async function boot(): Promise<void> {
     ipc,
   });
 
+  const compositionLinker = createCompositionLinkerController({
+    container: compositionLinkerEl,
+    characters,
+    ipc,
+    getConfiguredUrls: () => ({ ...persistedWizardUrls, ...getConfiguredWizardUrls() }),
+    getProbeResult: getWizardProbeResult,
+    onUrlUpdate: (slug, validUrl, rawUrl) => {
+      if (validUrl) {
+        persistedWizardUrls[slug] = validUrl;
+        setWizardUrlForSlug(slug, validUrl);
+        stateStore.scheduleSave({ wizardUrlsBySlug: { ...persistedWizardUrls } });
+      } else if (!rawUrl.trim()) {
+        delete persistedWizardUrls[slug];
+        setWizardUrlForSlug(slug, '');
+        stateStore.scheduleSave({ wizardUrlsBySlug: { ...persistedWizardUrls } });
+      }
+    },
+    onProbeUpdate: (slug, result) => {
+      if (slug === 'webseidon') return;
+      setWizardProbeResult(slug, result);
+      if (slug === activeSlug) {
+        desk.setConnectionStatus(result);
+      }
+    },
+    onSeedHandoffs: (suggestions) => {
+      compositionSuggestions = seedCompositionHandoffSuggestions(
+        compositionSuggestions,
+        suggestions,
+      );
+      renderCurrentHandoffs();
+    },
+  });
+  compositionLinkerRef = compositionLinker;
+
   const selectActiveCharacter = (): void => {
     const active = characters.find((c) => c.slug === activeSlug) ?? characters[0];
     const unlocked = isSlugUnlocked(active.slug);
@@ -551,6 +621,7 @@ async function boot(): Promise<void> {
       desk.getMode() === 'sample' && !(active.slug === 'legallas' && legallasGame.isLiveRoomBacked()),
     );
     legallasRoomWizard.render(active);
+    compositionLinker.render(active);
     desk.setCharacter(active);
     desk.setUnlocked(unlocked);
     desk.setConnectionStatus(getWizardProbeResult(active.slug));

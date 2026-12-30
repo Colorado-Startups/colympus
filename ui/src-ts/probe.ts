@@ -1,3 +1,11 @@
+import {
+  normalizeCardFederation,
+  normalizeEmbedContract,
+  normalizeQuestHooks,
+  type CardFederationDocument,
+  type EmbedContractDocument,
+  type QuestHooksDocument,
+} from '@colorado-startups/character-kit/worker/federation';
 import { validatePersistedMcpUrl } from './state.ts';
 import { isBlockedHostname } from './url-safety.ts';
 
@@ -9,6 +17,12 @@ export type ProbeState =
   | 'error'
   | 'unavailable';
 
+export interface AgentCardCapabilitiesSummary {
+  readonly embeddableSections: boolean;
+  readonly questHooks: boolean;
+  readonly pqFederation: boolean;
+}
+
 export interface AgentCardProbeResult {
   readonly url: string;
   readonly reachable: boolean;
@@ -17,6 +31,11 @@ export interface AgentCardProbeResult {
   readonly version?: string;
   readonly protocolVersion?: string;
   readonly skillsCount?: number;
+  readonly capabilities?: AgentCardCapabilitiesSummary;
+  readonly federation?: CardFederationDocument;
+  readonly embed?: EmbedContractDocument;
+  readonly questHooks?: QuestHooksDocument;
+  readonly metadataErrors?: readonly string[];
   readonly error?: string;
 }
 
@@ -129,6 +148,128 @@ function normalizeHttpStatus(raw: unknown): number | null {
   return raw;
 }
 
+function assertPublicNonPrivateHttpsUrl(rawUrl: string, label: string): void {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new TypeError(`${label} is not a valid URL`);
+  }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !parsed.hostname) {
+    throw new TypeError(`${label} must use public https:// without embedded credentials`);
+  }
+  const blockedReason = isBlockedHostname(parsed.hostname);
+  if (blockedReason) {
+    throw new TypeError(`${label}: ${blockedReason}`);
+  }
+}
+
+function parseCk3Metadata(doc: Record<string, unknown>): {
+  capabilities?: AgentCardCapabilitiesSummary;
+  federation?: CardFederationDocument;
+  embed?: EmbedContractDocument;
+  questHooks?: QuestHooksDocument;
+  metadataErrors?: readonly string[];
+} {
+  const metadataErrors: string[] = [];
+  let federation: CardFederationDocument | undefined;
+  let embed: EmbedContractDocument | undefined;
+  let questHooks: QuestHooksDocument | undefined;
+
+  if (doc.federation !== undefined) {
+    try {
+      const normalized = normalizeCardFederation(
+        doc.federation as Parameters<typeof normalizeCardFederation>[0],
+        'agentCard.federation',
+      );
+      assertPublicNonPrivateHttpsUrl(normalized.issuer, 'agentCard.federation.issuer');
+      assertPublicNonPrivateHttpsUrl(normalized.jwksUrl, 'agentCard.federation.jwksUrl');
+      federation = normalized;
+    } catch (err) {
+      metadataErrors.push(
+        sanitizeDisplayText(err instanceof Error ? err.message : String(err)) || 'Invalid federation metadata',
+      );
+    }
+  }
+
+  if (doc.embed !== undefined) {
+    try {
+      const normalized = normalizeEmbedContract(
+        doc.embed as Parameters<typeof normalizeEmbedContract>[0],
+        'agentCard.embed',
+      );
+      for (let i = 0; i < normalized.sections.length; i += 1) {
+        assertPublicNonPrivateHttpsUrl(normalized.sections[i]!.url, `agentCard.embed.sections[${i}].url`);
+      }
+      if (normalized.allowedParents) {
+        for (let i = 0; i < normalized.allowedParents.length; i += 1) {
+          assertPublicNonPrivateHttpsUrl(
+            normalized.allowedParents[i]!,
+            `agentCard.embed.allowedParents[${i}]`,
+          );
+        }
+      }
+      embed = normalized;
+    } catch (err) {
+      metadataErrors.push(
+        sanitizeDisplayText(err instanceof Error ? err.message : String(err)) || 'Invalid embed metadata',
+      );
+    }
+  }
+
+  if (doc.questHooks !== undefined) {
+    try {
+      const normalized = normalizeQuestHooks(
+        doc.questHooks as Parameters<typeof normalizeQuestHooks>[0],
+        'agentCard.questHooks',
+      );
+      if (normalized.catalogUrl) {
+        assertPublicNonPrivateHttpsUrl(normalized.catalogUrl, 'agentCard.questHooks.catalogUrl');
+      }
+      if (normalized.jwksUrl) {
+        assertPublicNonPrivateHttpsUrl(normalized.jwksUrl, 'agentCard.questHooks.jwksUrl');
+      }
+      questHooks = normalized;
+    } catch (err) {
+      metadataErrors.push(
+        sanitizeDisplayText(err instanceof Error ? err.message : String(err)) || 'Invalid questHooks metadata',
+      );
+    }
+  }
+
+  let capabilities: AgentCardCapabilitiesSummary | undefined;
+  if (doc.capabilities && typeof doc.capabilities === 'object' && !Array.isArray(doc.capabilities)) {
+    const rawCaps = doc.capabilities as Record<string, unknown>;
+    const capEmbed = rawCaps.embeddableSections === true;
+    const capQuest = rawCaps.questHooks === true;
+    const capFed = rawCaps.pqFederation === true;
+    if (capFed && !federation) {
+      metadataErrors.push('capabilities.pqFederation is true without valid federation metadata');
+    }
+    if (capEmbed && !embed) {
+      metadataErrors.push('capabilities.embeddableSections is true without valid embed metadata');
+    }
+    if (capQuest && !questHooks) {
+      metadataErrors.push('capabilities.questHooks is true without valid questHooks metadata');
+    }
+    if (capEmbed || capQuest || capFed) {
+      capabilities = {
+        embeddableSections: capEmbed,
+        questHooks: capQuest,
+        pqFederation: capFed,
+      };
+    }
+  }
+
+  return {
+    ...(capabilities ? { capabilities } : {}),
+    ...(federation ? { federation } : {}),
+    ...(embed ? { embed } : {}),
+    ...(questHooks ? { questHooks } : {}),
+    ...(metadataErrors.length > 0 ? { metadataErrors } : {}),
+  };
+}
+
 async function probeAgentCard(
   agentCardUrl: string,
   fetchPublicHttps: PublicHttpsFetcher,
@@ -170,6 +311,7 @@ async function probeAgentCard(
     const version = sanitizeDisplayText(doc.version);
     const protocolVersion = sanitizeDisplayText(doc.protocolVersion ?? doc.schemaVersion);
     const skillsCount = Array.isArray(doc.skills) ? doc.skills.length : undefined;
+    const ck3 = parseCk3Metadata(doc);
     return {
       url: agentCardUrl,
       reachable: true,
@@ -178,6 +320,7 @@ async function probeAgentCard(
       ...(version ? { version } : {}),
       ...(protocolVersion ? { protocolVersion } : {}),
       ...(skillsCount !== undefined ? { skillsCount } : {}),
+      ...ck3,
     };
   } catch (err) {
     return {
@@ -335,6 +478,23 @@ export function formatProbeSummary(result: EndpointProbeResult | null): string {
       }
       const suffix = cardMeta.length > 0 ? ` (${cardMeta.join(', ')})` : '';
       parts.push(`A2A card: reachable${suffix}`);
+      const ck3Parts: string[] = [];
+      if (result.agentCard.federation) {
+        ck3Parts.push('PQ federation');
+      }
+      if (result.agentCard.embed) {
+        const count = result.agentCard.embed.sections.length;
+        ck3Parts.push(`${count} embed section${count === 1 ? '' : 's'}`);
+      }
+      if (result.agentCard.questHooks) {
+        ck3Parts.push('quest hooks');
+      }
+      if (result.agentCard.metadataErrors && result.agentCard.metadataErrors.length > 0) {
+        ck3Parts.push(`metadata mismatch (${result.agentCard.metadataErrors.join('; ')})`);
+      }
+      if (ck3Parts.length > 0) {
+        parts.push(`CK-3: ${ck3Parts.join(', ')}`);
+      }
     } else {
       const reason = result.agentCard.error ?? 'unavailable';
       parts.push(`A2A card: ${reason}`);

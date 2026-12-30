@@ -68,6 +68,41 @@ export interface RecalledHandoffDraft {
   readonly summary: string;
 }
 
+export interface CompositionHandoffSuggestion {
+  readonly id: string;
+  readonly from: string;
+  readonly to: string;
+  readonly boundary: string;
+  readonly summary: string;
+}
+
+export function seedCompositionHandoffSuggestions(
+  existing: readonly CompositionHandoffSuggestion[],
+  incoming: readonly CompositionHandoffSuggestion[],
+): CompositionHandoffSuggestion[] {
+  const byId = new Map<string, CompositionHandoffSuggestion>();
+  for (const item of existing) {
+    if (item.id && item.from && item.to && item.summary.trim()) {
+      byId.set(item.id, item);
+    }
+  }
+  for (const item of incoming) {
+    if (item.id && item.from && item.to && item.summary.trim()) {
+      byId.set(item.id, {
+        id: item.id,
+        from: item.from,
+        to: item.to,
+        boundary: item.boundary,
+        summary: item.summary.trim(),
+      });
+    }
+  }
+  return [...byId.values()].sort((a, b) => {
+    if (a.to !== b.to) return a.to < b.to ? -1 : 1;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+}
+
 export function renderHandoffQueue(
   roster: RosterManager,
   characters: readonly UiCharacter[],
@@ -77,6 +112,9 @@ export function renderHandoffQueue(
   onRestoreRecalled?: (draft: RecalledHandoffDraft) => void,
   onDismissRecalled?: (id: string) => void,
   onCompleteHandoff?: (completed: RosterHandoff) => void,
+  compositionSuggestions: readonly CompositionHandoffSuggestion[] = [],
+  onAcceptCompositionSuggestion?: (suggestion: CompositionHandoffSuggestion) => void,
+  onDismissCompositionSuggestion?: (id: string) => void,
 ): void {
   const select = document.getElementById('handoffTargetSelect') as HTMLSelectElement | null;
   const list = document.getElementById('handoffQueue');
@@ -105,12 +143,50 @@ export function renderHandoffQueue(
 
   const snap = roster.snapshot();
   list.replaceChildren();
-  if (snap.handoffs.length === 0 && recalledDrafts.length === 0) {
+  if (snap.handoffs.length === 0 && recalledDrafts.length === 0 && compositionSuggestions.length === 0) {
     const empty = document.createElement('li');
     empty.className = 'hint';
     empty.textContent = 'No teammate handoffs queued yet.';
     list.appendChild(empty);
     return;
+  }
+
+  for (const suggestion of compositionSuggestions) {
+    const li = document.createElement('li');
+    li.className = 'handoff-item';
+    li.dataset.compositionSuggestionId = suggestion.id;
+
+    const label = document.createElement('span');
+    label.textContent = `[Composition · ${suggestion.boundary}] ${suggestion.from} -> ${suggestion.to}: ${suggestion.summary}`;
+    li.appendChild(label);
+
+    const actions = document.createElement('div');
+    actions.className = 'approve-actions';
+
+    if (onAcceptCompositionSuggestion) {
+      const stageBtn = document.createElement('button');
+      stageBtn.type = 'button';
+      stageBtn.className = 'btn btn-secondary';
+      stageBtn.textContent = 'Stage Handoff';
+      stageBtn.addEventListener('click', () => {
+        onAcceptCompositionSuggestion(suggestion);
+      });
+      actions.appendChild(stageBtn);
+    }
+
+    if (onDismissCompositionSuggestion) {
+      const dismissBtn = document.createElement('button');
+      dismissBtn.type = 'button';
+      dismissBtn.className = 'btn btn-ghost';
+      dismissBtn.textContent = 'Dismiss';
+      dismissBtn.addEventListener('click', () => {
+        onDismissCompositionSuggestion(suggestion.id);
+      });
+      actions.appendChild(dismissBtn);
+    }
+
+    li.appendChild(actions);
+    list.appendChild(li);
   }
 
   for (const draft of recalledDrafts) {
@@ -190,6 +266,9 @@ export function renderHandoffQueue(
         onRestoreRecalled,
         onDismissRecalled,
         onCompleteHandoff,
+        compositionSuggestions,
+        onAcceptCompositionSuggestion,
+        onDismissCompositionSuggestion,
       );
     });
     actions.appendChild(doneBtn);

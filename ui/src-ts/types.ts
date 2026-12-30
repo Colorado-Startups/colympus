@@ -4,6 +4,7 @@ import {
   type NpcPropId,
   type ValidatedCharacterNpc,
 } from '@colorado-startups/character-kit/game/character-npc';
+import type { NonDuplicatingDomainBoundary } from '@colorado-startups/character-kit/worker/federation';
 
 export type QuestTrigger = 'desk_turn' | 'handoff_complete' | 'room_act';
 
@@ -68,6 +69,17 @@ export interface CreativeHeroConfig {
   readonly disclosureText: string;
 }
 
+export interface CharacterCompositionTarget {
+  readonly slug: string;
+  readonly boundary: NonDuplicatingDomainBoundary;
+  readonly defaultSlot: string;
+}
+
+export interface CharacterCompositionConfig {
+  readonly role: 'site_host';
+  readonly defaultTargets: readonly CharacterCompositionTarget[];
+}
+
 export interface UiCharacter {
   readonly slug: string;
   readonly name: string;
@@ -78,6 +90,7 @@ export interface UiCharacter {
   readonly wing?: 'hall' | 'creative_terrace';
   readonly runtime?: 'cloudflare' | 'crusoe-l40s';
   readonly creative?: CreativeHeroConfig;
+  readonly composition?: CharacterCompositionConfig;
   readonly stage: CharacterStageConfig;
   readonly systemPrompt: string;
   readonly sampleQuests: readonly SampleQuest[];
