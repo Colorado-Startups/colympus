@@ -1033,7 +1033,7 @@ export function createLegallasRoomWizardController(opts: {
         'p',
         'lw-muted',
         webHealth
-          ? `URL: ${getWebBaseUrl() ?? 'n/a'} | Magic Link: ${webHealth.auth.magic_link_ready ? 'yes' : 'no'} | OIDC: ${webHealth.auth.oauth_providers.join(', ') || 'none'} | MFA: ${webHealth.auth.mfa_required ? 'enforced' : 'off'}`
+          ? `URL: ${getDeployedWebBaseUrl() ?? 'n/a'} | Magic Link: ${webHealth.auth.magic_link_ready ? 'yes' : 'no'} | OIDC: ${webHealth.auth.oauth_providers.join(', ') || 'none'} | MFA: ${webHealth.auth.mfa_required ? 'enforced' : 'off'}`
           : 'Waiting for deploy and probe.',
       ),
     );
