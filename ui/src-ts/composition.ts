@@ -679,8 +679,12 @@ function triggerBrowserBlobDownload(fileName: string, bytes: Uint8Array): void {
     document.body?.appendChild(link);
     link.click();
     link.remove();
-  } finally {
+    setTimeout(() => {
+      URL.revokeObjectURL(objectUrl);
+    }, 1000);
+  } catch (err) {
     URL.revokeObjectURL(objectUrl);
+    throw err;
   }
 }
 
@@ -711,7 +715,7 @@ export function createCompositionLinkerController(opts: {
   readonly ipc: CharacterKitIpc | null;
   readonly getConfiguredUrls: () => Record<string, string>;
   readonly getProbeResult: (slug: string) => EndpointProbeResult | null;
-  readonly onUrlUpdate?: (slug: string, validUrl: string | null) => void;
+  readonly onUrlUpdate?: (slug: string, validUrl: string | null, rawUrl: string) => void;
   readonly onProbeUpdate?: (slug: string, result: EndpointProbeResult | null) => void;
   readonly onSeedHandoffs?: (suggestions: CompositionHandoffSuggestion[]) => void;
 }): CompositionLinkerController {
@@ -721,8 +725,10 @@ export function createCompositionLinkerController(opts: {
   const enabledBySlug = new Map<string, boolean>();
   const urlDraftsBySlug = new Map<string, string>();
   let webseidonSiteDraft = '';
+  let webseidonSiteProbe: EndpointProbeResult | null = null;
   let initialized = false;
   let probing = false;
+  let probeRunSeq = 0;
   let lastActiveSlug = '';
   let lastEvaluation: CompositionEvaluation | null = null;
   let statusMessage = '';
@@ -750,8 +756,9 @@ export function createCompositionLinkerController(opts: {
 
   const seedFromExternal = (): void => {
     const externalUrls = opts.getConfiguredUrls();
+    const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
     if (!initialized) {
-      webseidonSiteDraft = externalUrls.webseidon ?? '';
+      webseidonSiteDraft = '';
       for (const target of defaultTargets) {
         enabledBySlug.set(target.slug, true);
         urlDraftsBySlug.set(target.slug, externalUrls[target.slug] ?? '');
@@ -759,12 +766,17 @@ export function createCompositionLinkerController(opts: {
       initialized = true;
       return;
     }
-    if (!webseidonSiteDraft && externalUrls.webseidon) {
-      webseidonSiteDraft = externalUrls.webseidon;
-    }
     for (const target of defaultTargets) {
-      if (!urlDraftsBySlug.get(target.slug) && externalUrls[target.slug]) {
-        urlDraftsBySlug.set(target.slug, externalUrls[target.slug]!);
+      const ref = rowRefs.get(target.slug);
+      if (ref && activeEl === ref.urlInput) continue;
+      const extUrl = externalUrls[target.slug];
+      if (extUrl !== undefined) {
+        urlDraftsBySlug.set(target.slug, extUrl);
+      } else if (urlDraftsBySlug.get(target.slug)) {
+        const cur = urlDraftsBySlug.get(target.slug) ?? '';
+        if (validateProbeEndpointUrl(cur).ok) {
+          urlDraftsBySlug.set(target.slug, '');
+        }
       }
     }
   };
@@ -794,7 +806,7 @@ export function createCompositionLinkerController(opts: {
       webseidonCharacter,
       characters,
       webseidonSiteUrl: webseidonSiteDraft,
-      webseidonProbe: opts.getProbeResult('webseidon'),
+      webseidonProbe: webseidonSiteProbe,
       targets,
     });
     lastEvaluation = evaluation;
@@ -970,9 +982,11 @@ export function createCompositionLinkerController(opts: {
     siteInputEl.placeholder = 'https://your-site.workers.dev';
     siteInputEl.value = webseidonSiteDraft;
     siteInputEl.addEventListener('input', () => {
-      webseidonSiteDraft = siteInputEl?.value ?? '';
-      const valid = validateCompositionSiteUrl(webseidonSiteDraft);
-      opts.onUrlUpdate?.('webseidon', valid.ok ? valid.url : null);
+      const nextSite = siteInputEl?.value ?? '';
+      if (nextSite.trim() !== (webseidonSiteProbe?.url ?? '')) {
+        webseidonSiteProbe = null;
+      }
+      webseidonSiteDraft = nextSite;
       setStatus('', 'idle');
       syncDom();
     });
@@ -1036,9 +1050,10 @@ export function createCompositionLinkerController(opts: {
       urlInput.placeholder = `https://${target.slug}.your-domain.workers.dev/mcp`;
       urlInput.value = urlDraftsBySlug.get(target.slug) ?? '';
       urlInput.addEventListener('input', () => {
-        urlDraftsBySlug.set(target.slug, urlInput.value);
-        const check = validateProbeEndpointUrl(urlInput.value);
-        opts.onUrlUpdate?.(target.slug, check.ok ? check.url : null);
+        const raw = urlInput.value;
+        urlDraftsBySlug.set(target.slug, raw);
+        const check = validateProbeEndpointUrl(raw);
+        opts.onUrlUpdate?.(target.slug, check.ok ? check.url : null, raw);
         setStatus('', 'idle');
         syncDom();
       });
@@ -1074,6 +1089,7 @@ export function createCompositionLinkerController(opts: {
     probeBtnEl.addEventListener('click', () => {
       if (probing) return;
       void (async () => {
+        const runSeq = ++probeRunSeq;
         probing = true;
         setStatus('Probing /mcp and /.well-known/agent-card.json for CK-3 metadata...', 'pending');
         syncDom();
@@ -1089,8 +1105,21 @@ export function createCompositionLinkerController(opts: {
             targets,
             fetchPublicHttps: ipc ? (url, maxBytes) => ipc.fetchPublicHttps(url, maxBytes) : null,
           });
+          if (runSeq !== probeRunSeq) return;
+          let appliedCount = 0;
           for (const [slug, res] of results.entries()) {
-            opts.onProbeUpdate?.(slug, res);
+            const currentRaw =
+              slug === 'webseidon' ? webseidonSiteDraft : (urlDraftsBySlug.get(slug) ?? '');
+            const currentCheck = validateProbeEndpointUrl(currentRaw);
+            if (!currentCheck.ok || !res.url || currentCheck.url !== res.url) {
+              continue;
+            }
+            if (slug === 'webseidon') {
+              webseidonSiteProbe = res;
+            } else {
+              opts.onProbeUpdate?.(slug, res);
+            }
+            appliedCount += 1;
           }
           const evalAfter = computeEvaluation();
           if (evalAfter?.hasSecurityOrContractBlock) {
@@ -1100,16 +1129,18 @@ export function createCompositionLinkerController(opts: {
               `Partial probe complete: ${evalAfter.exportableTargets.length} usable, ${evalAfter.unresolvedTargets.length} unreachable.`,
               'warn',
             );
-          } else if (results.size === 0) {
-            setStatus('No valid https:// endpoints to probe.', 'warn');
+          } else if (appliedCount === 0) {
+            setStatus('No valid https:// endpoints matched the current URLs.', 'warn');
           } else {
-            setStatus(`Probed ${results.size} endpoint${results.size === 1 ? '' : 's'}.`, 'valid');
+            setStatus(`Probed ${appliedCount} endpoint${appliedCount === 1 ? '' : 's'}.`, 'valid');
           }
         } catch (err) {
           setStatus(err instanceof Error ? err.message : String(err), 'error');
         } finally {
-          probing = false;
-          syncDom();
+          if (runSeq === probeRunSeq) {
+            probing = false;
+            syncDom();
+          }
         }
       })();
     });

@@ -3849,7 +3849,13 @@ test('composition evaluator, manifest builder, and parallel probe handle determi
       return { status: 404 };
     },
   });
-  assert.equal(calls.some((u) => u.includes('deepseek.com')), false);
+  assert.equal(
+    calls.some((u) => {
+      const host = new URL(u).hostname.toLowerCase();
+      return host === 'deepseek.com' || host.endsWith('.deepseek.com');
+    }),
+    false,
+  );
   assert.equal(probed.get('knowstor')?.state, 'connected');
   assert.equal(probed.get('perkules')?.state, 'connected');
   assert.equal(probed.get('guildalf')?.state, 'error');
@@ -4088,9 +4094,9 @@ test('createCompositionLinkerController renders only for Webseidon, enforces PRC
       } as unknown as Parameters<typeof createCompositionLinkerController>[0]['ipc'],
       getConfiguredUrls: () => ({ ...urls }),
       getProbeResult: (slug) => probeCache.get(slug) ?? null,
-      onUrlUpdate: (slug, validUrl) => {
+      onUrlUpdate: (slug, validUrl, rawUrl) => {
         if (validUrl) urls[slug] = validUrl;
-        else delete urls[slug];
+        else if (!rawUrl.trim()) delete urls[slug];
       },
       onProbeUpdate: (slug, result) => {
         probeCache.set(slug, result);

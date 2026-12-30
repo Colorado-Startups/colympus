@@ -582,17 +582,19 @@ async function boot(): Promise<void> {
     ipc,
     getConfiguredUrls: () => ({ ...persistedWizardUrls, ...getConfiguredWizardUrls() }),
     getProbeResult: getWizardProbeResult,
-    onUrlUpdate: (slug, validUrl) => {
+    onUrlUpdate: (slug, validUrl, rawUrl) => {
       if (validUrl) {
         persistedWizardUrls[slug] = validUrl;
         setWizardUrlForSlug(slug, validUrl);
-      } else {
+        stateStore.scheduleSave({ wizardUrlsBySlug: { ...persistedWizardUrls } });
+      } else if (!rawUrl.trim()) {
         delete persistedWizardUrls[slug];
         setWizardUrlForSlug(slug, '');
+        stateStore.scheduleSave({ wizardUrlsBySlug: { ...persistedWizardUrls } });
       }
-      stateStore.scheduleSave({ wizardUrlsBySlug: { ...persistedWizardUrls } });
     },
     onProbeUpdate: (slug, result) => {
+      if (slug === 'webseidon') return;
       setWizardProbeResult(slug, result);
       if (slug === activeSlug) {
         desk.setConnectionStatus(result);
