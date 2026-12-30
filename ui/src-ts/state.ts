@@ -15,7 +15,8 @@ import {
   isVerifiedQuestEvidence,
   LEGACY_QUEST_ID_MAP,
   MAX_PERSISTED_QUEST_ENTRIES,
-  MAX_QUEST_EVIDENCE_LEN,
+  parseSignedQuestEvidenceReceipt,
+  toSiteQuestId,
   type PersistedQuestCompletion,
   type PersistedQuestProgress,
 } from './quests.ts';
@@ -230,7 +231,7 @@ export function sanitizePersistedState(
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
       const rawEvidence = (entry as { evidence?: unknown }).evidence;
       if (typeof rawEvidence !== 'string') continue;
-      const trimmedEvidence = rawEvidence.trim().slice(0, MAX_QUEST_EVIDENCE_LEN);
+      const trimmedEvidence = rawEvidence.trim();
       if (!isVerifiedQuestEvidence(trimmedEvidence)) continue;
       const rawCompletedAt = (entry as { completedAt?: unknown }).completedAt;
       const completedAt =
@@ -238,6 +239,10 @@ export function sanitizePersistedState(
           ? rawCompletedAt.trim().slice(0, 64)
           : new Date(0).toISOString();
       const targetQuestId = Object.hasOwn(LEGACY_QUEST_ID_MAP, questId) ? LEGACY_QUEST_ID_MAP[questId]! : questId;
+      const signedReceipt = parseSignedQuestEvidenceReceipt(trimmedEvidence);
+      if (signedReceipt && signedReceipt.questId !== toSiteQuestId(targetQuestId)) {
+        continue;
+      }
       if (targetQuestId !== questId && Object.hasOwn(completedQuests, targetQuestId)) {
         continue;
       }

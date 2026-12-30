@@ -1,4 +1,19 @@
 import { createQuestEngine, levelFromXp } from '@colorado-startups/character-kit/app';
+import {
+  createSiteQuestCatalog,
+  isMlDsa65Supported,
+  ML_DSA_65_ALGORITHM,
+  SITE_QUEST_SCHEMA_ID,
+  validateSiteQuestCatalog,
+  verifyQuestEvidence,
+  type QuestEvidenceErrorCode,
+  type QuestEvidenceKeyring,
+  type SiteQuestCatalog,
+  type SiteQuestCatalogInput,
+  type SiteQuestDefinition,
+  type VerifyQuestEvidenceOptions,
+  type VerifyQuestEvidenceResult,
+} from '@colorado-startups/character-kit/game/site-quests';
 import type { DeskMode } from './desk.ts';
 import { hasUnsafeUrlChars, isBlockedHostname } from './url-safety.ts';
 import type {
@@ -9,9 +24,27 @@ import type {
   UiRosterManifest,
 } from './types.ts';
 
+export {
+  createSiteQuestCatalog,
+  isMlDsa65Supported,
+  ML_DSA_65_ALGORITHM,
+  SITE_QUEST_SCHEMA_ID,
+  validateSiteQuestCatalog,
+  verifyQuestEvidence,
+  type QuestEvidenceErrorCode,
+  type QuestEvidenceKeyring,
+  type SiteQuestCatalog,
+  type SiteQuestCatalogInput,
+  type SiteQuestDefinition,
+  type VerifyQuestEvidenceOptions,
+  type VerifyQuestEvidenceResult,
+};
+
 export const DEFAULT_XP_PER_LEVEL = 500;
 export const MAX_QUEST_EVIDENCE_LEN = 160;
 export const MAX_PERSISTED_QUEST_ENTRIES = 100;
+export const DEFAULT_COLYMPUS_EVIDENCE_AUDIENCE = 'colympus';
+export const SIGNED_EVIDENCE_PREFIX = 'signed-evidence:ml-dsa-65:';
 
 export interface PersistedQuestCompletion {
   readonly completedAt: string;
@@ -24,10 +57,12 @@ export interface PersistedQuestProgress {
 
 export interface IndexedQuest {
   readonly id: string;
+  readonly siteQuestId: string;
   readonly characterSlug: string;
   readonly title: string;
   readonly xp: number;
   readonly trigger: QuestTrigger;
+  readonly siteQuest?: SiteQuestDefinition;
   readonly act?: LegallasActId;
   readonly actLabel?: string;
   readonly atelierWings?: readonly AtelierWingId[];
@@ -90,12 +125,57 @@ export interface LiveRoomActQuestInput {
   readonly completedAt?: string;
 }
 
+export type SignedQuestRejectionCode =
+  | QuestEvidenceErrorCode
+  | 'DEMO_MODE'
+  | 'SAMPLE_MODE'
+  | 'NO_IPC'
+  | 'LOCKED'
+  | 'UNSUPPORTED_CRYPTO'
+  | 'QUEST_NOT_FOUND'
+  | 'EVIDENCE_TOO_LONG';
+
+export interface SignedQuestEvidenceInput {
+  readonly token: string;
+  readonly keyring: QuestEvidenceKeyring;
+  readonly mode: 'sample' | 'live';
+  readonly isUnlocked: boolean | ((characterSlug: string) => boolean);
+  readonly hasLiveIpc: boolean;
+  readonly expectedAud?: string | readonly string[];
+  readonly expectedIss?: string | readonly string[];
+  readonly expectedSub?: string;
+  readonly expectedQuestId?: string;
+  readonly nowSeconds?: number;
+  readonly clockSkewSeconds?: number;
+  readonly maxTokenBytes?: number;
+  readonly maxLifetimeSeconds?: number;
+  readonly completedAt?: string;
+}
+
+export interface SignedQuestAdvanceResult extends QuestAdvanceResult {
+  readonly verified: boolean;
+  readonly verificationCode?: SignedQuestRejectionCode;
+  readonly verificationMessage?: string;
+  readonly issuer?: string;
+  readonly kid?: string;
+}
+
+export interface ParsedSignedQuestEvidenceReceipt {
+  readonly algorithm: 'ml-dsa-65';
+  readonly questId: string;
+  readonly kid: string;
+  readonly tokenDigest16: string;
+  readonly issuer: string;
+}
+
 export interface ColympusQuestController {
   readonly definitions: readonly IndexedQuest[];
+  readonly siteQuestCatalog: SiteQuestCatalog;
   setDemoMode(isDemo: boolean): void;
   recordLiveDeskTurn(input: LiveDeskQuestInput): QuestAdvanceResult;
   recordCompletedHandoff(input: CompletedHandoffQuestInput): QuestAdvanceResult;
   recordLiveRoomAct(input: LiveRoomActQuestInput): QuestAdvanceResult;
+  recordSignedQuestEvidence(input: SignedQuestEvidenceInput): Promise<SignedQuestAdvanceResult>;
   snapshot(): QuestProgressSnapshot;
   toPersisted(): PersistedQuestProgress;
 }
@@ -106,12 +186,71 @@ const LIVE_HANDOFF_EVIDENCE_RE =
   /^live-handoff:([a-z0-9][a-z0-9_-]{0,63})->([a-z0-9][a-z0-9_-]{0,63}):\S.*$/;
 const LIVE_ROOM_EVIDENCE_RE =
   /^live-room:([a-z0-9][a-z0-9_-]{0,63}):(act-[abcd]):(wing-[a-z]+(?:,wing-[a-z]+)*):(https:\/\/\S+)$/;
+const SIGNED_EVIDENCE_RECEIPT_RE =
+  /^signed-evidence:ml-dsa-65:([a-z][a-z0-9_]{1,63}):([A-Za-z0-9_-]{1,64}):([0-9a-f]{16})@([a-z][a-z0-9._:-]{0,127})$/;
 const CANONICAL_LEGALLAS_ACT_WINGS: Readonly<Record<LegallasActId, string>> = {
   'act-a': 'wing-vault',
   'act-b': 'wing-entity,wing-equity,wing-ip',
   'act-c': 'wing-raise',
   'act-d': 'wing-shield',
 };
+
+export function toSiteQuestId(localQuestId: string): string {
+  return localQuestId.trim().toLowerCase().replaceAll('-', '_');
+}
+
+function isSafeEvidenceIssuer(issuer: string): boolean {
+  if (!issuer || /\s/.test(issuer)) return false;
+  const lower = issuer.toLowerCase();
+  if (
+    lower === 'sample' ||
+    lower.startsWith('sample:') ||
+    lower.startsWith('sample.') ||
+    lower.startsWith('sample-') ||
+    lower.startsWith('sample_') ||
+    lower === 'localhost'
+  ) {
+    return false;
+  }
+  const hostPart = lower.includes(':') ? lower.slice(lower.lastIndexOf(':') + 1) : lower;
+  if (lower.includes('.') || hostPart === 'localhost' || /^\d+(?:\.\d+){3}$/.test(lower)) {
+    const candidate = hostPart.includes('.') ? hostPart : lower;
+    if (isBlockedHostname(candidate) !== null) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function parseSignedQuestEvidenceReceipt(
+  evidence: string,
+): ParsedSignedQuestEvidenceReceipt | null {
+  if (typeof evidence !== 'string') return null;
+  const trimmed = evidence.trim();
+  if (trimmed.length === 0 || trimmed.length > MAX_QUEST_EVIDENCE_LEN) return null;
+  const match = SIGNED_EVIDENCE_RECEIPT_RE.exec(trimmed);
+  if (!match) return null;
+  const questId = match[1]!;
+  const kid = match[2]!;
+  const tokenDigest16 = match[3]!;
+  const issuer = match[4]!;
+  if (!isSafeEvidenceIssuer(issuer)) return null;
+  return {
+    algorithm: 'ml-dsa-65',
+    questId,
+    kid,
+    tokenDigest16,
+    issuer,
+  };
+}
+
+export function formatSignedQuestEvidenceReceipt(
+  parts: Omit<ParsedSignedQuestEvidenceReceipt, 'algorithm'>,
+): string | null {
+  const formatted = `${SIGNED_EVIDENCE_PREFIX}${parts.questId}:${parts.kid}:${parts.tokenDigest16}@${parts.issuer}`;
+  if (formatted.length > MAX_QUEST_EVIDENCE_LEN) return null;
+  return parseSignedQuestEvidenceReceipt(formatted) ? formatted : null;
+}
 
 /** Validates a public HTTPS room origin (rejects http, non-443 ports, credentials, paths/queries, placeholders, private/loopback, and PRC hosts). */
 export function isSafeLiveRoomOrigin(raw: string): boolean {
@@ -145,7 +284,10 @@ function isStrictOriginOnly(raw: string): boolean {
   }
 }
 
-export function isVerifiedQuestEvidence(evidence: string): boolean {
+export function isVerifiedQuestEvidence(
+  evidence: string,
+  catalog?: Pick<SiteQuestCatalog, 'getQuest'>,
+): boolean {
   if (typeof evidence !== 'string') return false;
   const trimmed = evidence.trim();
   if (trimmed.length === 0 || trimmed.length > MAX_QUEST_EVIDENCE_LEN) return false;
@@ -168,7 +310,81 @@ export function isVerifiedQuestEvidence(evidence: string): boolean {
       isStrictOriginOnly(urlPart)
     );
   }
+  const signedReceipt = parseSignedQuestEvidenceReceipt(trimmed);
+  if (signedReceipt) {
+    if (!catalog) return true;
+    const quest = catalog.getQuest(signedReceipt.questId);
+    if (!quest || quest.verification !== 'signed_evidence') return false;
+    if (quest.evidenceIssuers && !quest.evidenceIssuers.includes(signedReceipt.issuer)) {
+      return false;
+    }
+    return true;
+  }
   return false;
+}
+
+export function buildColympusSiteQuestCatalog(manifest: UiRosterManifest): SiteQuestCatalog {
+  const localQuests = extractQuestDefinitions(manifest);
+  if (manifest.siteQuests !== undefined) {
+    if (
+      manifest.siteQuestSchema !== undefined &&
+      manifest.siteQuestSchema !== SITE_QUEST_SCHEMA_ID
+    ) {
+      throw new TypeError(
+        `manifest.siteQuestSchema must equal "${SITE_QUEST_SCHEMA_ID}"`,
+      );
+    }
+    const catalog = createSiteQuestCatalog(manifest.siteQuests);
+    if (catalog.quests.length !== localQuests.length) {
+      throw new TypeError(
+        `siteQuests count (${catalog.quests.length}) does not match local quest count (${localQuests.length})`,
+      );
+    }
+    for (const local of localQuests) {
+      const sq = catalog.getQuest(local.siteQuestId);
+      if (!sq) {
+        throw new TypeError(`siteQuests missing entry "${local.siteQuestId}" for "${local.id}"`);
+      }
+      if (
+        sq.title !== local.title ||
+        sq.xp !== local.xp ||
+        sq.keeperSlug !== local.characterSlug ||
+        sq.verification !== 'signed_evidence' ||
+        sq.guestSyncable !== false
+      ) {
+        throw new TypeError(
+          `siteQuests entry "${local.siteQuestId}" drifted from local quest "${local.id}"`,
+        );
+      }
+    }
+    return catalog;
+  }
+
+  const bySlug = new Map(manifest.characters.map((c) => [c.slug, c]));
+  const syntheticInput: SiteQuestCatalogInput = {
+    schema: SITE_QUEST_SCHEMA_ID,
+    version: 1,
+    storageKey: 'colympus_site_quests_v1',
+    quests: localQuests.map((q) => {
+      const character = bySlug.get(q.characterSlug);
+      return {
+        id: q.siteQuestId,
+        title: q.title,
+        description: q.summary || q.title,
+        category: q.trigger,
+        keeper: character?.name || q.characterSlug,
+        keeperSlug: q.characterSlug,
+        href: q.atelierRoute || '/colympus/',
+        anchor: `#${q.id}`,
+        verification: 'signed_evidence',
+        guestSyncable: false,
+        optional: false,
+        xp: q.xp,
+        evidenceIssuers: [`${q.characterSlug}.coloradostartups.org`, 'coloradostartups.org'],
+      };
+    }),
+  };
+  return createSiteQuestCatalog(syntheticInput);
 }
 
 export function extractQuestDefinitions(manifest: UiRosterManifest): IndexedQuest[] {
@@ -185,6 +401,7 @@ export function extractQuestDefinitions(manifest: UiRosterManifest): IndexedQues
             : 'handoff_complete';
       out.push({
         id: quest.id,
+        siteQuestId: toSiteQuestId(quest.id),
         characterSlug: character.slug,
         title: quest.title,
         xp: quest.xp,
@@ -214,7 +431,14 @@ export function createColympusQuestController(opts: {
   xpPerLevel?: number;
   onProgressChange?: (persisted: PersistedQuestProgress, snapshot: QuestProgressSnapshot) => void;
 }): ColympusQuestController {
-  const definitions = extractQuestDefinitions(opts.manifest);
+  const siteQuestCatalog = buildColympusSiteQuestCatalog(opts.manifest);
+  const definitions: IndexedQuest[] = extractQuestDefinitions(opts.manifest).map((q) => {
+    const siteQuest = siteQuestCatalog.getQuest(q.siteQuestId);
+    return siteQuest ? { ...q, siteQuest } : q;
+  });
+  const localIdBySiteQuestId = new Map<string, string>(
+    definitions.map((q) => [q.siteQuestId, q.id]),
+  );
   const rawXpPerLevel = opts.xpPerLevel ?? opts.manifest.xpPerLevel ?? DEFAULT_XP_PER_LEVEL;
   const xpPerLevel =
     Number.isFinite(rawXpPerLevel) && rawXpPerLevel > 0 ? rawXpPerLevel : DEFAULT_XP_PER_LEVEL;
@@ -226,14 +450,22 @@ export function createColympusQuestController(opts: {
   const sanitizedInitial: Record<string, { completedAt?: string; evidence?: string }> = {};
   if (opts.initialCompleted && typeof opts.initialCompleted === 'object' && !Array.isArray(opts.initialCompleted)) {
     for (const [questId, entry] of Object.entries(opts.initialCompleted)) {
-      if (entry && typeof entry === 'object' && typeof entry.evidence === 'string' && isVerifiedQuestEvidence(entry.evidence)) {
-        const targetId = Object.hasOwn(LEGACY_QUEST_ID_MAP, questId) ? LEGACY_QUEST_ID_MAP[questId]! : questId;
-        if (targetId !== questId && Object.hasOwn(sanitizedInitial, targetId)) continue;
-        sanitizedInitial[targetId] = {
-          completedAt: typeof entry.completedAt === 'string' ? entry.completedAt : undefined,
-          evidence: entry.evidence.trim().slice(0, MAX_QUEST_EVIDENCE_LEN),
-        };
+      if (!entry || typeof entry !== 'object' || typeof entry.evidence !== 'string') continue;
+      const trimmedEvidence = entry.evidence.trim();
+      if (!isVerifiedQuestEvidence(trimmedEvidence, siteQuestCatalog)) continue;
+      const legacyMapped = Object.hasOwn(LEGACY_QUEST_ID_MAP, questId)
+        ? LEGACY_QUEST_ID_MAP[questId]!
+        : questId;
+      const targetId = localIdBySiteQuestId.get(legacyMapped) ?? legacyMapped;
+      const signedReceipt = parseSignedQuestEvidenceReceipt(trimmedEvidence);
+      if (signedReceipt && signedReceipt.questId !== toSiteQuestId(targetId)) {
+        continue;
       }
+      if (targetId !== questId && Object.hasOwn(sanitizedInitial, targetId)) continue;
+      sanitizedInitial[targetId] = {
+        completedAt: typeof entry.completedAt === 'string' ? entry.completedAt : undefined,
+        evidence: trimmedEvidence,
+      };
     }
   }
 
@@ -287,8 +519,13 @@ export function createColympusQuestController(opts: {
     completedAt?: string,
   ): QuestAdvanceResult => {
     if (engine.snapshot().demoMode || !quest) return noop();
-    const cleanEvidence = evidence.trim().slice(0, MAX_QUEST_EVIDENCE_LEN);
-    if (!isVerifiedQuestEvidence(cleanEvidence)) return noop();
+    const cleanEvidence = evidence.trim();
+    if (
+      cleanEvidence.length > MAX_QUEST_EVIDENCE_LEN ||
+      !isVerifiedQuestEvidence(cleanEvidence, siteQuestCatalog)
+    ) {
+      return noop();
+    }
 
     const result = engine.completeQuest(quest.id, cleanEvidence, completedAt);
     const nextSnap = snapshot();
@@ -324,8 +561,19 @@ export function createColympusQuestController(opts: {
     return completeQuest(quest, evidence, completedAt);
   };
 
+  const signedReject = (
+    code: SignedQuestRejectionCode,
+    message: string,
+  ): SignedQuestAdvanceResult => ({
+    ...noop(),
+    verified: false,
+    verificationCode: code,
+    verificationMessage: message,
+  });
+
   return {
     definitions,
+    siteQuestCatalog,
     setDemoMode(isDemo: boolean): void {
       engine.setDemoMode(isDemo);
     },
@@ -339,7 +587,7 @@ export function createColympusQuestController(opts: {
       ) {
         return noop();
       }
-      const model = input.model.trim() || 'default';
+      const model = (input.model.trim() || 'default').slice(0, 80);
       const evidence = `live-desk:${input.characterSlug}:${input.provider}:${model}`;
       return completeNext(input.characterSlug, 'desk_turn', evidence, input.completedAt);
     },
@@ -357,7 +605,8 @@ export function createColympusQuestController(opts: {
       ) {
         return noop();
       }
-      const evidence = `live-handoff:${input.from}->${input.to}:${input.id}`;
+      const handoffId = input.id.trim().slice(0, 64);
+      const evidence = `live-handoff:${input.from}->${input.to}:${handoffId}`;
       return completeNext(input.to, 'handoff_complete', evidence, input.completedAt);
     },
     recordLiveRoomAct(input: LiveRoomActQuestInput): QuestAdvanceResult {
@@ -380,10 +629,110 @@ export function createColympusQuestController(opts: {
       if (!quest) return noop();
       const origin = new URL(input.roomUrl.trim()).origin;
       const evidence = `live-room:${input.characterSlug}:${input.act}:${expectedWings}:${origin}`;
-      if (evidence.length > MAX_QUEST_EVIDENCE_LEN || !isVerifiedQuestEvidence(evidence)) {
+      if (evidence.length > MAX_QUEST_EVIDENCE_LEN || !isVerifiedQuestEvidence(evidence, siteQuestCatalog)) {
         return noop();
       }
       return completeQuest(quest, evidence, input.completedAt);
+    },
+    async recordSignedQuestEvidence(input: SignedQuestEvidenceInput): Promise<SignedQuestAdvanceResult> {
+      if (engine.snapshot().demoMode) {
+        return signedReject('DEMO_MODE', 'Signed evidence cannot award XP while Demo/Sample Mode is active');
+      }
+      if (input.mode !== 'live') {
+        return signedReject('SAMPLE_MODE', 'Signed evidence cannot award XP in Sample Mode');
+      }
+      if (!input.hasLiveIpc) {
+        return signedReject('NO_IPC', 'Signed evidence requires a live IPC session');
+      }
+      if (typeof input.isUnlocked === 'boolean' && !input.isUnlocked) {
+        return signedReject('LOCKED', 'Character desk is locked');
+      }
+      if (!isMlDsa65Supported()) {
+        return signedReject('UNSUPPORTED_CRYPTO', 'WebCrypto ML-DSA-65 is unavailable in this runtime');
+      }
+
+      const verifyOptions: VerifyQuestEvidenceOptions = {
+        catalog: siteQuestCatalog,
+        expectedAud: input.expectedAud ?? DEFAULT_COLYMPUS_EVIDENCE_AUDIENCE,
+        ...(input.expectedIss !== undefined ? { expectedIss: input.expectedIss } : {}),
+        ...(input.expectedSub !== undefined ? { expectedSub: input.expectedSub } : {}),
+        ...(input.expectedQuestId !== undefined ? { expectedQuestId: input.expectedQuestId } : {}),
+        ...(input.nowSeconds !== undefined ? { nowSeconds: input.nowSeconds } : {}),
+        ...(input.clockSkewSeconds !== undefined ? { clockSkewSeconds: input.clockSkewSeconds } : {}),
+        ...(input.maxTokenBytes !== undefined ? { maxTokenBytes: input.maxTokenBytes } : {}),
+        ...(input.maxLifetimeSeconds !== undefined ? { maxLifetimeSeconds: input.maxLifetimeSeconds } : {}),
+      };
+
+      let verified: VerifyQuestEvidenceResult;
+      try {
+        verified = await verifyQuestEvidence(input.token, input.keyring, verifyOptions);
+      } catch (err) {
+        return signedReject(
+          'UNSUPPORTED_CRYPTO',
+          err instanceof Error ? err.message : 'ML-DSA-65 verification failed',
+        );
+      }
+      if (!verified.ok) {
+        return signedReject(verified.code, verified.message);
+      }
+
+      // Re-check Demo/Sample Mode after async verification to prevent TOCTOU XP grants.
+      if (engine.snapshot().demoMode) {
+        return signedReject('DEMO_MODE', 'Demo/Sample Mode activated before verification completed');
+      }
+
+      const quest = definitions.find(
+        (q) => q.siteQuestId === verified.claims.quest_id || q.id === verified.claims.quest_id,
+      );
+      if (!quest) {
+        return signedReject('QUEST_NOT_FOUND', `Unknown Colympus quest "${verified.claims.quest_id}"`);
+      }
+      if (typeof input.isUnlocked === 'function' && !input.isUnlocked(quest.characterSlug)) {
+        return signedReject('LOCKED', `Character desk "${quest.characterSlug}" is locked`);
+      }
+
+      let tokenDigest16: string;
+      try {
+        const subtle = globalThis.crypto?.subtle;
+        if (!subtle) {
+          return signedReject('UNSUPPORTED_CRYPTO', 'WebCrypto SHA-256 is unavailable in this runtime');
+        }
+        const digest = await subtle.digest('SHA-256', new TextEncoder().encode(input.token));
+        tokenDigest16 = Array.from(new Uint8Array(digest).subarray(0, 8))
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('');
+      } catch (err) {
+        return signedReject(
+          'UNSUPPORTED_CRYPTO',
+          err instanceof Error ? err.message : 'SHA-256 digest failed',
+        );
+      }
+
+      // Re-check Demo/Sample Mode after async digest before persisting completion.
+      if (engine.snapshot().demoMode) {
+        return signedReject('DEMO_MODE', 'Demo/Sample Mode activated before receipt recording completed');
+      }
+
+      const receipt = formatSignedQuestEvidenceReceipt({
+        questId: verified.claims.quest_id,
+        kid: verified.kid,
+        tokenDigest16,
+        issuer: verified.claims.iss,
+      });
+      if (!receipt || !isVerifiedQuestEvidence(receipt, siteQuestCatalog)) {
+        return signedReject(
+          'EVIDENCE_TOO_LONG',
+          'Signed evidence receipt exceeds MAX_QUEST_EVIDENCE_LEN or failed validation',
+        );
+      }
+
+      const res = completeQuest(quest, receipt, input.completedAt);
+      return {
+        ...res,
+        verified: true,
+        issuer: verified.claims.iss,
+        kid: verified.kid,
+      };
     },
     snapshot,
     toPersisted,

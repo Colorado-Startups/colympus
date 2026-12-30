@@ -15,6 +15,14 @@ import {
   type ValidatedCharacterNpc,
 } from '@colorado-startups/character-kit/game/character-npc';
 import {
+  createSiteQuestCatalog,
+  SITE_QUEST_SCHEMA_ID,
+  validateSiteQuestCatalog,
+  type SiteQuestCatalog,
+  type SiteQuestCatalogInput,
+  type SiteQuestDefinition,
+} from '@colorado-startups/character-kit/game/site-quests';
+import {
   NON_DUPLICATING_DOMAIN_API_BOUNDARIES,
   type NonDuplicatingDomainBoundary,
 } from '@colorado-startups/character-kit/worker/federation';
@@ -24,11 +32,17 @@ export {
   CHARACTER_NPC_SCHEMA_ID,
   CHARACTER_NPC_SCHEMA_VERSION,
   createCharacterNpcCatalog,
+  createSiteQuestCatalog,
   isNpcPropId,
   NPC_PROP_IDS,
+  SITE_QUEST_SCHEMA_ID,
   validateCharacterNpc,
+  validateSiteQuestCatalog,
   type CharacterNpcCatalog,
   type NpcPropId,
+  type SiteQuestCatalog,
+  type SiteQuestCatalogInput,
+  type SiteQuestDefinition,
   type ValidatedCharacterNpc,
 };
 
@@ -125,6 +139,8 @@ export interface CharacterDefinition {
 export interface RosterManifest {
   readonly schemaVersion: string;
   readonly characterNpcSchema: typeof CHARACTER_NPC_SCHEMA_ID;
+  readonly siteQuestSchema: typeof SITE_QUEST_SCHEMA_ID;
+  readonly siteQuests: SiteQuestCatalogInput;
   readonly featuredOssClientId: string;
   readonly endowedXp: number;
   readonly xpPerLevel: number;
@@ -170,6 +186,47 @@ for (const entry of RAW_MANIFEST.characters) {
   }
 }
 
+if (RAW_MANIFEST.siteQuestSchema !== SITE_QUEST_SCHEMA_ID) {
+  throw new TypeError(
+    `roster/characters.json siteQuestSchema must equal "${SITE_QUEST_SCHEMA_ID}"`,
+  );
+}
+
+const siteQuestCatalog = createSiteQuestCatalog(RAW_MANIFEST.siteQuests);
+const expectedSiteQuestCount = RAW_MANIFEST.characters.reduce(
+  (sum, entry) => sum + entry.sampleQuests.length,
+  0,
+);
+if (siteQuestCatalog.quests.length !== expectedSiteQuestCount) {
+  throw new TypeError(
+    `siteQuests count (${siteQuestCatalog.quests.length}) drifted from sampleQuests count (${expectedSiteQuestCount})`,
+  );
+}
+
+for (const entry of RAW_MANIFEST.characters) {
+  const heroIssuer = `${entry.slug}.coloradostartups.org`;
+  for (const sampleQuest of entry.sampleQuests) {
+    const siteQuestId = sampleQuest.id.replaceAll('-', '_');
+    const sq = siteQuestCatalog.getQuest(siteQuestId);
+    if (!sq) {
+      throw new TypeError(`Missing siteQuests entry "${siteQuestId}" for "${sampleQuest.id}"`);
+    }
+    if (
+      sq.title !== sampleQuest.title ||
+      sq.xp !== sampleQuest.xp ||
+      sq.keeper !== entry.name ||
+      sq.keeperSlug !== entry.slug ||
+      sq.category !== sampleQuest.trigger ||
+      sq.verification !== 'signed_evidence' ||
+      sq.guestSyncable !== false ||
+      !sq.evidenceIssuers?.includes(heroIssuer) ||
+      !sq.evidenceIssuers?.includes('coloradostartups.org')
+    ) {
+      throw new TypeError(`siteQuests entry "${siteQuestId}" drifted from sampleQuests "${sampleQuest.id}"`);
+    }
+  }
+}
+
 const VALID_ROSTER_SLUGS = new Set(RAW_MANIFEST.characters.map((entry) => entry.slug));
 const VALID_BOUNDARIES = new Set<string>(NON_DUPLICATING_DOMAIN_API_BOUNDARIES);
 for (const entry of RAW_MANIFEST.characters) {
@@ -198,6 +255,7 @@ for (const entry of RAW_MANIFEST.characters) {
 export const ROSTER_MANIFEST: RosterManifest = Object.freeze(RAW_MANIFEST);
 export const CHARACTERS: readonly CharacterDefinition[] = Object.freeze(RAW_MANIFEST.characters);
 export const CHARACTER_NPC_CATALOG: CharacterNpcCatalog = npcCatalog;
+export const SITE_QUEST_CATALOG: SiteQuestCatalog = siteQuestCatalog;
 export const FEATURED_OSS_CLIENT_ID = RAW_MANIFEST.featuredOssClientId;
 export const ENDOWED_XP = RAW_MANIFEST.endowedXp;
 export const XP_PER_LEVEL = RAW_MANIFEST.xpPerLevel;
