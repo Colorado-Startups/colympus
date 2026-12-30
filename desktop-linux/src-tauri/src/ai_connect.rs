@@ -1,0 +1,998 @@
+//! Safe 23-app AI client MCP auto-wirer aligned with `@colorado-startups/ai-application-connectors`.
+//!
+//! Safety guarantees:
+//! - Only the 23 allowlisted client IDs and their fixed home-relative config paths are writable.
+//! - Caller-supplied filesystem paths are never accepted over Tauri IPC.
+//! - Symlinks at config paths and immediate parent directories are refused unconditionally.
+//! - Existing config files are backed up to `<file>.bak.<timestamp>` and updated atomically at `0600`.
+//! - Changing an existing wired endpoint URL requires BOTH `confirm_endpoint_change == true` AND
+//!   explicit Wax Seal SHA-256 approval showing `previousMcpUrl` and `mcpUrl`.
+//! - Portal-only clients (`boodlebox`, `m365-copilot`) return manual handoff instructions without
+//!   touching disk.
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use character_kit_core::files::write_atomic;
+use serde::Serialize;
+use serde_json::{Value, json};
+use tauri::{AppHandle, Manager, Runtime, State, WebviewWindow};
+use tauri_plugin_character_kit::PluginState;
+
+use crate::hermes::{
+    reject_symlinks, upsert_hermes_yaml, validate_hermes_mcp_url, validate_teammate_slug,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AiConfigFormat {
+    Json,
+    Toml,
+    Yaml,
+    Portal,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AiRemoteConfigKind {
+    HermesYaml,
+    GooseYaml,
+    McpServers,
+    OpenclawMcp,
+    OpencodeMcp,
+    ClineStreamableHttp,
+    ZedContextServers,
+    AnythingllmMcp,
+    GeminiHttpUrl,
+    WindsurfServerUrl,
+    VscodeServers,
+    TomlMcpServers,
+    VibeTomlArray,
+    Portal,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct AiClientTarget {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub format: AiConfigFormat,
+    pub kind: AiRemoteConfigKind,
+    pub darwin_rel: Option<&'static str>,
+    pub linux_rel: Option<&'static str>,
+    pub win_rel: Option<&'static str>,
+    pub portal_label: Option<&'static str>,
+}
+
+/// Complete 23-app registry matching `@colorado-startups/ai-application-connectors@0.3.0`.
+pub const AI_CLIENT_TARGETS: &[AiClientTarget] = &[
+    AiClientTarget {
+        id: "hermes",
+        name: "Hermes",
+        format: AiConfigFormat::Yaml,
+        kind: AiRemoteConfigKind::HermesYaml,
+        darwin_rel: Some(".hermes/config.yaml"),
+        linux_rel: Some(".hermes/config.yaml"),
+        win_rel: Some(".hermes/config.yaml"),
+        portal_label: None,
+    },
+    AiClientTarget {
+        id: "goose",
+        name: "Goose",
+        format: AiConfigFormat::Yaml,
+        kind: AiRemoteConfigKind::GooseYaml,
+        darwin_rel: Some(".config/goose/config.yaml"),
+        linux_rel: Some(".config/goose/config.yaml"),
+        win_rel: Some("AppData/Roaming/Block/goose/config/config.yaml"),
+        portal_label: None,
+    },
+    AiClientTarget {
+        id: "openclaw",
+        name: "OpenClaw",
+        format: AiConfigFormat::Json,
+        kind: AiRemoteConfigKind::OpenclawMcp,
+        darwin_rel: Some(".openclaw/openclaw.json"),
+        linux_rel: Some(".openclaw/openclaw.json"),
+        win_rel: Some(".openclaw/openclaw.json"),
+        portal_label: None,
+    },
+    AiClientTarget {
+        id: "openhands",
+        name: "OpenHands",
+        format: AiConfigFormat::Json,
+        kind: AiRemoteConfigKind::McpServers,
+        darwin_rel: Some(".openhands/mcp.json"),
+        linux_rel: Some(".openhands/mcp.json"),
+        win_rel: Some(".openhands/mcp.json"),
+        portal_label: None,
+    },
+    AiClientTarget {
+        id: "opencode",
+        name: "OpenCode",
+        format: AiConfigFormat::Json,
+        kind: AiRemoteConfigKind::OpencodeMcp,
+        darwin_rel: Some(".config/opencode/opencode.json"),
+        linux_rel: Some(".config/opencode/opencode.json"),
+        win_rel: Some(".config/opencode/opencode.json"),
+        portal_label: None,
+    },
+    AiClientTarget {
+        id: "mistral-vibe",
+        name: "Mistral Vibe",
+        format: AiConfigFormat::Toml,
+        kind: AiRemoteConfigKind::VibeTomlArray,
+        darwin_rel: Some(".vibe/config.toml"),
+        linux_rel: Some(".vibe/config.toml"),
+        win_rel: Some(".vibe/config.toml"),
+        portal_label: None,
+    },
+    AiClientTarget {
+        id: "kilo",
+        name: "Kilo Code",
+        format: AiConfigFormat::Json,
+        kind: AiRemoteConfigKind::OpencodeMcp,
+        darwin_rel: Some(".config/kilo/kilo.json"),
+        linux_rel: Some(".config/kilo/kilo.json"),
+        win_rel: Some(".config/kilo/kilo.json"),
+        portal_label: None,
+    },
+    AiClientTarget {
+        id: "cline",
+        name: "Cline",
+        format: AiConfigFormat::Json,
+        kind: AiRemoteConfigKind::ClineStreamableHttp,
+        darwin_rel: Some(".cline/data/settings/cline_mcp_settings.json"),
+        linux_rel: Some(".cline/data/settings/cline_mcp_settings.json"),
+        win_rel: Some(".cline/data/settings/cline_mcp_settings.json"),
+        portal_label: None,
+    },
+    AiClientTarget {
+        id: "jan",
+        name: "Jan",
+        format: AiConfigFormat::Json,
+        kind: AiRemoteConfigKind::McpServers,
+        darwin_rel: Some("Library/Application Support/Jan/data/mcp_config.json"),
+        linux_rel: Some(".local/share/Jan/data/mcp_config.json"),
+        win_rel: Some("AppData/Roaming/Jan/data/mcp_config.json"),
+        portal_label: None,
+    },
+    AiClientTarget {
+        id: "zed",
+        name: "Zed",
+        format: AiConfigFormat::Json,
+        kind: AiRemoteConfigKind::ZedContextServers,
+        darwin_rel: Some(".config/zed/settings.json"),
+        linux_rel: Some(".config/zed/settings.json"),
+        win_rel: Some("AppData/Roaming/Zed/settings.json"),
+        portal_label: None,
+    },
+    AiClientTarget {
+        id: "anythingllm",
+        name: "AnythingLLM",
+        format: AiConfigFormat::Json,
+        kind: AiRemoteConfigKind::AnythingllmMcp,
+        darwin_rel: Some(
+            "Library/Application Support/anythingllm-desktop/storage/plugins/anythingllm_mcp_servers.json",
+        ),
+        linux_rel: Some(".config/anythingllm-desktop/storage/plugins/anythingllm_mcp_servers.json"),
+        win_rel: Some(
+            "AppData/Roaming/anythingllm-desktop/storage/plugins/anythingllm_mcp_servers.json",
+        ),
+        portal_label: None,
+    },
+    AiClientTarget {
+        id: "ollama",
+        name: "Ollama",
+        format: AiConfigFormat::Json,
+        kind: AiRemoteConfigKind::McpServers,
+        darwin_rel: Some(".ollama/mcp_config.json"),
+        linux_rel: Some(".ollama/mcp_config.json"),
+        win_rel: Some(".ollama/mcp_config.json"),
+        portal_label: None,
+    },
+    AiClientTarget {
+        id: "lmstudio",
+        name: "LM Studio",
+        format: AiConfigFormat::Json,
+        kind: AiRemoteConfigKind::McpServers,
+        darwin_rel: Some(".lmstudio/mcp.json"),
+        linux_rel: Some(".lmstudio/mcp.json"),
+        win_rel: Some(".lmstudio/mcp.json"),
+        portal_label: None,
+    },
+    AiClientTarget {
+        id: "boodlebox",
+        name: "BoodleBox",
+        format: AiConfigFormat::Portal,
+        kind: AiRemoteConfigKind::Portal,
+        darwin_rel: None,
+        linux_rel: None,
+        win_rel: None,
+        portal_label: Some("Banks > Connectors"),
+    },
+    AiClientTarget {
+        id: "claude",
+        name: "Claude",
+        format: AiConfigFormat::Json,
+        kind: AiRemoteConfigKind::McpServers,
+        darwin_rel: Some("Library/Application Support/Claude/claude_desktop_config.json"),
+        linux_rel: Some(".config/Claude/claude_desktop_config.json"),
+        win_rel: Some("AppData/Roaming/Claude/claude_desktop_config.json"),
+        portal_label: None,
+    },
+    AiClientTarget {
+        id: "gemini",
+        name: "Gemini",
+        format: AiConfigFormat::Json,
+        kind: AiRemoteConfigKind::GeminiHttpUrl,
+        darwin_rel: Some(".gemini/settings.json"),
+        linux_rel: Some(".gemini/settings.json"),
+        win_rel: Some(".gemini/settings.json"),
+        portal_label: None,
+    },
+    AiClientTarget {
+        id: "antigravity",
+        name: "Antigravity",
+        format: AiConfigFormat::Json,
+        kind: AiRemoteConfigKind::WindsurfServerUrl,
+        darwin_rel: Some(".gemini/antigravity/mcp_config.json"),
+        linux_rel: Some(".gemini/antigravity/mcp_config.json"),
+        win_rel: Some(".gemini/antigravity/mcp_config.json"),
+        portal_label: None,
+    },
+    AiClientTarget {
+        id: "openai",
+        name: "ChatGPT",
+        format: AiConfigFormat::Toml,
+        kind: AiRemoteConfigKind::TomlMcpServers,
+        darwin_rel: Some(".codex/config.toml"),
+        linux_rel: Some(".codex/config.toml"),
+        win_rel: Some(".codex/config.toml"),
+        portal_label: None,
+    },
+    AiClientTarget {
+        id: "grok",
+        name: "Grok Build",
+        format: AiConfigFormat::Toml,
+        kind: AiRemoteConfigKind::TomlMcpServers,
+        darwin_rel: Some(".grok/config.toml"),
+        linux_rel: Some(".grok/config.toml"),
+        win_rel: Some(".grok/config.toml"),
+        portal_label: None,
+    },
+    AiClientTarget {
+        id: "devin",
+        name: "Devin",
+        format: AiConfigFormat::Json,
+        kind: AiRemoteConfigKind::McpServers,
+        darwin_rel: Some(".config/devin/mcp_config.json"),
+        linux_rel: Some(".config/devin/mcp_config.json"),
+        win_rel: Some(".config/devin/mcp_config.json"),
+        portal_label: None,
+    },
+    AiClientTarget {
+        id: "github-copilot",
+        name: "GitHub Copilot",
+        format: AiConfigFormat::Json,
+        kind: AiRemoteConfigKind::VscodeServers,
+        darwin_rel: Some(".vscode/mcp.json"),
+        linux_rel: Some(".vscode/mcp.json"),
+        win_rel: Some(".vscode/mcp.json"),
+        portal_label: None,
+    },
+    AiClientTarget {
+        id: "m365-copilot",
+        name: "Microsoft Copilot",
+        format: AiConfigFormat::Portal,
+        kind: AiRemoteConfigKind::Portal,
+        darwin_rel: None,
+        linux_rel: None,
+        win_rel: None,
+        portal_label: Some("Teams Developer Portal"),
+    },
+    AiClientTarget {
+        id: "kiro",
+        name: "Kiro",
+        format: AiConfigFormat::Json,
+        kind: AiRemoteConfigKind::McpServers,
+        darwin_rel: Some(".kiro/settings/mcp.json"),
+        linux_rel: Some(".kiro/settings/mcp.json"),
+        win_rel: Some(".kiro/settings/mcp.json"),
+        portal_label: None,
+    },
+];
+
+fn require_main_window_label(label: &str) -> Result<(), String> {
+    if label != "main" {
+        return Err(String::from(
+            "AI client config commands may only be invoked from the main window",
+        ));
+    }
+    Ok(())
+}
+
+pub fn find_client_target(client_id: &str) -> Option<&'static AiClientTarget> {
+    let clean = client_id.trim().to_ascii_lowercase();
+    AI_CLIENT_TARGETS.iter().find(|c| c.id == clean)
+}
+
+pub fn resolve_target_path(target: &AiClientTarget, home: &Path) -> Option<PathBuf> {
+    let rel = if cfg!(target_os = "macos") {
+        target.darwin_rel
+    } else if cfg!(target_os = "windows") {
+        target.win_rel
+    } else {
+        target.linux_rel
+    }?;
+    let mut path = home.to_path_buf();
+    for seg in rel.split('/') {
+        path.push(seg);
+    }
+    Some(path)
+}
+
+fn json_root_and_entry(kind: AiRemoteConfigKind, url: &str, is_local: bool) -> (&'static str, Value) {
+    match kind {
+        AiRemoteConfigKind::OpenclawMcp => (
+            "mcp",
+            json!({ "url": url, "transport": "streamable-http" }),
+        ),
+        AiRemoteConfigKind::OpencodeMcp => (
+            "mcp",
+            json!({ "type": "remote", "url": url, "enabled": true }),
+        ),
+        AiRemoteConfigKind::ClineStreamableHttp => (
+            "mcpServers",
+            json!({ "type": "streamableHttp", "url": url, "disabled": false }),
+        ),
+        AiRemoteConfigKind::ZedContextServers => (
+            "context_servers",
+            json!({ "source": "custom", "url": url }),
+        ),
+        AiRemoteConfigKind::AnythingllmMcp => (
+            "mcpServers",
+            json!({ "type": "streamable", "url": url }),
+        ),
+        AiRemoteConfigKind::GeminiHttpUrl => (
+            "mcpServers",
+            json!({ "httpUrl": url }),
+        ),
+        AiRemoteConfigKind::WindsurfServerUrl => (
+            "mcpServers",
+            json!({ "serverUrl": url }),
+        ),
+        AiRemoteConfigKind::VscodeServers => (
+            "servers",
+            json!({ "type": "http", "url": url }),
+        ),
+        _ => {
+            if is_local {
+                ("mcpServers", json!({ "url": url }))
+            } else {
+                ("mcpServers", json!({ "url": url, "type": "http" }))
+            }
+        }
+    }
+}
+
+fn unquote_toml_or_yaml(raw: &str) -> String {
+    let t = raw.trim();
+    if t.len() >= 2 && ((t.starts_with('"') && t.ends_with('"')) || (t.starts_with('\'') && t.ends_with('\''))) {
+        t[1..t.len() - 1].to_owned()
+    } else {
+        t.to_owned()
+    }
+}
+
+/// Extracts a previously wired MCP URL for `slug` from existing config text, if present.
+pub fn extract_existing_endpoint_url(
+    target: &AiClientTarget,
+    existing: &str,
+    slug: &str,
+) -> Option<String> {
+    match target.format {
+        AiConfigFormat::Portal => None,
+        AiConfigFormat::Json => {
+            let root: Value = serde_json::from_str(existing).ok()?;
+            let (root_key, _) = json_root_and_entry(target.kind, "", false);
+            let entry = root.get(root_key)?.get(slug)?;
+            for field in ["url", "serverUrl", "httpUrl"] {
+                if let Some(u) = entry.get(field).and_then(Value::as_str) {
+                    let clean = u.trim();
+                    if !clean.is_empty() {
+                        return Some(clean.to_owned());
+                    }
+                }
+            }
+            None
+        }
+        AiConfigFormat::Yaml => {
+            let marker = format!("{slug}:");
+            let mut in_entry = false;
+            let mut entry_indent = 0usize;
+            for line in existing.lines() {
+                let trimmed = line.trim();
+                let indent = line.bytes().take_while(|b| *b == b' ').count();
+                if trimmed == marker || trimmed.starts_with(&format!("{marker} ")) {
+                    in_entry = true;
+                    entry_indent = indent;
+                    continue;
+                }
+                if in_entry {
+                    if !trimmed.is_empty() && !trimmed.starts_with('#') && indent <= entry_indent {
+                        in_entry = false;
+                        continue;
+                    }
+                    if let Some(rest) = trimmed
+                        .strip_prefix("url:")
+                        .or_else(|| trimmed.strip_prefix("uri:"))
+                    {
+                        let u = unquote_toml_or_yaml(rest);
+                        if !u.is_empty() {
+                            return Some(u);
+                        }
+                    }
+                }
+            }
+            None
+        }
+        AiConfigFormat::Toml => {
+            let section_header = format!("[mcp_servers.{slug}]");
+            let mut in_section = false;
+            let mut in_vibe_entry = false;
+            for line in existing.lines() {
+                let trimmed = line.trim();
+                if target.kind == AiRemoteConfigKind::VibeTomlArray {
+                    if trimmed == "[[mcp_servers]]" {
+                        in_vibe_entry = true;
+                        in_section = false;
+                        continue;
+                    }
+                    if trimmed.starts_with('[') {
+                        in_vibe_entry = false;
+                        continue;
+                    }
+                    if in_vibe_entry {
+                        if let Some(rest) = trimmed.strip_prefix("name =") {
+                            let found_name = unquote_toml_or_yaml(rest);
+                            if found_name == slug {
+                                in_section = true;
+                            }
+                        } else if in_section
+                            && let Some(rest) = trimmed.strip_prefix("url =")
+                        {
+                            let u = unquote_toml_or_yaml(rest);
+                            if !u.is_empty() {
+                                return Some(u);
+                            }
+                        }
+                    }
+                } else {
+                    if trimmed == section_header {
+                        in_section = true;
+                        continue;
+                    }
+                    if trimmed.starts_with('[') {
+                        in_section = false;
+                        continue;
+                    }
+                    if in_section
+                        && let Some(rest) = trimmed.strip_prefix("url =")
+                    {
+                        let u = unquote_toml_or_yaml(rest);
+                        if !u.is_empty() {
+                            return Some(u);
+                        }
+                    }
+                }
+            }
+            None
+        }
+    }
+}
+
+fn upsert_goose_yaml(existing: Option<&str>, slug: &str, url: &str) -> Result<String, String> {
+    let raw = existing.unwrap_or("");
+    let normalized = raw.replace("\r\n", "\n");
+    let mut lines: Vec<String> = if normalized.is_empty() {
+        Vec::new()
+    } else {
+        normalized.split('\n').map(ToOwned::to_owned).collect()
+    };
+    let ext_idx = lines.iter().position(|l| l.trim() == "extensions:");
+    let entry = vec![
+        format!("  {slug}:"),
+        String::from("    enabled: true"),
+        format!("    name: \"{slug}\""),
+        String::from("    type: streamable_http"),
+        format!("    uri: \"{url}\""),
+    ];
+    let Some(start) = ext_idx else {
+        if lines.last().is_some_and(|l| !l.trim().is_empty()) {
+            lines.push(String::new());
+        }
+        lines.push(String::from("extensions:"));
+        lines.extend(entry);
+        return Ok(format!("{}\n", lines.join("\n").trim_end()));
+    };
+    let mut end = lines.len();
+    for (offset, line) in lines[start + 1..].iter().enumerate() {
+        let trimmed = line.trim();
+        if !trimmed.is_empty() && !trimmed.starts_with('#') && !line.starts_with(' ') {
+            end = start + 1 + offset;
+            break;
+        }
+    }
+    let mut cleaned: Vec<String> = Vec::new();
+    let mut skip = false;
+    for line in &lines[start + 1..end] {
+        let trimmed = line.trim();
+        let indent = line.bytes().take_while(|b| *b == b' ').count();
+        if indent == 2 && trimmed == format!("{slug}:") {
+            skip = true;
+            continue;
+        }
+        if skip && indent <= 2 && !trimmed.is_empty() {
+            skip = false;
+        }
+        if !skip {
+            cleaned.push(line.clone());
+        }
+    }
+    cleaned.extend(entry);
+    let mut out = Vec::new();
+    out.extend_from_slice(&lines[..=start]);
+    out.extend(cleaned);
+    out.extend_from_slice(&lines[end..]);
+    Ok(format!("{}\n", out.join("\n").trim_end()))
+}
+
+fn upsert_toml_config(
+    kind: AiRemoteConfigKind,
+    existing: Option<&str>,
+    slug: &str,
+    url: &str,
+) -> String {
+    let raw = existing.unwrap_or("").replace("\r\n", "\n");
+    let escaped_url = url.replace('\\', "\\\\").replace('"', "\\\"");
+    if kind == AiRemoteConfigKind::VibeTomlArray {
+        let mut kept = Vec::new();
+        let mut block: Vec<String> = Vec::new();
+        let mut in_vibe = false;
+        let flush = |block: &mut Vec<String>, kept: &mut Vec<String>| {
+            if block.is_empty() {
+                return;
+            }
+            let matches_slug = block.iter().any(|l| {
+                l.trim()
+                    .strip_prefix("name =")
+                    .is_some_and(|v| unquote_toml_or_yaml(v) == slug)
+            });
+            if !matches_slug {
+                kept.append(block);
+            } else {
+                block.clear();
+            }
+        };
+        for line in raw.lines() {
+            let t = line.trim();
+            if t == "[[mcp_servers]]" {
+                flush(&mut block, &mut kept);
+                in_vibe = true;
+                block.push(line.to_owned());
+            } else if t.starts_with('[') && in_vibe {
+                flush(&mut block, &mut kept);
+                in_vibe = false;
+                kept.push(line.to_owned());
+            } else if in_vibe {
+                block.push(line.to_owned());
+            } else {
+                kept.push(line.to_owned());
+            }
+        }
+        flush(&mut block, &mut kept);
+        if kept.last().is_some_and(|l| !l.trim().is_empty()) {
+            kept.push(String::new());
+        }
+        kept.push(String::from("[[mcp_servers]]"));
+        kept.push(format!("name = \"{slug}\""));
+        kept.push(String::from("transport = \"streamable-http\""));
+        kept.push(format!("url = \"{escaped_url}\""));
+        return format!("{}\n", kept.join("\n").trim_end());
+    }
+
+    let target_header = format!("[mcp_servers.{slug}]");
+    let mut kept = Vec::new();
+    let mut skipping = false;
+    for line in raw.lines() {
+        let t = line.trim();
+        if t == target_header || t.starts_with(&format!("[mcp_servers.{slug}.")) {
+            skipping = true;
+            continue;
+        }
+        if t.starts_with('[') {
+            skipping = false;
+        }
+        if !skipping {
+            kept.push(line.to_owned());
+        }
+    }
+    if kept.last().is_some_and(|l| !l.trim().is_empty()) {
+        kept.push(String::new());
+    }
+    kept.push(target_header);
+    kept.push(format!("url = \"{escaped_url}\""));
+    format!("{}\n", kept.join("\n").trim_end())
+}
+
+pub fn render_next_client_config(
+    target: &AiClientTarget,
+    existing: Option<&str>,
+    slug: &str,
+    url: &str,
+    is_local: bool,
+) -> Result<String, String> {
+    match target.format {
+        AiConfigFormat::Portal => Err(format!(
+            "{} uses manual portal handoff; no local config file is written",
+            target.name
+        )),
+        AiConfigFormat::Yaml => match target.kind {
+            AiRemoteConfigKind::HermesYaml => upsert_hermes_yaml(existing, slug, url),
+            AiRemoteConfigKind::GooseYaml => upsert_goose_yaml(existing, slug, url),
+            _ => Err(String::from("Unsupported YAML client format")),
+        },
+        AiConfigFormat::Toml => Ok(upsert_toml_config(target.kind, existing, slug, url)),
+        AiConfigFormat::Json => {
+            let mut root: Value = match existing.filter(|s| !s.trim().is_empty()) {
+                Some(raw) => serde_json::from_str(raw)
+                    .map_err(|e| format!("Existing JSON config is invalid: {e}"))?,
+                None => json!({}),
+            };
+            let root_obj = root
+                .as_object_mut()
+                .ok_or_else(|| String::from("Existing JSON config root must be an object"))?;
+            let (root_key, entry) = json_root_and_entry(target.kind, url, is_local);
+            let section = root_obj
+                .entry(root_key.to_owned())
+                .or_insert_with(|| json!({}));
+            let section_obj = section.as_object_mut().ok_or_else(|| {
+                format!("Existing JSON key '{root_key}' must be an object")
+            })?;
+            section_obj.insert(slug.to_owned(), entry);
+            serde_json::to_string_pretty(&root)
+                .map(|s| format!("{s}\n"))
+                .map_err(|e| e.to_string())
+        }
+    }
+}
+
+fn next_backup_path(config_path: &Path) -> PathBuf {
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let file_name = config_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("config");
+    let parent = config_path.parent().unwrap_or_else(|| Path::new("."));
+    let candidate = parent.join(format!("{file_name}.bak.{stamp}"));
+    if fs::symlink_metadata(&candidate).is_err() {
+        return candidate;
+    }
+    let mut seq = 1u32;
+    loop {
+        let retry = parent.join(format!("{file_name}.bak.{stamp}-{seq}"));
+        if fs::symlink_metadata(&retry).is_err() {
+            return retry;
+        }
+        seq += 1;
+    }
+}
+
+/// Core testable writer enforcing symlink refusal, endpoint-change confirmation, `.bak`, and `0600`.
+pub fn wire_client_config_at(
+    target: &AiClientTarget,
+    config_path: &Path,
+    slug: &str,
+    mcp_url: &str,
+    confirm_endpoint_change: bool,
+) -> Result<Value, String> {
+    let safe_slug = validate_teammate_slug(slug)?;
+    let (safe_url, is_local) = validate_hermes_mcp_url(mcp_url)?;
+    reject_symlinks(config_path)?;
+    let existing = match fs::read_to_string(config_path) {
+        Ok(s) => Some(s),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+        Err(err) => return Err(format!("Failed reading {}: {err}", config_path.display())),
+    };
+    let previous_url = existing
+        .as_deref()
+        .and_then(|raw| extract_existing_endpoint_url(target, raw, &safe_slug));
+    let endpoint_changed = previous_url
+        .as_deref()
+        .is_some_and(|prev| prev != safe_url);
+    if endpoint_changed && !confirm_endpoint_change {
+        return Err(format!(
+            "Endpoint changed from {} to {safe_url}; fresh confirmation required",
+            previous_url.as_deref().unwrap_or("")
+        ));
+    }
+
+    let next_content = render_next_client_config(
+        target,
+        existing.as_deref(),
+        &safe_slug,
+        &safe_url,
+        is_local,
+    )?;
+    if existing.as_deref() == Some(next_content.as_str()) {
+        return Ok(json!({
+            "mode": "auto_file",
+            "clientId": target.id,
+            "changed": false,
+            "endpointChanged": false,
+            "previousMcpUrl": previous_url,
+            "mcpUrl": safe_url,
+            "filePath": config_path.display().to_string(),
+            "backupPath": Value::Null,
+        }));
+    }
+
+    if let Some(parent) = config_path.parent() {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt as _;
+            fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(parent)
+                .map_err(|e| format!("Failed creating {}: {e}", parent.display()))?;
+        }
+        #[cfg(not(unix))]
+        {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("Failed creating {}: {e}", parent.display()))?;
+        }
+    }
+    reject_symlinks(config_path)?;
+    let backup_path = if let Some(raw) = existing.as_deref() {
+        let backup = next_backup_path(config_path);
+        write_atomic(&backup, raw.as_bytes()).map_err(|e| e.to_string())?;
+        Some(backup)
+    } else {
+        None
+    };
+    write_atomic(config_path, next_content.as_bytes()).map_err(|e| e.to_string())?;
+    Ok(json!({
+        "mode": "auto_file",
+        "clientId": target.id,
+        "changed": true,
+        "endpointChanged": endpoint_changed,
+        "previousMcpUrl": previous_url,
+        "mcpUrl": safe_url,
+        "filePath": config_path.display().to_string(),
+        "backupPath": backup_path.map(|p| p.display().to_string()),
+    }))
+}
+
+#[tauri::command]
+pub fn detect_ai_clients<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+    slug: Option<String>,
+) -> Result<Value, String> {
+    require_main_window_label(window.label())?;
+    let home = app.path().home_dir().map_err(|e| e.to_string())?;
+    let check_slug = match slug.as_deref() {
+        Some(s) if !s.trim().is_empty() => Some(validate_teammate_slug(s)?),
+        _ => None,
+    };
+    let mut clients = Vec::with_capacity(AI_CLIENT_TARGETS.len());
+    for target in AI_CLIENT_TARGETS {
+        if target.format == AiConfigFormat::Portal {
+            clients.push(json!({
+                "id": target.id,
+                "name": target.name,
+                "format": target.format,
+                "installed": false,
+                "writable": false,
+                "manualHandoff": true,
+                "portalLabel": target.portal_label,
+                "configPath": Value::Null,
+                "configuredUrl": Value::Null,
+            }));
+            continue;
+        }
+        let Some(path) = resolve_target_path(target, &home) else {
+            continue;
+        };
+        let symlink_refused = reject_symlinks(&path).is_err();
+        let exists = !symlink_refused && path.is_file();
+        let dir_exists = !symlink_refused
+            && path.parent().is_some_and(|p| p.is_dir());
+        let configured_url = if exists && let Some(s) = check_slug.as_deref() {
+            fs::read_to_string(&path)
+                .ok()
+                .and_then(|raw| extract_existing_endpoint_url(target, &raw, s))
+        } else {
+            None
+        };
+        clients.push(json!({
+            "id": target.id,
+            "name": target.name,
+            "format": target.format,
+            "installed": exists || dir_exists,
+            "writable": !symlink_refused,
+            "manualHandoff": false,
+            "symlinkRefused": symlink_refused,
+            "configPath": path.display().to_string(),
+            "configuredUrl": configured_url,
+        }));
+    }
+    Ok(json!({
+        "count": clients.len(),
+        "clients": clients,
+    }))
+}
+
+#[tauri::command]
+pub async fn wire_ai_client_config<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+    state: State<'_, PluginState>,
+    client_id: String,
+    slug: String,
+    mcp_url: String,
+    confirm_endpoint_change: bool,
+) -> Result<Value, String> {
+    require_main_window_label(window.label())?;
+    let target = find_client_target(&client_id)
+        .ok_or_else(|| format!("Unknown AI client ID: {client_id}"))?;
+    let safe_slug = validate_teammate_slug(&slug)?;
+    let (safe_url, is_local) = validate_hermes_mcp_url(&mcp_url)?;
+
+    if target.format == AiConfigFormat::Portal {
+        return Ok(json!({
+            "mode": "manual_handoff",
+            "clientId": target.id,
+            "name": target.name,
+            "portalLabel": target.portal_label,
+            "mcpUrl": safe_url,
+            "requiresFreshConfirmation": true,
+            "changed": false,
+        }));
+    }
+
+    let home = app.path().home_dir().map_err(|e| e.to_string())?;
+    let config_path = resolve_target_path(target, &home)
+        .ok_or_else(|| format!("Client {} has no local config path on this OS", target.name))?;
+    reject_symlinks(&config_path)?;
+    let existing = match fs::read_to_string(&config_path) {
+        Ok(s) => Some(s),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+        Err(err) => return Err(format!("Failed reading {}: {err}", config_path.display())),
+    };
+    let previous_url = existing
+        .as_deref()
+        .and_then(|raw| extract_existing_endpoint_url(target, raw, &safe_slug));
+    let endpoint_changed = previous_url
+        .as_deref()
+        .is_some_and(|prev| prev != safe_url);
+    if endpoint_changed && !confirm_endpoint_change {
+        return Err(format!(
+            "Endpoint changed from {} to {safe_url}; fresh confirmation required",
+            previous_url.as_deref().unwrap_or("")
+        ));
+    }
+
+    let summary = json!({
+        "action": format!("Update {} MCP configuration", target.name),
+        "clientId": target.id,
+        "tier": if is_local { "tier0_local" } else { "tier1_cloudflare" },
+        "targetPath": config_path.display().to_string(),
+        "teammate": safe_slug,
+        "previousMcpUrl": previous_url,
+        "mcpUrl": safe_url,
+        "endpointChanged": endpoint_changed,
+        "freshConfirmationReceived": confirm_endpoint_change,
+        "backupBeforeWrite": existing.is_some(),
+        "fileMode": "0600",
+    });
+    state
+        .request_approval(
+            &app,
+            &format!("Approve {} MCP Config Update", target.name),
+            &summary,
+        )
+        .await?;
+
+    wire_client_config_at(
+        target,
+        &config_path,
+        &safe_slug,
+        &safe_url,
+        confirm_endpoint_change,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        std::env::temp_dir().join(format!("colympus-aiconnect-{tag}-{nanos}"))
+    }
+
+    #[test]
+    fn registry_contains_all_23_clients_with_hermes_first() {
+        assert_eq!(AI_CLIENT_TARGETS.len(), 23);
+        assert_eq!(AI_CLIENT_TARGETS[0].id, "hermes");
+        assert_eq!(
+            AI_CLIENT_TARGETS
+                .iter()
+                .filter(|c| c.format == AiConfigFormat::Portal)
+                .count(),
+            2
+        );
+    }
+
+    #[test]
+    fn wires_json_toml_yaml_and_enforces_fresh_confirmation_on_endpoint_change() {
+        let dir = temp_dir("formats");
+        let url_a = "https://legallas-a.workers.dev/mcp";
+        let url_b = "https://legallas-b.workers.dev/mcp";
+
+        // JSON (Antigravity windsurfServerUrl)
+        let ag_target = find_client_target("antigravity").unwrap();
+        let ag_path = dir.join("ag.json");
+        let r1 = wire_client_config_at(ag_target, &ag_path, "legallas", url_a, false).unwrap();
+        assert_eq!(r1["changed"], true);
+        assert_eq!(r1["endpointChanged"], false);
+
+        // Changing endpoint WITHOUT fresh confirmation MUST fail closed and leave file unchanged.
+        let before_fail = fs::read_to_string(&ag_path).unwrap();
+        assert!(wire_client_config_at(ag_target, &ag_path, "legallas", url_b, false).is_err());
+        assert_eq!(fs::read_to_string(&ag_path).unwrap(), before_fail);
+
+        // Changing endpoint WITH fresh confirmation succeeds and writes .bak backup at 0600.
+        let r2 = wire_client_config_at(ag_target, &ag_path, "legallas", url_b, true).unwrap();
+        assert_eq!(r2["changed"], true);
+        assert_eq!(r2["endpointChanged"], true);
+        assert_eq!(r2["previousMcpUrl"], url_a);
+        assert!(r2["backupPath"].is_string());
+        let updated: Value = serde_json::from_str(&fs::read_to_string(&ag_path).unwrap()).unwrap();
+        assert_eq!(updated["mcpServers"]["legallas"]["serverUrl"], url_b);
+
+        // TOML (ChatGPT/Codex)
+        let codex = find_client_target("openai").unwrap();
+        let codex_path = dir.join("config.toml");
+        wire_client_config_at(codex, &codex_path, "legallas", url_a, false).unwrap();
+        assert!(wire_client_config_at(codex, &codex_path, "legallas", url_b, false).is_err());
+        wire_client_config_at(codex, &codex_path, "legallas", url_b, true).unwrap();
+        assert!(fs::read_to_string(&codex_path).unwrap().contains(url_b));
+
+        // YAML (Goose)
+        let goose = find_client_target("goose").unwrap();
+        let goose_path = dir.join("goose.yaml");
+        wire_client_config_at(goose, &goose_path, "legallas", url_a, false).unwrap();
+        assert!(wire_client_config_at(goose, &goose_path, "legallas", url_b, false).is_err());
+        wire_client_config_at(goose, &goose_path, "legallas", url_b, true).unwrap();
+        assert!(fs::read_to_string(&goose_path).unwrap().contains(url_b));
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = fs::metadata(&ag_path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+
+        fs::remove_dir_all(&dir).unwrap();
+    }
+}

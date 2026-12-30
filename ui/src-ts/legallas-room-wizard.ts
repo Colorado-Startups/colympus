@@ -7,7 +7,18 @@ import type {
   CharacterKitIpc,
   CfRoomDeployResult,
   PasskeyCreationOptions,
+  PasskeyRequestOptions,
 } from '@colorado-startups/character-kit/app';
+import {
+  CLOUD_DRIVE_LABELS,
+  detectCloudDriveProvider,
+  isValidSyncTokenFormat,
+  validateSyncRoomKey,
+  type CloudDriveProvider,
+  type FolderSyncStatusSnapshot,
+  type PreservationLogRun,
+  type PreservationLogVerification,
+} from './legallas-folder-sync.ts';
 import {
   ALL_OPTIONAL_ROOM_SECRET_KEYS,
   buildLegallasRoomDeployRequest,
@@ -49,6 +60,56 @@ export interface CfAccountOption {
   readonly name: string;
 }
 
+export interface PqRoomStatusSnapshot {
+  readonly configured: boolean;
+  readonly runtimeActive: boolean;
+  readonly profile: {
+    readonly roomOrigin: string;
+    readonly issuer: string;
+    readonly passkeyRpId: string;
+    readonly jwksConfigured: boolean;
+  } | null;
+  readonly session: {
+    readonly authenticated?: boolean;
+    readonly member_id?: string | null;
+    readonly display_name?: string | null;
+  } | null;
+  readonly passkeyAvailable: boolean;
+}
+
+export interface LegallasWizardNativeBridge {
+  configurePqRoom?: (params: {
+    roomOrigin: string;
+    mcpOrigin?: string;
+    clientId?: string;
+    jwksJson?: string;
+    passkeyRpId?: string;
+  }) => Promise<PqRoomStatusSnapshot>;
+  getPqRoomStatus?: () => Promise<PqRoomStatusSnapshot>;
+  clearPqRoom?: () => Promise<{ cleared: boolean }>;
+  pickSyncFolder?: () => Promise<{ path: string; cloudProvider: CloudDriveProvider } | null>;
+  configureSync?: (params: {
+    roomKey: string;
+    roomOrigin: string;
+    rootFolder: string;
+    cloudProvider?: CloudDriveProvider;
+  }) => Promise<FolderSyncStatusSnapshot>;
+  setSyncToken?: (params: {
+    roomKey: string;
+    token: string;
+  }) => Promise<{ saved: boolean; roomKey: string; tokenFingerprintPrefix: string }>;
+  hasSyncToken?: (roomKey: string) => Promise<boolean>;
+  deleteSyncToken?: (roomKey: string) => Promise<{ deleted: boolean }>;
+  migrateSyncToken?: (params: {
+    fromRoomKey: string;
+    toRoomKey: string;
+    expectedFingerprintPrefix?: string;
+  }) => Promise<{ migrated: boolean }>;
+  getSyncStatus?: () => Promise<FolderSyncStatusSnapshot>;
+  runSync?: (dryRun: boolean) => Promise<{ logPath: string; run: PreservationLogRun }>;
+  listSyncLogs?: (limit?: number) => Promise<{ logs: PreservationLogVerification[] }>;
+}
+
 export interface LegallasWizardStateSnapshot {
   readonly activeStep: number;
   readonly disclosureAccepted: boolean;
@@ -74,6 +135,12 @@ export interface LegallasWizardStateSnapshot {
   readonly invitesList: InvitesListResponse | null;
   readonly lastInviteCreated: InviteCreateResponse | null;
   readonly lastStatusMessage: string;
+  readonly pqRoomOrigin: string | null;
+  readonly syncConfigured: boolean;
+  readonly syncTokenReady: boolean;
+  readonly syncCloudProvider: CloudDriveProvider | null;
+  readonly syncRootFolder: string | null;
+  readonly syncLogs: readonly PreservationLogVerification[];
 }
 
 export interface LegallasRoomWizardController {
@@ -94,6 +161,7 @@ const WIZARD_STEPS: readonly WizardStepMeta[] = Object.freeze([
   { id: 3, label: '4. PQ Auth & MFA', title: 'PQ Sign-In, Passkey & Strong-Factor Gate' },
   { id: 4, label: '5. Share Invites', title: 'Role-Scoped Room Invites (/api/invites)' },
   { id: 5, label: '6. Teardown', title: 'Legal-Hold-Safe Worker Removal' },
+  { id: 6, label: '7. Folder Sync', title: 'Non-Destructive Cloud Folder Sync & Daily Preservation Logs' },
 ]);
 
 function makeEl<K extends keyof HTMLElementTagNameMap>(
@@ -160,11 +228,12 @@ function normalizeCfAccounts(raw: Array<Record<string, unknown>>): CfAccountOpti
 export function createLegallasRoomWizardController(opts: {
   container: HTMLElement | null;
   ipc: CharacterKitIpc | null;
+  nativeBridge?: LegallasWizardNativeBridge | null;
   bundlesConfigured?: boolean;
   onMcpUrlReady?: (mcpUrl: string) => void;
   onStateChange?: (state: LegallasWizardStateSnapshot) => void;
 }): LegallasRoomWizardController {
-  const { container, ipc, onMcpUrlReady, onStateChange } = opts;
+  const { container, ipc, nativeBridge = null, onMcpUrlReady, onStateChange } = opts;
   const bundlesConfigured = Boolean(opts.bundlesConfigured);
   const legalCtx = getLegallasLegalContext();
 
@@ -210,6 +279,19 @@ export function createLegallasRoomWizardController(opts: {
 
   let legalHoldActive = true;
   let teardownConfirmPrefix = '';
+  let buyerRoomOriginInput = '';
+  let buyerMcpOriginInput = '';
+  let configuredPqRoomOrigin: string | null = null;
+  let syncRoomKeyInput = 'legallas-room';
+  let syncRoomOriginInput = '';
+  let syncRootFolderInput = '';
+  let syncCloudProvider: CloudDriveProvider | null = null;
+  let syncTokenReady = false;
+  let syncTokenFp: string | null = null;
+  let syncConfigured = false;
+  let syncMigrateFromKey = '';
+  let syncLogs: PreservationLogVerification[] = [];
+  let lastSyncRun: PreservationLogRun | null = null;
   let busy = false;
   let statusKind: 'info' | 'ok' | 'warn' | 'danger' = 'info';
   let statusMessage = ipc
@@ -241,7 +323,11 @@ export function createLegallasRoomWizardController(opts: {
   };
 
   const getWebBaseUrl = (): string | null => {
-    const raw = deployedResult?.web.workerUrl ?? deployedResult?.web.workersDevUrl ?? null;
+    const raw =
+      deployedResult?.web.workerUrl ??
+      deployedResult?.web.workersDevUrl ??
+      configuredPqRoomOrigin ??
+      null;
     return raw ? raw.replace(/\/+$/, '') : null;
   };
 
@@ -275,6 +361,12 @@ export function createLegallasRoomWizardController(opts: {
     invitesList,
     lastInviteCreated,
     lastStatusMessage: statusMessage,
+    pqRoomOrigin: configuredPqRoomOrigin,
+    syncConfigured,
+    syncTokenReady,
+    syncCloudProvider,
+    syncRootFolder: syncRootFolderInput || null,
+    syncLogs: [...syncLogs],
   });
 
   const hydrateKeychainStatus = async (): Promise<void> => {
@@ -293,6 +385,52 @@ export function createLegallasRoomWizardController(opts: {
       for (const [key, present] of checks) {
         if (present) savedSecretKeys.add(key);
         else savedSecretKeys.delete(key);
+      }
+      if (nativeBridge?.getPqRoomStatus) {
+        try {
+          const pqStatus = await nativeBridge.getPqRoomStatus();
+          if (pqStatus.configured && pqStatus.profile?.roomOrigin) {
+            configuredPqRoomOrigin = pqStatus.profile.roomOrigin;
+            if (!buyerRoomOriginInput) buyerRoomOriginInput = pqStatus.profile.roomOrigin;
+            if (!syncRoomOriginInput) syncRoomOriginInput = pqStatus.profile.roomOrigin;
+          }
+          if (pqStatus.session?.authenticated) {
+            pqSessionAuthenticated = true;
+            pqMemberLabel = pqStatus.session.display_name ?? pqStatus.session.member_id ?? '';
+          }
+          passkeyAvailable = pqStatus.passkeyAvailable;
+        } catch {
+          // Non-fatal if profile is not yet configured.
+        }
+      }
+      if (nativeBridge?.getSyncStatus) {
+        try {
+          const syncSnap = await nativeBridge.getSyncStatus();
+          syncConfigured = Boolean(syncSnap.configured);
+          syncTokenReady = Boolean(syncSnap.tokenReady);
+          if (syncSnap.config) {
+            syncRoomKeyInput = syncSnap.config.roomKey;
+            syncRoomOriginInput = syncSnap.config.roomOrigin;
+            syncRootFolderInput = syncSnap.config.rootFolder;
+            syncCloudProvider = syncSnap.config.cloudProvider;
+            syncTokenFp = syncSnap.config.tokenFingerprintPrefix ?? null;
+          }
+          if (syncSnap.latestLog) {
+            syncLogs = [syncSnap.latestLog];
+          }
+        } catch {
+          // Non-fatal if folder sync is not yet configured.
+        }
+      }
+      if (nativeBridge?.listSyncLogs) {
+        try {
+          const listed = await nativeBridge.listSyncLogs(14);
+          if (Array.isArray(listed.logs)) {
+            syncLogs = listed.logs;
+          }
+        } catch {
+          // Non-fatal.
+        }
       }
       keychainHydrated = true;
       rerender();
@@ -911,9 +1049,89 @@ export function createLegallasRoomWizardController(opts: {
       makeEl(
         'p',
         'consent-copy',
-        'Sign in with native PQ Auth, then verify at least one strong factor (Hardware Passkey or ML-KEM-768 TOTP) before MFA enforcement unlocks.',
+        'Sign in with native PQ Auth (OS Keychain session persists across restarts) via OAuth/PKCE or hardware Passkey, then verify at least one strong factor before MFA enforcement unlocks.',
       ),
     );
+
+    const existingRoomBox = makeEl('div', 'lw-subcard');
+    existingRoomBox.append(
+      makeEl('strong', undefined, 'Connect Existing Buyer Data Room (pq-auth-native / pq-auth-tauri v0.2.0)'),
+      makePill(
+        configuredPqRoomOrigin ? `Connected: ${configuredPqRoomOrigin}` : 'Not connected',
+        configuredPqRoomOrigin ? 'ok' : undefined,
+      ),
+    );
+    const roomGrid = makeEl('div', 'lw-grid-2');
+    const originField = makeEl('label', 'lw-field');
+    originField.appendChild(makeEl('span', undefined, 'Buyer Room HTTPS Origin'));
+    const originInput = makeEl('input', 'input');
+    originInput.type = 'url';
+    originInput.id = 'lwPqRoomOriginInput';
+    originInput.value = buyerRoomOriginInput || getWebBaseUrl() || '';
+    originInput.placeholder = 'https://room.yourcompany.org';
+    originInput.addEventListener('input', () => {
+      buyerRoomOriginInput = originInput.value.trim();
+    });
+    originField.appendChild(originInput);
+
+    const mcpOriginField = makeEl('label', 'lw-field');
+    mcpOriginField.appendChild(makeEl('span', undefined, 'Optional MCP Origin'));
+    const mcpOriginInput = makeEl('input', 'input');
+    mcpOriginInput.type = 'url';
+    mcpOriginInput.id = 'lwPqMcpOriginInput';
+    mcpOriginInput.value = buyerMcpOriginInput;
+    mcpOriginInput.placeholder = 'https://mcp.yourcompany.org';
+    mcpOriginInput.addEventListener('input', () => {
+      buyerMcpOriginInput = mcpOriginInput.value.trim();
+    });
+    mcpOriginField.appendChild(mcpOriginInput);
+    roomGrid.append(originField, mcpOriginField);
+    existingRoomBox.appendChild(roomGrid);
+
+    const roomActions = makeEl('div', 'lw-actions');
+    const saveRoomBtn = makeEl('button', 'btn btn-secondary', 'Save Buyer Room (PQ Keychain)');
+    saveRoomBtn.type = 'button';
+    saveRoomBtn.id = 'lwSavePqRoomBtn';
+    saveRoomBtn.disabled = !nativeBridge?.configurePqRoom || busy;
+    saveRoomBtn.addEventListener('click', () => {
+      if (!nativeBridge?.configurePqRoom) return;
+      const roomOrigin = (buyerRoomOriginInput || originInput.value).trim();
+      if (!roomOrigin) {
+        setStatus('warn', 'Enter your buyer data room HTTPS origin first.');
+        rerender();
+        return;
+      }
+      void (async () => {
+        busy = true;
+        setStatus('info', 'Validating room JWKS and configuring native PQ Auth runtime...');
+        rerender();
+        try {
+          const snap = await nativeBridge.configurePqRoom!({
+            roomOrigin,
+            mcpOrigin: buyerMcpOriginInput || undefined,
+          });
+          configuredPqRoomOrigin = snap.profile?.roomOrigin ?? roomOrigin;
+          if (!syncRoomOriginInput) syncRoomOriginInput = configuredPqRoomOrigin;
+          pqSessionAuthenticated = Boolean(snap.session?.authenticated);
+          pqMemberLabel = snap.session?.display_name ?? snap.session?.member_id ?? '';
+          passkeyAvailable = snap.passkeyAvailable;
+          setStatus(
+            'ok',
+            pqSessionAuthenticated
+              ? `PQ Room saved and persisted Keychain session restored (${pqMemberLabel || configuredPqRoomOrigin}).`
+              : `PQ Room saved (${configuredPqRoomOrigin}). Sign in with OAuth or Passkey.`,
+          );
+        } catch (err) {
+          setStatus('danger', `PQ Room config failed: ${err instanceof Error ? err.message : String(err)}`);
+        } finally {
+          busy = false;
+          rerender();
+        }
+      })();
+    });
+    roomActions.appendChild(saveRoomBtn);
+    existingRoomBox.appendChild(roomActions);
+    pane.appendChild(existingRoomBox);
 
     const sessionRow = makeEl('div', 'lw-actions');
     const loginBtn = makeEl('button', 'btn btn-primary', 'Sign In to Room (PQ Auth)');
@@ -937,6 +1155,54 @@ export function createLegallasRoomWizardController(opts: {
           );
         } catch (err) {
           setStatus('danger', `PQ Auth sign-in failed: ${err instanceof Error ? err.message : String(err)}`);
+        } finally {
+          busy = false;
+          rerender();
+        }
+      })();
+    });
+
+    const passkeyLoginBtn = makeEl('button', 'btn btn-secondary', 'Sign In with Passkey');
+    passkeyLoginBtn.type = 'button';
+    passkeyLoginBtn.id = 'lwPasskeyLoginBtn';
+    passkeyLoginBtn.disabled = !ipc || busy || !getWebBaseUrl();
+    passkeyLoginBtn.addEventListener('click', () => {
+      const webBase = getWebBaseUrl();
+      if (!ipc || !webBase) return;
+      void (async () => {
+        busy = true;
+        try {
+          const avail = await ipc.pqPasskeyAvailable();
+          passkeyAvailable = avail;
+          if (!avail) {
+            setStatus('warn', 'No native Passkey authenticator reported on this device. Use OAuth/PKCE sign-in instead.');
+            return;
+          }
+          const optResp = await ipc.pqAuthFetchAuthenticated({
+            url: `${webBase}/api/auth/passkey/login/options`,
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}',
+          });
+          if (optResp.status < 200 || optResp.status >= 300) {
+            throw new Error(`Passkey login options returned HTTP ${optResp.status}`);
+          }
+          const options = JSON.parse(optResp.body) as PasskeyRequestOptions;
+          const assertion = await ipc.pqPasskeyAuthenticate(options);
+          const verifyResp = await ipc.pqAuthFetchAuthenticated({
+            url: `${webBase}/api/auth/passkey/login/verify`,
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(assertion),
+          });
+          if (verifyResp.status < 200 || verifyResp.status >= 300) {
+            throw new Error(`Passkey login verification returned HTTP ${verifyResp.status}`);
+          }
+          pqSessionAuthenticated = true;
+          passkeyVerified = true;
+          setStatus('ok', 'Signed in with native Hardware Passkey (persisted in OS Keychain).');
+        } catch (err) {
+          setStatus('danger', `Passkey sign-in failed: ${err instanceof Error ? err.message : String(err)}`);
         } finally {
           busy = false;
           rerender();
@@ -993,7 +1259,7 @@ export function createLegallasRoomWizardController(opts: {
       })();
     });
 
-    sessionRow.append(loginBtn, statusBtn, logoutBtn);
+    sessionRow.append(loginBtn, passkeyLoginBtn, statusBtn, logoutBtn);
     pane.appendChild(sessionRow);
 
     const factorGrid = makeEl('div', 'lw-grid-2');
@@ -1515,6 +1781,322 @@ export function createLegallasRoomWizardController(opts: {
     return pane;
   };
 
+  const buildStepFolderSync = (): HTMLElement => {
+    const pane = makeEl('div', 'lw-step-pane');
+    pane.dataset.stepPane = '6';
+
+    pane.appendChild(
+      makeEl(
+        'p',
+        'consent-copy',
+        'Non-destructive read-only sync for iCloud Drive, OneDrive, Google Drive, or local folders. Original files are NEVER modified, moved, or deleted (SHA-256 verified before and after every run). Daily preservation logs are written outside the watched folder.',
+      ),
+    );
+
+    const providerDetected = syncCloudProvider ?? (syncRootFolderInput ? detectCloudDriveProvider(syncRootFolderInput) : null);
+    const configCard = makeEl('div', 'lw-subcard');
+    const headRow = makeEl('div', 'lw-actions');
+    headRow.append(
+      makeEl('strong', undefined, 'Cloud Folder & Buyer Room'),
+      makePill(
+        providerDetected ? CLOUD_DRIVE_LABELS[providerDetected] : 'No folder selected',
+        providerDetected ? 'info' : undefined,
+      ),
+      makePill(
+        syncTokenReady
+          ? `Sync Token Ready${syncTokenFp ? ` (fp: ${syncTokenFp})` : ''}`
+          : 'Missing Sync Token',
+        syncTokenReady ? 'ok' : 'warn',
+      ),
+    );
+    configCard.appendChild(headRow);
+
+    const grid = makeEl('div', 'lw-grid-2');
+    const roomKeyField = makeEl('label', 'lw-field');
+    roomKeyField.appendChild(makeEl('span', undefined, 'Keychain Room Slot Key'));
+    const roomKeyInput = makeEl('input', 'input');
+    roomKeyInput.type = 'text';
+    roomKeyInput.id = 'lwSyncRoomKeyInput';
+    roomKeyInput.value = syncRoomKeyInput;
+    roomKeyInput.placeholder = 'legallas-room';
+    roomKeyInput.addEventListener('input', () => {
+      syncRoomKeyInput = roomKeyInput.value.trim();
+    });
+    roomKeyField.appendChild(roomKeyInput);
+
+    const roomOriginField = makeEl('label', 'lw-field');
+    roomOriginField.appendChild(makeEl('span', undefined, 'Buyer Room HTTPS Origin'));
+    const roomOriginInput = makeEl('input', 'input');
+    roomOriginInput.type = 'url';
+    roomOriginInput.id = 'lwSyncRoomOriginInput';
+    roomOriginInput.value = syncRoomOriginInput || getWebBaseUrl() || '';
+    roomOriginInput.placeholder = 'https://room.yourcompany.org';
+    roomOriginInput.addEventListener('input', () => {
+      syncRoomOriginInput = roomOriginInput.value.trim();
+    });
+    roomOriginField.appendChild(roomOriginInput);
+    grid.append(roomKeyField, roomOriginField);
+    configCard.appendChild(grid);
+
+    const folderField = makeEl('label', 'lw-field');
+    folderField.appendChild(makeEl('span', undefined, 'Watched Folder Path (read-only originals)'));
+    const folderInput = makeEl('input', 'input');
+    folderInput.type = 'text';
+    folderInput.id = 'lwSyncFolderInput';
+    folderInput.value = syncRootFolderInput;
+    folderInput.placeholder = '~/Library/Mobile Documents/com~apple~CloudDocs/CompanyRoom';
+    folderInput.addEventListener('input', () => {
+      syncRootFolderInput = folderInput.value.trim();
+      syncCloudProvider = syncRootFolderInput ? detectCloudDriveProvider(syncRootFolderInput) : null;
+    });
+    folderField.appendChild(folderInput);
+    configCard.appendChild(folderField);
+
+    const folderBtns = makeEl('div', 'lw-actions');
+    const pickBtn = makeEl('button', 'btn btn-secondary', 'Choose Folder (iCloud / OneDrive / Google Drive)');
+    pickBtn.type = 'button';
+    pickBtn.id = 'lwSyncPickFolderBtn';
+    pickBtn.disabled = !nativeBridge?.pickSyncFolder || busy;
+    pickBtn.addEventListener('click', () => {
+      if (!nativeBridge?.pickSyncFolder) return;
+      void (async () => {
+        busy = true;
+        try {
+          const picked = await nativeBridge.pickSyncFolder!();
+          if (!picked) {
+            setStatus('info', 'Folder selection canceled.');
+            return;
+          }
+          syncRootFolderInput = picked.path;
+          syncCloudProvider = picked.cloudProvider;
+          setStatus('ok', `Selected ${CLOUD_DRIVE_LABELS[picked.cloudProvider]} folder (originals read-only).`);
+        } catch (err) {
+          setStatus('danger', `Folder selection failed: ${err instanceof Error ? err.message : String(err)}`);
+        } finally {
+          busy = false;
+          rerender();
+        }
+      })();
+    });
+
+    const saveCfgBtn = makeEl('button', 'btn btn-secondary', 'Save Sync Config');
+    saveCfgBtn.type = 'button';
+    saveCfgBtn.id = 'lwSyncSaveConfigBtn';
+    saveCfgBtn.disabled = !nativeBridge?.configureSync || busy;
+    saveCfgBtn.addEventListener('click', () => {
+      if (!nativeBridge?.configureSync) return;
+      void (async () => {
+        busy = true;
+        try {
+          const cleanKey = validateSyncRoomKey(syncRoomKeyInput);
+          const origin = (syncRoomOriginInput || getWebBaseUrl() || '').trim();
+          if (!origin || !syncRootFolderInput.trim()) {
+            throw new Error('Enter both buyer room HTTPS origin and watched folder path.');
+          }
+          const snap = await nativeBridge.configureSync!({
+            roomKey: cleanKey,
+            roomOrigin: origin,
+            rootFolder: syncRootFolderInput.trim(),
+            cloudProvider: detectCloudDriveProvider(syncRootFolderInput),
+          });
+          syncConfigured = Boolean(snap.configured);
+          syncTokenReady = Boolean(snap.tokenReady);
+          if (snap.config) {
+            syncCloudProvider = snap.config.cloudProvider;
+            syncTokenFp = snap.config.tokenFingerprintPrefix ?? null;
+          }
+          setStatus('ok', `Sync config saved (${CLOUD_DRIVE_LABELS[syncCloudProvider ?? 'local']}).`);
+        } catch (err) {
+          setStatus('danger', `Save sync config failed: ${err instanceof Error ? err.message : String(err)}`);
+        } finally {
+          busy = false;
+          rerender();
+        }
+      })();
+    });
+    folderBtns.append(pickBtn, saveCfgBtn);
+    configCard.appendChild(folderBtns);
+    pane.appendChild(configCard);
+
+    // Write-only scoped sync token card (persisted in OS Keychain across restarts/repairs).
+    const tokenCard = makeEl('div', 'lw-subcard');
+    tokenCard.appendChild(
+      makeEl('strong', undefined, 'Scoped Sync Credential (lgsync_... write-only in OS Keychain)'),
+    );
+    const tokenControls = makeEl('div', 'lw-secret-controls');
+    const tokenInput = makeEl('input', 'input input-sm');
+    tokenInput.type = 'password';
+    tokenInput.autocomplete = 'off';
+    tokenInput.id = 'lwSyncTokenInput';
+    tokenInput.placeholder = 'lgsync_... (cleared from memory immediately)';
+    const saveTokBtn = makeEl('button', 'btn btn-secondary btn-copy', 'Save Sync Token');
+    saveTokBtn.type = 'button';
+    saveTokBtn.id = 'lwSyncSaveTokenBtn';
+    saveTokBtn.disabled = !nativeBridge?.setSyncToken || busy;
+    saveTokBtn.addEventListener('click', () => {
+      if (!nativeBridge?.setSyncToken) return;
+      const rawTok = tokenInput.value;
+      // Clear password field synchronously before async IPC so WebView retains zero token bytes.
+      tokenInput.value = '';
+      if (!isValidSyncTokenFormat(rawTok)) {
+        setStatus('warn', 'Sync token must match lgsync_[A-Za-z0-9_-]{24,240}.');
+        rerender();
+        return;
+      }
+      busy = true;
+      rerender();
+      void (async () => {
+        try {
+          const cleanKey = validateSyncRoomKey(syncRoomKeyInput);
+          const res = await nativeBridge.setSyncToken!({ roomKey: cleanKey, token: rawTok });
+          syncTokenReady = Boolean(res.saved);
+          syncTokenFp = res.tokenFingerprintPrefix;
+          setStatus('ok', `Scoped sync token saved write-only in OS Keychain (fp: ${res.tokenFingerprintPrefix}).`);
+        } catch (err) {
+          setStatus('danger', `Saving sync token failed: ${err instanceof Error ? err.message : String(err)}`);
+        } finally {
+          busy = false;
+          rerender();
+        }
+      })();
+    });
+    tokenControls.append(tokenInput, saveTokBtn);
+    tokenCard.appendChild(tokenControls);
+
+    const repairRow = makeEl('div', 'lw-secret-controls');
+    const migrateInput = makeEl('input', 'input input-sm');
+    migrateInput.type = 'text';
+    migrateInput.id = 'lwSyncMigrateFromInput';
+    migrateInput.value = syncMigrateFromKey;
+    migrateInput.placeholder = 'Repair/migrate from old room key slot';
+    migrateInput.addEventListener('input', () => {
+      syncMigrateFromKey = migrateInput.value.trim();
+    });
+    const migrateBtn = makeEl('button', 'btn btn-secondary btn-copy', 'Repair / Migrate');
+    migrateBtn.type = 'button';
+    migrateBtn.id = 'lwSyncMigrateBtn';
+    migrateBtn.disabled = !nativeBridge?.migrateSyncToken || busy;
+    migrateBtn.addEventListener('click', () => {
+      if (!nativeBridge?.migrateSyncToken) return;
+      void (async () => {
+        busy = true;
+        try {
+          const fromKey = validateSyncRoomKey(syncMigrateFromKey);
+          const toKey = validateSyncRoomKey(syncRoomKeyInput);
+          const res = await nativeBridge.migrateSyncToken!({ fromRoomKey: fromKey, toRoomKey: toKey });
+          if (res.migrated) {
+            syncTokenReady = true;
+            setStatus('ok', `Migrated scoped sync token from ${fromKey} to ${toKey} inside OS Keychain.`);
+          } else {
+            setStatus('warn', `No valid scoped sync token found in Keychain slot ${fromKey}.`);
+          }
+        } catch (err) {
+          setStatus('danger', `Sync token migration failed: ${err instanceof Error ? err.message : String(err)}`);
+        } finally {
+          busy = false;
+          rerender();
+        }
+      })();
+    });
+    repairRow.append(migrateInput, migrateBtn);
+    tokenCard.appendChild(repairRow);
+    pane.appendChild(tokenCard);
+
+    // Non-destructive sync actions + preservation logs.
+    const runActions = makeEl('div', 'lw-actions');
+    const dryRunBtn = makeEl('button', 'btn btn-secondary', 'Dry Run (Verify SHA-256)');
+    dryRunBtn.type = 'button';
+    dryRunBtn.id = 'lwSyncDryRunBtn';
+    dryRunBtn.disabled = !nativeBridge?.runSync || !syncConfigured || busy;
+    dryRunBtn.addEventListener('click', () => {
+      if (!nativeBridge?.runSync) return;
+      void (async () => {
+        busy = true;
+        setStatus('info', 'Scanning originals read-only and verifying SHA-256 hashes...');
+        rerender();
+        try {
+          const res = await nativeBridge.runSync!(true);
+          lastSyncRun = res.run;
+          if (nativeBridge.listSyncLogs) {
+            const listed = await nativeBridge.listSyncLogs(14);
+            syncLogs = listed.logs;
+          }
+          setStatus(
+            res.run.summary.allOriginalsSha256Unchanged ? 'ok' : 'danger',
+            `Dry run logged: ${res.run.summary.originalsVerifiedUnchanged} originals verified unchanged, ${res.run.summary.blockedPii} PII blocked, ${res.run.summary.skippedPlaceholder} placeholders skipped.`,
+          );
+        } catch (err) {
+          setStatus('danger', `Dry run failed: ${err instanceof Error ? err.message : String(err)}`);
+        } finally {
+          busy = false;
+          rerender();
+        }
+      })();
+    });
+
+    const syncNowBtn = makeEl('button', 'btn btn-primary', 'Sync Folder Now (Non-Destructive)');
+    syncNowBtn.type = 'button';
+    syncNowBtn.id = 'lwSyncRunNowBtn';
+    syncNowBtn.disabled = !nativeBridge?.runSync || !syncConfigured || !syncTokenReady || busy;
+    syncNowBtn.addEventListener('click', () => {
+      if (!nativeBridge?.runSync) return;
+      void (async () => {
+        busy = true;
+        setStatus('info', 'Syncing non-destructively (originals read-only) and logging SHA-256 checks...');
+        rerender();
+        try {
+          const res = await nativeBridge.runSync!(false);
+          lastSyncRun = res.run;
+          if (nativeBridge.listSyncLogs) {
+            const listed = await nativeBridge.listSyncLogs(14);
+            syncLogs = listed.logs;
+          }
+          setStatus(
+            res.run.summary.allOriginalsSha256Unchanged ? 'ok' : 'danger',
+            `Synced ${res.run.summary.uploaded} file(s); ${res.run.summary.originalsVerifiedUnchanged} originals verified unchanged; ${res.run.summary.blockedPii} PII blocked.`,
+          );
+        } catch (err) {
+          setStatus('danger', `Sync failed: ${err instanceof Error ? err.message : String(err)}`);
+        } finally {
+          busy = false;
+          rerender();
+        }
+      })();
+    });
+    runActions.append(dryRunBtn, syncNowBtn);
+    pane.appendChild(runActions);
+
+    const logCard = makeEl('div', 'lw-subcard');
+    logCard.appendChild(makeEl('strong', undefined, 'Daily Preservation Logs (outside watched folder, SHA-256 chained)'));
+    if (lastSyncRun) {
+      logCard.appendChild(
+        makeEl(
+          'p',
+          'lw-muted',
+          `Latest run ${lastSyncRun.dateUtc} (${lastSyncRun.dryRun ? 'dry-run' : 'live'}): ${lastSyncRun.summary.originalsVerifiedUnchanged} verified unchanged · ${lastSyncRun.summary.uploaded} uploaded · ${lastSyncRun.summary.blockedPii} PII blocked · chain ${lastSyncRun.entrySha256.slice(0, 12)}`,
+        ),
+      );
+    }
+    if (syncLogs.length === 0) {
+      logCard.appendChild(makeEl('p', 'lw-muted', 'No preservation logs recorded yet.'));
+    } else {
+      const list = makeEl('ul', 'lw-list');
+      for (const item of syncLogs) {
+        list.appendChild(
+          makeEl(
+            'li',
+            undefined,
+            `${item.dateUtc}: ${item.runCount} run(s), ${item.totalFilesVerified} file(s) verified, chain ${item.chainValid ? 'valid' : 'BROKEN'}, originals ${item.allOriginalsUnchanged ? '100% unchanged' : 'CHANGED'}`,
+          ),
+        );
+      }
+      logCard.appendChild(list);
+    }
+    pane.appendChild(logCard);
+
+    return pane;
+  };
+
   const rerender = (): void => {
     if (!container || typeof document === 'undefined') return;
     if (!activeCharacter || activeCharacter.slug !== 'legallas') {
@@ -1638,7 +2220,8 @@ export function createLegallasRoomWizardController(opts: {
     else if (activeStep === 2) body.appendChild(buildStepDeployAndHealth());
     else if (activeStep === 3) body.appendChild(buildStepPqAuthAndMfa());
     else if (activeStep === 4) body.appendChild(buildStepShareInvites());
-    else body.appendChild(buildStepTeardown());
+    else if (activeStep === 5) body.appendChild(buildStepTeardown());
+    else body.appendChild(buildStepFolderSync());
     container.appendChild(body);
     onStateChange?.(getState());
   };

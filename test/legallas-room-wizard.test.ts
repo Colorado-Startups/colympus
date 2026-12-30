@@ -783,13 +783,13 @@ test('wizard DOM controller walks full end-to-end flow with zero secrets leaked 
     assert.equal(wizard.getState().invitesList, null);
     assert.equal(wizard.getState().lastInviteCreated, null);
 
-    // State allowlist stays strictly 10 fields with zero secrets.
+    // State allowlist stays strictly 11 fields with zero secrets.
     const sanitized = sanitizePersistedState({
       schemaVersion: 1,
       activeSlug: 'legallas',
       RESEND_API_KEY: 'must-drop',
     } as unknown as Parameters<typeof sanitizePersistedState>[0]);
-    assert.equal(Object.keys(sanitized).length, 10);
+    assert.equal(Object.keys(sanitized).length, 11);
     assert.equal('RESEND_API_KEY' in sanitized, false);
 
     // Ensure capabilities/approve.json remains isolated and secret_get stays denied on main.

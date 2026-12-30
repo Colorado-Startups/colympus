@@ -37,7 +37,22 @@
     "character-kit:allow-pq-auth-fetch-authenticated",
     "character-kit:allow-pq-passkey-available",
     "character-kit:allow-pq-passkey-register",
+    "character-kit:allow-pq-passkey-authenticate",
     "allow-wire-hermes-config",
-    "allow-legallas-bundle-status"
+    "allow-legallas-bundle-status",
+    "allow-legallas-configure-pq-room",
+    "allow-legallas-pq-room-status",
+    "allow-legallas-clear-pq-room",
+    "allow-legallas-sync-pick-folder",
+    "allow-legallas-sync-configure",
+    "allow-legallas-sync-set-token",
+    "allow-legallas-sync-has-token",
+    "allow-legallas-sync-delete-token",
+    "allow-legallas-sync-migrate-token",
+    "allow-legallas-sync-status",
+    "allow-legallas-sync-run",
+    "allow-legallas-sync-list-logs",
+    "allow-detect-ai-clients",
+    "allow-wire-ai-client-config"
   ]
 }
