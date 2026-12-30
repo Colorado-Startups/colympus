@@ -235,9 +235,39 @@ test('ZeroGPU spec parity and unified 5-agent Space bundle pass character-kit va
     assert.equal(dryRun.ok, true);
     assert.equal(dryRun.licenceGate.ok, true);
     assert.deepEqual(dryRun.agents, ['magelin', 'vidionys', 'foloki', 'songstrider', 'vocalrie']);
+
+    // Negative governance gate checks: fail closed on non-bool strings, case variants, and unknown voice modes.
+    const gateCheckPy = `
+import json, sys
+sys.path.insert(0, ${JSON.stringify(tmp)})
+import app
+results = {
+    "vid_false_str": app.validate_agent_gates("vidionys", "false", "preset", False, False, False),
+    "vid_true": app.validate_agent_gates("vidionys", True, "preset", False, False, False),
+    "voc_CLONE": app.validate_agent_gates("vocalrie", False, "CLONE", False, False, False),
+    "voc_custom": app.validate_agent_gates("vocalrie", False, "custom", False, False, False),
+    "voc_str_bools": app.validate_agent_gates("vocalrie", False, "clone", "true", "true", "true"),
+    "voc_preset": app.validate_agent_gates("vocalrie", False, "preset", False, False, False),
+    "voc_clone_ok": app.validate_agent_gates("vocalrie", False, "clone", True, True, True),
+}
+print(json.dumps(results))
+`;
+    const gateRes = JSON.parse(execFileSync('python3', ['-c', gateCheckPy], { encoding: 'utf8' })) as Record<string, string | null>;
+    assert.ok(gateRes.vid_false_str, 'vidionys must reject non-bool string "false"');
+    assert.equal(gateRes.vid_true, null);
+    assert.ok(gateRes.voc_CLONE, 'vocalrie must reject case variant "CLONE"');
+    assert.ok(gateRes.voc_custom, 'vocalrie must reject unknown mode "custom"');
+    assert.ok(gateRes.voc_str_bools, 'vocalrie must reject non-bool consent strings');
+    assert.equal(gateRes.voc_preset, null);
+    assert.equal(gateRes.voc_clone_ok, null);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+
+  // Verify package_id normalization collapses consecutive punctuation like "foo-_bar".
+  const normFiles = buildUnifiedCreativeSpaceFiles({ spaceName: 'foo-_bar' });
+  const normValidated = validateSpaceBundle(normFiles);
+  assert.equal(normValidated.packageId, 'foo-bar');
 });
 
 test('evaluateHfOnboardingAccount handles Free (>30d), new (<30d), unverified email, and PRO accounts', () => {
@@ -520,10 +550,13 @@ test('Creative Terrace 2-step DOM flow drives Cloudflare proxy, HF free (>30d) d
     ]);
 
     // 2. New account (<30d) fails closed and shows PRO + Crusoe fallback guidance
+    //    Also test reconnect after eligible session when whoami throws clears stale eligibility.
+    let whoamiShouldThrow = false;
     const newAcctIpc = {
       hfConnect: async () => true,
-      hfWhoami: async () =>
-        makeWhoami({
+      hfWhoami: async () => {
+        if (whoamiShouldThrow) throw new Error('network timeout');
+        return makeWhoami({
           username: 'new-founder',
           eligibility: {
             eligible: false,
@@ -533,7 +566,8 @@ test('Creative Terrace 2-step DOM flow drives Cloudflare proxy, HF free (>30d) d
             accountAgeDays: 9,
             reasons: [{ kind: 'account-too-new', accountAgeDays: 9, requiredDays: 30 }],
           },
-        }),
+        });
+      },
     } as unknown as CharacterKitIpc;
 
     const newRoot = new FakeEl('section');
@@ -552,6 +586,65 @@ test('Creative Terrace 2-step DOM flow drives Cloudflare proxy, HF free (>30d) d
     assert.match(eligText, /\$9\/mo/);
     assert.match(eligText, /Automatic Recharge OFF/i);
     assert.match(eligText, /Advanced: Dedicated VM/);
+
+    // Verify editing Space name updates preview in-place and click deploys fresh name without firing change.
+    let redeployName = '';
+    let deployCreated: HfCreateSpaceRequest | null = null;
+    const freshDeployIpc = {
+      hfConnect: async () => true,
+      hfWhoami: async () => {
+        if (whoamiShouldThrow) throw new Error('network timeout');
+        return makeWhoami({});
+      },
+      hfCreateSpace: async (req: HfCreateSpaceRequest): Promise<HfCreatedSpace> => {
+        deployCreated = req;
+        redeployName = req.name;
+        return {
+          repoId: `founder-builder/${req.name}`,
+          url: `https://huggingface.co/spaces/founder-builder/${req.name}`,
+          private: true,
+          sdk: 'gradio',
+          hardware: 'zero-gpu',
+          alreadyExisted: false,
+        };
+      },
+      hfUploadSpace: async (req: HfUploadSpaceRequest): Promise<HfUploadedSpaceCommit> => ({
+        repoId: req.repoId,
+        revision: 'main',
+        commitOid: 'def4567890abc123',
+        commitUrl: `https://huggingface.co/spaces/${req.repoId}/commit/def4567890abc123`,
+        fileCount: req.files.length,
+        filePaths: req.files.map((f) => f.path),
+        totalBytes: 100,
+        dryRun: false,
+      }),
+    } as unknown as CharacterKitIpc;
+
+    const freshRoot = new FakeEl('section');
+    const freshCtrl = createCreativeTerraceController({
+      container: freshRoot as unknown as HTMLElement,
+      ipc: freshDeployIpc,
+    });
+    freshCtrl.render(magelin);
+    freshRoot.findById('ctGoStep2Btn')!.dispatch('click');
+    freshRoot.findById('ctHfConnectBtn')!.dispatch('click');
+    await flushAsync();
+    const spaceInput = freshRoot.findById('ctHfSpaceNameInput')!;
+    spaceInput.value = 'my-fresh-studio';
+    spaceInput.dispatch('input');
+    freshRoot.findById('ctHfDeployBtn')!.dispatch('click');
+    await flushAsync();
+    assert.ok(deployCreated);
+    assert.equal(redeployName, 'my-fresh-studio');
+
+    // Reconnect when whoami throws clears prior eligible state and disables deploy.
+    whoamiShouldThrow = true;
+    freshRoot.findById('ctHfConnectBtn')!.dispatch('click');
+    await flushAsync();
+    assert.equal(freshCtrl.getState().hfAssessment, null);
+    assert.equal(freshCtrl.getState().hfWhoami, null);
+    assert.equal(freshCtrl.getState().deployedSpace, null);
+    assert.equal(freshRoot.findById('ctHfDeployBtn')!.disabled, true);
 
     // 3. Vidionys Clause 5 gate works in DOM
     newController.render(vidionys);

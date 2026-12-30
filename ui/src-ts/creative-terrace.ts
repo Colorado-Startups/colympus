@@ -593,6 +593,15 @@ export function createCreativeTerraceController(
       makeEl('strong', undefined, step.title),
       makeEl('p', 'consent-copy', step.detail),
     );
+    if (!cfProxyBundleConfigured) {
+      pane.appendChild(
+        makeEl(
+          'p',
+          'consent-copy',
+          'No creative_proxy Worker bundle is loaded in this desktop build. Connect Cloudflare PKCE or paste an existing CLI-deployed HTTPS proxy URL below.',
+        ),
+      );
+    }
 
     const actions = makeEl('div', 'terrace-actions');
     const connectBtn = makeEl('button', 'btn btn-primary', 'Connect Cloudflare (PKCE)');
@@ -609,13 +618,17 @@ export function createCreativeTerraceController(
           const ok = await ipc.cfConnect();
           if (ok) {
             cfConnected = true;
+            cfAccounts = [];
+            selectedCfAccountId = '';
             cfAccounts = normalizeCfAccounts(await ipc.cfAccounts());
-            if (!selectedCfAccountId && cfAccounts[0]) {
+            if (cfAccounts[0]) {
               selectedCfAccountId = cfAccounts[0].id;
             }
             setStatus('ok', `Cloudflare connected (${cfAccounts.length} account(s) available). Tokens stay in native Rust memory.`);
           } else {
             cfConnected = false;
+            cfAccounts = [];
+            selectedCfAccountId = '';
             setStatus('warn', 'Cloudflare sign-in did not complete.');
           }
         } catch (err) {
@@ -679,42 +692,62 @@ export function createCreativeTerraceController(
     scriptInput.id = 'ctCfScriptInput';
     scriptInput.value = cfScriptName;
     scriptInput.placeholder = DEFAULT_CF_PROXY_SCRIPT_NAME;
-    scriptInput.addEventListener('input', () => {
-      cfScriptName = scriptInput.value.trim();
-    });
-    scriptInput.addEventListener('change', () => {
-      cfScriptName = scriptInput.value.trim();
-      rerender();
-    });
     scriptField.appendChild(scriptInput);
     pane.appendChild(scriptField);
-
-    let cfReqError = '';
-    let cfReqJson = '';
-    let cfDeployReq: ReturnType<typeof buildCfProxyDeployRequest> | null = null;
-    try {
-      cfDeployReq = buildCfProxyDeployRequest({
-        accountId: selectedCfAccountId || null,
-        scriptName: cfScriptName || DEFAULT_CF_PROXY_SCRIPT_NAME,
-        bundleKey: cfProxyBundleConfigured ? 'creative_proxy' : null,
-      });
-      cfReqJson = JSON.stringify(cfDeployReq, null, 2);
-    } catch (err) {
-      cfReqError = err instanceof Error ? err.message : String(err);
-    }
 
     const deployBtn = makeEl('button', 'btn btn-secondary', 'Deploy Worker Proxy (Wax Seal)');
     deployBtn.type = 'button';
     deployBtn.id = 'ctCfDeployProxyBtn';
-    deployBtn.disabled = !ipc || busy || !cfConnected || !cfProxyBundleConfigured || Boolean(cfReqError);
+
+    const planPre = makeEl('pre', 'code-snippet', '');
+    planPre.id = 'ctCfPlanPreview';
+
+    const syncCfPreview = (): void => {
+      try {
+        const cleanScript = validateWorkerScriptName(cfScriptName || DEFAULT_CF_PROXY_SCRIPT_NAME);
+        const req = buildCfProxyDeployRequest({
+          accountId: selectedCfAccountId || null,
+          scriptName: cleanScript,
+          bundleKey: cfProxyBundleConfigured ? 'creative_proxy' : null,
+        });
+        planPre.textContent = JSON.stringify(req, null, 2);
+        deployBtn.disabled = !ipc || busy || !cfConnected || !cfProxyBundleConfigured;
+      } catch (err) {
+        planPre.textContent = err instanceof Error ? err.message : String(err);
+        deployBtn.disabled = true;
+      }
+    };
+
+    scriptInput.addEventListener('input', () => {
+      cfScriptName = scriptInput.value.trim();
+      syncCfPreview();
+    });
+    scriptInput.addEventListener('change', () => {
+      cfScriptName = scriptInput.value.trim();
+      syncCfPreview();
+    });
+
     deployBtn.addEventListener('click', () => {
-      if (!ipc || !cfDeployReq) return;
+      if (!ipc || !cfConnected || !cfProxyBundleConfigured || busy) return;
+      let freshReq: ReturnType<typeof buildCfProxyDeployRequest>;
+      try {
+        const cleanScript = validateWorkerScriptName(cfScriptName || DEFAULT_CF_PROXY_SCRIPT_NAME);
+        freshReq = buildCfProxyDeployRequest({
+          accountId: selectedCfAccountId || null,
+          scriptName: cleanScript,
+          bundleKey: 'creative_proxy',
+        });
+      } catch (err) {
+        setStatus('warn', err instanceof Error ? err.message : String(err));
+        rerender();
+        return;
+      }
       void (async () => {
         busy = true;
         setStatus('info', 'Opening Wax Seal approval window for Cloudflare Worker proxy deploy...');
         rerender();
         try {
-          const result = await ipc.cfDeploy(cfDeployReq);
+          const result = await ipc.cfDeploy(freshReq);
           cfProxyUrl = result.workerUrl;
           cfProxyUrlInputVal = result.workerUrl;
           onProxyUrlReady?.(result.workerUrl);
@@ -727,6 +760,7 @@ export function createCreativeTerraceController(
         }
       })();
     });
+    syncCfPreview();
 
     const nextBtn = makeEl('button', 'btn btn-ghost', 'Next: Step 2 ZeroGPU Space');
     nextBtn.type = 'button';
@@ -774,8 +808,6 @@ export function createCreativeTerraceController(
       pane.appendChild(makeEl('p', 'terrace-status', `Active proxy: ${cfProxyUrl}`));
     }
 
-    const planPre = makeEl('pre', 'code-snippet', cfReqError || cfReqJson);
-    planPre.id = 'ctCfPlanPreview';
     pane.appendChild(planPre);
 
     return pane;
@@ -805,6 +837,13 @@ export function createCreativeTerraceController(
         rerender();
         try {
           const ok = await ipc.hfConnect();
+          // Clear any prior account's eligibility/state before refreshing whoami so a failed check fails closed.
+          hfWhoami = null;
+          hfAssessment = null;
+          hfGatedChecks = [];
+          hfOrganization = '';
+          deployedSpace = null;
+          uploadedCommit = null;
           if (ok) {
             hfConnected = true;
             await refreshWhoami();
@@ -958,13 +997,6 @@ export function createCreativeTerraceController(
     nameInput.id = 'ctHfSpaceNameInput';
     nameInput.value = hfSpaceName;
     nameInput.placeholder = UNIFIED_CREATIVE_SPACE_DEFAULT_NAME;
-    nameInput.addEventListener('input', () => {
-      hfSpaceName = nameInput.value.trim();
-    });
-    nameInput.addEventListener('change', () => {
-      hfSpaceName = nameInput.value.trim();
-      rerender();
-    });
     nameField.appendChild(nameInput);
     cfgGrid.appendChild(nameField);
 
@@ -1017,46 +1049,76 @@ export function createCreativeTerraceController(
     toggleRow.append(privLbl, mcpLbl);
     pane.appendChild(toggleRow);
 
-    let spaceNameError = '';
-    let cleanSpaceName = UNIFIED_CREATIVE_SPACE_DEFAULT_NAME;
-    let bundleFilePaths: string[] = [];
-    try {
-      cleanSpaceName = validateSpaceName(hfSpaceName || UNIFIED_CREATIVE_SPACE_DEFAULT_NAME);
-      const previewFiles = buildUnifiedCreativeSpaceFiles({
-        spaceName: cleanSpaceName,
-        title: UNIFIED_CREATIVE_SPACE_TITLE,
-        privateSpace: hfPrivate,
-        mcpServer: hfMcpServer,
-      });
-      bundleFilePaths = previewFiles.map((f) => f.path);
-    } catch (err) {
-      spaceNameError = err instanceof Error ? err.message : String(err);
-    }
-
     const deployBtn = makeEl('button', 'btn btn-primary', 'Deploy Unified ZeroGPU Space (Wax Seal)');
     deployBtn.type = 'button';
     deployBtn.id = 'ctHfDeployBtn';
-    const canDeploy = Boolean(
-      ipc &&
-        !busy &&
-        hfConnected &&
-        hfAssessment?.eligible &&
-        !spaceNameError,
-    );
-    deployBtn.disabled = !canDeploy;
+
+    const planPre = makeEl('pre', 'code-snippet', '');
+    planPre.id = 'ctHfPlanPreview';
+
+    const syncHfPreview = (): void => {
+      try {
+        const cleanSpaceName = validateSpaceName(hfSpaceName || UNIFIED_CREATIVE_SPACE_DEFAULT_NAME);
+        const previewFiles = buildUnifiedCreativeSpaceFiles({
+          spaceName: cleanSpaceName,
+          title: UNIFIED_CREATIVE_SPACE_TITLE,
+          privateSpace: hfPrivate,
+          mcpServer: hfMcpServer,
+        });
+        planPre.textContent = JSON.stringify(
+          {
+            space: hfOrganization ? `${hfOrganization}/${cleanSpaceName}` : cleanSpaceName,
+            sdk: CREATIVE_ZEROGPU_SPEC.sdk,
+            sdk_version: CREATIVE_ZEROGPU_SPEC.sdkVersion,
+            hardware: CREATIVE_ZEROGPU_SPEC.hardware,
+            private: hfPrivate,
+            mcp_server: hfMcpServer,
+            idle_usd_per_month: 0,
+            agents: CREATIVE_STUDIO_AGENTS.map((a) => a.slug),
+            files: previewFiles.map((f) => f.path),
+            credential_custody: 'Native OS Keychain PKCE OAuth (zero tokens in WebView JS)',
+          },
+          null,
+          2,
+        );
+        deployBtn.disabled = !ipc || busy || !hfConnected || !hfAssessment?.eligible;
+      } catch (err) {
+        planPre.textContent = err instanceof Error ? err.message : String(err);
+        deployBtn.disabled = true;
+      }
+    };
+
+    nameInput.addEventListener('input', () => {
+      hfSpaceName = nameInput.value.trim();
+      syncHfPreview();
+    });
+    nameInput.addEventListener('change', () => {
+      hfSpaceName = nameInput.value.trim();
+      syncHfPreview();
+    });
+
     deployBtn.addEventListener('click', () => {
-      if (!ipc || !canDeploy) return;
+      if (!ipc || busy || !hfConnected || !hfAssessment?.eligible) return;
+      let cleanSpaceName: string;
+      let createReq: ReturnType<typeof buildHfCreateSpaceRequest>;
+      try {
+        cleanSpaceName = validateSpaceName(hfSpaceName || UNIFIED_CREATIVE_SPACE_DEFAULT_NAME);
+        createReq = buildHfCreateSpaceRequest({
+          spaceName: cleanSpaceName,
+          organization: hfOrganization || null,
+          privateSpace: hfPrivate,
+          hardware: 'zero-gpu',
+        });
+      } catch (err) {
+        setStatus('warn', err instanceof Error ? err.message : String(err));
+        rerender();
+        return;
+      }
       void (async () => {
         busy = true;
         setStatus('info', 'Opening Wax Seal approval window to create your private ZeroGPU Space...');
         rerender();
         try {
-          const createReq = buildHfCreateSpaceRequest({
-            spaceName: cleanSpaceName,
-            organization: hfOrganization || null,
-            privateSpace: hfPrivate,
-            hardware: 'zero-gpu',
-          });
           const created = await ipc.hfCreateSpace(createReq);
           deployedSpace = created;
           setStatus('info', `Space ${created.repoId} ready. Opening Wax Seal approval to upload 5-agent runtime...`);
@@ -1083,6 +1145,7 @@ export function createCreativeTerraceController(
         }
       })();
     });
+    syncHfPreview();
     pane.appendChild(deployBtn);
 
     if (deployedSpace) {
@@ -1103,27 +1166,6 @@ export function createCreativeTerraceController(
       pane.appendChild(resultBox);
     }
 
-    const planPre = makeEl(
-      'pre',
-      'code-snippet',
-      spaceNameError || JSON.stringify(
-        {
-          space: hfOrganization ? `${hfOrganization}/${cleanSpaceName}` : cleanSpaceName,
-          sdk: CREATIVE_ZEROGPU_SPEC.sdk,
-          sdk_version: CREATIVE_ZEROGPU_SPEC.sdkVersion,
-          hardware: CREATIVE_ZEROGPU_SPEC.hardware,
-          private: hfPrivate,
-          mcp_server: hfMcpServer,
-          idle_usd_per_month: 0,
-          agents: CREATIVE_STUDIO_AGENTS.map((a) => a.slug),
-          files: bundleFilePaths,
-          credential_custody: 'Native OS Keychain PKCE OAuth (zero tokens in WebView JS)',
-        },
-        null,
-        2,
-      ),
-    );
-    planPre.id = 'ctHfPlanPreview';
     pane.appendChild(planPre);
 
     return pane;

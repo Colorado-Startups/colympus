@@ -496,18 +496,18 @@ def redact_secrets(text: str) -> str:
 
 def validate_agent_gates(
     agent_slug: str,
-    clause5_ack: bool,
-    voice_mode: str,
-    consent_age18: bool,
-    consent_recorded: bool,
-    consent_labelled: bool,
+    clause5_ack: Any,
+    voice_mode: Any,
+    consent_age18: Any,
+    consent_recorded: Any,
+    consent_labelled: Any,
 ) -> Optional[str]:
     if agent_slug not in AGENTS:
         return f"Unknown Creative Hero Agent: {agent_slug}"
-    if agent_slug == "vidionys" and not clause5_ack:
+    if agent_slug == "vidionys" and clause5_ack is not True:
         return "Vidionys Clause 5 AI disclosure checkbox is required before running LTX-2.5."
-    if agent_slug == "vocalrie" and voice_mode == "clone":
-        if not (consent_age18 and consent_recorded and consent_labelled):
+    if agent_slug == "vocalrie" and str(voice_mode or "").strip().lower() != "preset":
+        if not (consent_age18 is True and consent_recorded is True and consent_labelled is True):
             return "Vocalrie voice cloning requires all 3 Decision 30 consent gates."
     return None
 
@@ -606,7 +606,8 @@ if __name__ == "__main__":
 export function buildUnifiedCreativeSpaceFiles(opts: BuildUnifiedSpaceOptions = {}): SpaceBundleFile[] {
   const packageId = validateSpaceName(opts.spaceName ?? UNIFIED_CREATIVE_SPACE_DEFAULT_NAME)
     .toLowerCase()
-    .replace(/[_.]+/g, '-');
+    .replace(/[_.-]+/g, '-')
+    .replace(/^-+|-+$/g, '') || UNIFIED_CREATIVE_SPACE_DEFAULT_NAME;
   const title = sanitizeYamlLine(opts.title ?? UNIFIED_CREATIVE_SPACE_TITLE, UNIFIED_CREATIVE_SPACE_TITLE);
   const isPrivate = opts.privateSpace !== false;
   const mcpServer = opts.mcpServer !== false;
