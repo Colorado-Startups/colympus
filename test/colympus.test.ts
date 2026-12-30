@@ -5087,3 +5087,659 @@ test('Direct Desk transcript export records per-turn provenance and never mislab
     }
   }
 });
+
+test('roster siteQuests validates against CK-2 site-quests.schema.json and stays synced with all 32 sampleQuests', async () => {
+  const { SITE_QUEST_CATALOG, SITE_QUEST_SCHEMA_ID, validateSiteQuestCatalog } = await import('../roster/index.ts');
+  const { buildColympusSiteQuestCatalog, toSiteQuestId } = await import('../ui/src-ts/quests.ts');
+
+  const schemaPath = join(
+    ROOT,
+    'node_modules',
+    '@colorado-startups',
+    'character-kit',
+    'packages',
+    'game',
+    'site-quests.schema.json',
+  );
+  const schema = JSON.parse(readFileSync(schemaPath, 'utf8')) as {
+    $schema: string;
+    additionalProperties: boolean;
+    properties: {
+      schema: { const: string };
+      version: { const: number };
+      storageKey: { pattern: string };
+      quests: {
+        minItems: number;
+        maxItems: number;
+        items: {
+          properties: {
+            id: { pattern: string };
+            title: { pattern: string };
+            description: { pattern: string };
+            category: { pattern: string };
+            keeper: { pattern: string };
+            keeperSlug: { pattern: string };
+            href: { pattern: string };
+            anchor: { pattern: string };
+            verification: { enum: string[] };
+            evidenceIssuers: { minItems: number; maxItems: number; items: { pattern: string } };
+          };
+        };
+      };
+    };
+  };
+
+  assert.equal(schema.$schema, 'https://json-schema.org/draft/2020-12/schema');
+  assert.equal(schema.additionalProperties, false);
+  assert.equal(ROSTER_MANIFEST.siteQuestSchema, SITE_QUEST_SCHEMA_ID);
+  assert.equal(ROSTER_MANIFEST.siteQuests.schema, schema.properties.schema.const);
+  assert.equal(ROSTER_MANIFEST.siteQuests.version, schema.properties.version.const);
+
+  const storageKeyRe = new RegExp(schema.properties.storageKey.pattern);
+  assert.equal(storageKeyRe.test(ROSTER_MANIFEST.siteQuests.storageKey ?? ''), true);
+
+  const validated = validateSiteQuestCatalog(ROSTER_MANIFEST.siteQuests);
+  assert.equal(validated.ok, true, validated.errors.join('; '));
+  assert.equal(SITE_QUEST_CATALOG.quests.length, 32);
+
+  const itemProps = schema.properties.quests.items.properties;
+  const idRe = new RegExp(itemProps.id.pattern);
+  const nonBlankRe = new RegExp(itemProps.title.pattern);
+  const catRe = new RegExp(itemProps.category.pattern);
+  const slugRe = new RegExp(itemProps.keeperSlug.pattern);
+  const hrefRe = new RegExp(itemProps.href.pattern);
+  const anchorRe = new RegExp(itemProps.anchor.pattern);
+  const issuerRe = new RegExp(itemProps.evidenceIssuers.items.pattern);
+
+  for (const sq of SITE_QUEST_CATALOG.quests) {
+    assert.equal(idRe.test(sq.id), true, `invalid id: ${sq.id}`);
+    assert.equal(nonBlankRe.test(sq.title), true, `invalid title: ${sq.title}`);
+    assert.equal(nonBlankRe.test(sq.description), true, `invalid description: ${sq.description}`);
+    assert.equal(catRe.test(sq.category), true, `invalid category: ${sq.category}`);
+    assert.equal(nonBlankRe.test(sq.keeper), true, `invalid keeper: ${sq.keeper}`);
+    assert.equal(slugRe.test(sq.keeperSlug ?? ''), true, `invalid keeperSlug: ${sq.keeperSlug}`);
+    assert.equal(hrefRe.test(sq.href), true, `invalid href: ${sq.href}`);
+    assert.equal(anchorRe.test(sq.anchor ?? ''), true, `invalid anchor: ${sq.anchor}`);
+    assert.equal(sq.verification, 'signed_evidence');
+    assert.equal(itemProps.verification.enum.includes(sq.verification), true);
+    assert.equal(sq.guestSyncable, false);
+    assert.ok(sq.evidenceIssuers && sq.evidenceIssuers.length >= itemProps.evidenceIssuers.minItems);
+    assert.ok(sq.evidenceIssuers.length <= itemProps.evidenceIssuers.maxItems);
+    for (const issuer of sq.evidenceIssuers) {
+      assert.equal(issuerRe.test(issuer), true, `invalid issuer: ${issuer}`);
+    }
+  }
+
+  // Exact 1-to-1 parity with all 15 characters' sampleQuests.
+  for (const character of CHARACTERS) {
+    for (const q of character.sampleQuests) {
+      const sq = SITE_QUEST_CATALOG.getQuest(toSiteQuestId(q.id));
+      assert.ok(sq, `missing siteQuest for ${q.id}`);
+      assert.equal(sq.title, q.title);
+      assert.equal(sq.xp, q.xp);
+      assert.equal(sq.keeperSlug, character.slug);
+      assert.equal(sq.category, q.trigger);
+      const issuers = new Set(sq.evidenceIssuers ?? []);
+      assert.equal(issuers.has(`${character.slug}.coloradostartups.org`), true);
+      assert.equal(issuers.has('coloradostartups.org'), true);
+    }
+  }
+
+  // Drift, malformed, missing siteQuestSchema/evidenceIssuers, and prototype-polluting manifests fail closed.
+  const built = buildColympusSiteQuestCatalog(ROSTER_MANIFEST);
+  assert.equal(built.quests.length, 32);
+
+  const driftedXp = {
+    ...ROSTER_MANIFEST,
+    siteQuests: {
+      ...ROSTER_MANIFEST.siteQuests,
+      quests: ROSTER_MANIFEST.siteQuests.quests.map((q, idx) =>
+        idx === 0 ? { ...q, xp: (q.xp ?? 0) + 1 } : q,
+      ),
+    },
+  };
+  assert.throws(() => buildColympusSiteQuestCatalog(driftedXp), TypeError);
+
+  const missingSchema = {
+    ...ROSTER_MANIFEST,
+    siteQuestSchema: undefined,
+  };
+  assert.throws(() => buildColympusSiteQuestCatalog(missingSchema), TypeError);
+
+  const missingIssuers = {
+    ...ROSTER_MANIFEST,
+    siteQuests: {
+      ...ROSTER_MANIFEST.siteQuests,
+      quests: ROSTER_MANIFEST.siteQuests.quests.map((q, idx) => {
+        if (idx !== 0) return q;
+        const { evidenceIssuers: _omit, ...rest } = q;
+        return rest;
+      }),
+    },
+  };
+  assert.throws(() => buildColympusSiteQuestCatalog(missingIssuers), TypeError);
+
+  const driftedCategory = {
+    ...ROSTER_MANIFEST,
+    siteQuests: {
+      ...ROSTER_MANIFEST.siteQuests,
+      quests: ROSTER_MANIFEST.siteQuests.quests.map((q, idx) =>
+        idx === 0 ? { ...q, category: 'room_act' } : q,
+      ),
+    },
+  };
+  assert.throws(() => buildColympusSiteQuestCatalog(driftedCategory), TypeError);
+
+  const badSchema = {
+    ...ROSTER_MANIFEST,
+    siteQuestSchema: 'wrong/v1',
+  };
+  assert.throws(() => buildColympusSiteQuestCatalog(badSchema), TypeError);
+
+  const protoPolluted = {
+    ...ROSTER_MANIFEST,
+    siteQuests: JSON.parse('{"__proto__":{"polluted":true},"schema":"colorado-startups.site-quests/v1","version":1,"quests":[]}'),
+  };
+  assert.throws(() => buildColympusSiteQuestCatalog(protoPolluted), TypeError);
+});
+
+test('isVerifiedQuestEvidence accepts CK-2 signed-evidence receipts and rejects forged, raw, blocked, and oversized strings', async () => {
+  const { SITE_QUEST_CATALOG } = await import('../roster/index.ts');
+  const { isVerifiedQuestEvidence, MAX_QUEST_EVIDENCE_LEN } = await import('../ui/src-ts/quests.ts');
+
+  const validReceipt = 'signed-evidence:ml-dsa-65:assistwen_q1:hero-k1:0123456789abcdef@assistwen.coloradostartups.org';
+  const validCrossHeroReceipt = 'signed-evidence:ml-dsa-65:calendriel_q2:hero-k2:abcdef0123456789@assistwen.coloradostartups.org';
+  const validSiteReceipt = 'signed-evidence:ml-dsa-65:legallas_act_c:site-k1:deadbeefcafebabe@coloradostartups.org';
+
+  // Accepted prefixes (existing + CK-2 signed-evidence receipt).
+  assert.equal(isVerifiedQuestEvidence('live-desk:assistwen:ollama_local:llama3.2'), true);
+  assert.equal(isVerifiedQuestEvidence('live-handoff:assistwen->calendriel:handoff-1'), true);
+  assert.equal(isVerifiedQuestEvidence('live-room:legallas:act-c:wing-raise:https://legallas.coloradostartups.workers.dev'), true);
+  assert.equal(isVerifiedQuestEvidence(validReceipt), true);
+  assert.equal(isVerifiedQuestEvidence(validReceipt, SITE_QUEST_CATALOG), true);
+  assert.equal(isVerifiedQuestEvidence(validCrossHeroReceipt, SITE_QUEST_CATALOG), true);
+  assert.equal(isVerifiedQuestEvidence(validSiteReceipt, SITE_QUEST_CATALOG), true);
+
+  // Rejected strings.
+  const rejected: Array<[string, string, boolean]> = [
+    ['sample click', 'sample:fake-click', false],
+    ['signed sample issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@sample', false],
+    ['signed sample prefix issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@sample:hero', false],
+    ['signed unsigned prefix', 'signed-evidence:unsigned:assistwen_q1:k1:0123456789abcdef@assistwen.coloradostartups.org', false],
+    ['signed ed25519 prefix', 'signed-evidence:ed25519:assistwen_q1:k1:0123456789abcdef@assistwen.coloradostartups.org', false],
+    ['raw v2 unverified token', 'v2.k1.eyJ0eXAiOiJzaXRlX3F1ZXN0X2V2aWRlbmNlL3YxIn0.AAAA', false],
+    ['hyphenated quest id in receipt', 'signed-evidence:ml-dsa-65:assistwen-q1:k1:0123456789abcdef@assistwen.coloradostartups.org', false],
+    ['short digest', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:01234567@assistwen.coloradostartups.org', false],
+    ['non-hex digest', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:zzzzzzzzzzzzzzzz@assistwen.coloradostartups.org', false],
+    ['blocked example.com issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@example.com', false],
+    ['blocked PRC issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@api.deepseek.com', false],
+    ['blocked loopback ipv4 issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@127.0.0.1', false],
+    ['blocked localhost issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@localhost', false],
+    ['colon localhost:8080 issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@localhost:8080', false],
+    ['colon nested localhost issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@local:localhost:3000', false],
+    ['colon example.com:443 issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@example.com:443', false],
+    ['colon trailing-dot example.com.:443 issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@example.com.:443', false],
+    ['colon .example issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@foo.example:443', false],
+    ['colon .local issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@foo.local:8080', false],
+    ['colon .internal issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@foo.internal:443', false],
+    ['colon loopback ip issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@a:127.0.0.1:443', false],
+    ['colon private ip issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@a:10.0.0.1:443', false],
+    ['colon metadata ip issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@a:169.254.169.254:80', false],
+    ['colon PRC issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@a:qwen.ai:1', false],
+    ['colon sample segment issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@hero:sample:fake', false],
+    ['empty colon segment issuer', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@a::b', false],
+    ['unauthorized issuer for catalog quest', 'signed-evidence:ml-dsa-65:assistwen_q1:k1:0123456789abcdef@perkules.coloradostartups.org', true],
+    ['unknown quest in catalog', 'signed-evidence:ml-dsa-65:unknown_q9:k1:0123456789abcdef@coloradostartups.org', true],
+    ['oversized receipt', `signed-evidence:ml-dsa-65:assistwen_q1:${'k'.repeat(64)}:0123456789abcdef@${'a'.repeat(80)}.coloradostartups.org`, true],
+  ];
+
+  for (const [label, candidate, withCatalog] of rejected) {
+    if (label === 'oversized receipt') {
+      assert.ok(candidate.length > MAX_QUEST_EVIDENCE_LEN);
+    }
+    assert.equal(
+      isVerifiedQuestEvidence(candidate, withCatalog ? SITE_QUEST_CATALOG : undefined),
+      false,
+      `expected rejection for ${label}`,
+    );
+  }
+});
+
+test('recordSignedQuestEvidence verifies ML-DSA-65 cross-Hero tokens end-to-end and rejects tampering or Sample Mode', async () => {
+  const {
+    generateQuestEvidenceKeyPair,
+    isMlDsa65Supported,
+    signQuestEvidence,
+  } = await import('@colorado-startups/character-kit/game/site-quests');
+  const {
+    createColympusQuestController,
+    DEFAULT_COLYMPUS_EVIDENCE_AUDIENCE,
+    MAX_QUEST_EVIDENCE_LEN,
+    renderXpBadge,
+  } = await import('../ui/src-ts/quests.ts');
+
+  assert.equal(isMlDsa65Supported(), true, 'Node >= 26 must support WebCrypto ML-DSA-65');
+
+  const now = 1_800_000_000;
+  const heroPair = await generateQuestEvidenceKeyPair(true);
+  const sitePair = await generateQuestEvidenceKeyPair(true);
+  const wrongPair = await generateQuestEvidenceKeyPair(true);
+
+  const keyring = [
+    { kid: 'assistwen-k1', publicKey: heroPair.publicKey, issuers: ['assistwen.coloradostartups.org'] },
+    { kid: 'site-k1', publicKey: sitePair.publicKey, issuers: ['coloradostartups.org'] },
+  ];
+
+  const badge = new FakeElement('span');
+  const controller = createColympusQuestController({
+    manifest: ROSTER_MANIFEST,
+    onProgressChange: (_persisted, snap) => {
+      renderXpBadge(badge as unknown as HTMLElement, snap);
+    },
+  });
+
+  // 1. Valid Hero issuer token awards assistwen-q1 (+120 XP -> 970 XP).
+  const deskToken = await signQuestEvidence(
+    {
+      quest_id: 'assistwen_q1',
+      sub: 'founder-1',
+      iss: 'assistwen.coloradostartups.org',
+      aud: DEFAULT_COLYMPUS_EVIDENCE_AUDIENCE,
+      evidence: 'live_desk:inbox_triaged',
+    },
+    { kid: 'assistwen-k1', privateKey: heroPair.privateKey },
+    { nowSeconds: now, ttlSeconds: 300, catalog: controller.siteQuestCatalog },
+  );
+
+  // Sample Mode & Demo Mode & missing IPC & locked desk rejections award 0 XP.
+  const sampleRes = await controller.recordSignedQuestEvidence({
+    token: deskToken,
+    keyring,
+    mode: 'sample',
+    isUnlocked: true,
+    hasLiveIpc: true,
+    nowSeconds: now + 5,
+  });
+  assert.equal(sampleRes.awarded, false);
+  assert.equal(sampleRes.verified, false);
+  assert.equal(sampleRes.verificationCode, 'SAMPLE_MODE');
+
+  controller.setDemoMode(true);
+  const demoRes = await controller.recordSignedQuestEvidence({
+    token: deskToken,
+    keyring,
+    mode: 'live',
+    isUnlocked: true,
+    hasLiveIpc: true,
+    nowSeconds: now + 5,
+  });
+  assert.equal(demoRes.awarded, false);
+  assert.equal(demoRes.verificationCode, 'DEMO_MODE');
+  controller.setDemoMode(false);
+
+  const noIpcRes = await controller.recordSignedQuestEvidence({
+    token: deskToken,
+    keyring,
+    mode: 'live',
+    isUnlocked: true,
+    hasLiveIpc: false,
+    nowSeconds: now + 5,
+  });
+  assert.equal(noIpcRes.awarded, false);
+  assert.equal(noIpcRes.verificationCode, 'NO_IPC');
+
+  const lockedBoolRes = await controller.recordSignedQuestEvidence({
+    token: deskToken,
+    keyring,
+    mode: 'live',
+    isUnlocked: false,
+    hasLiveIpc: true,
+    nowSeconds: now + 5,
+  });
+  assert.equal(lockedBoolRes.awarded, false);
+  assert.equal(lockedBoolRes.verificationCode, 'LOCKED');
+
+  const lockedFnRes = await controller.recordSignedQuestEvidence({
+    token: deskToken,
+    keyring,
+    mode: 'live',
+    isUnlocked: (slug) => slug !== 'assistwen',
+    hasLiveIpc: true,
+    nowSeconds: now + 5,
+  });
+  assert.equal(lockedFnRes.awarded, false);
+  assert.equal(lockedFnRes.verificationCode, 'LOCKED');
+
+  // Cryptographic failure rejections.
+  const parts = deskToken.split('.');
+  const tamperedPayload = Buffer.from(
+    JSON.stringify({ typ: 'site_quest_evidence/v1', quest_id: 'webseidon_q1' }),
+    'utf8',
+  ).toString('base64url');
+  const tamperedPayloadToken = `${parts[0]}.${parts[1]}.${tamperedPayload}.${parts[3]}`;
+  assert.equal(
+    (await controller.recordSignedQuestEvidence({
+      token: tamperedPayloadToken,
+      keyring,
+      mode: 'live',
+      isUnlocked: true,
+      hasLiveIpc: true,
+      nowSeconds: now + 5,
+    })).verificationCode,
+    'INVALID_SIGNATURE',
+  );
+
+  const tamperedSigBytes = Buffer.from(parts[3]!, 'base64url');
+  tamperedSigBytes[0] = (tamperedSigBytes[0] ?? 0) ^ 0xff;
+  const tamperedSigToken = `${parts[0]}.${parts[1]}.${parts[2]}.${tamperedSigBytes.toString('base64url')}`;
+  assert.equal(
+    (await controller.recordSignedQuestEvidence({
+      token: tamperedSigToken,
+      keyring,
+      mode: 'live',
+      isUnlocked: true,
+      hasLiveIpc: true,
+      nowSeconds: now + 5,
+    })).verificationCode,
+    'INVALID_SIGNATURE',
+  );
+
+  assert.equal(
+    (await controller.recordSignedQuestEvidence({
+      token: deskToken,
+      keyring: [{ kid: 'assistwen-k1', publicKey: wrongPair.publicKey }],
+      mode: 'live',
+      isUnlocked: true,
+      hasLiveIpc: true,
+      nowSeconds: now + 5,
+    })).verificationCode,
+    'INVALID_SIGNATURE',
+  );
+
+  assert.equal(
+    (await controller.recordSignedQuestEvidence({
+      token: deskToken,
+      keyring: [{ kid: 'other-kid', publicKey: heroPair.publicKey }],
+      mode: 'live',
+      isUnlocked: true,
+      hasLiveIpc: true,
+      nowSeconds: now + 5,
+    })).verificationCode,
+    'UNKNOWN_KID',
+  );
+
+  assert.equal(
+    (await controller.recordSignedQuestEvidence({
+      token: deskToken,
+      keyring,
+      mode: 'live',
+      isUnlocked: true,
+      hasLiveIpc: true,
+      nowSeconds: now + 400,
+    })).verificationCode,
+    'TOKEN_EXPIRED',
+  );
+
+  assert.equal(
+    (await controller.recordSignedQuestEvidence({
+      token: deskToken,
+      keyring,
+      mode: 'live',
+      isUnlocked: true,
+      hasLiveIpc: true,
+      nowSeconds: now - 120,
+    })).verificationCode,
+    'TOKEN_FROM_FUTURE',
+  );
+
+  assert.equal(
+    (await controller.recordSignedQuestEvidence({
+      token: deskToken,
+      keyring,
+      mode: 'live',
+      isUnlocked: true,
+      hasLiveIpc: true,
+      expectedAud: 'other-app',
+      nowSeconds: now + 5,
+    })).verificationCode,
+    'AUDIENCE_MISMATCH',
+  );
+
+  const unauthorizedIssuerToken = await signQuestEvidence(
+    {
+      quest_id: 'assistwen_q1',
+      sub: 'founder-1',
+      iss: 'perkules.coloradostartups.org',
+      aud: DEFAULT_COLYMPUS_EVIDENCE_AUDIENCE,
+      evidence: 'wrong_issuer',
+    },
+    { kid: 'perkules-k1', privateKey: wrongPair.privateKey },
+    { nowSeconds: now, ttlSeconds: 300 },
+  );
+  assert.equal(
+    (await controller.recordSignedQuestEvidence({
+      token: unauthorizedIssuerToken,
+      keyring: [{ kid: 'perkules-k1', publicKey: wrongPair.publicKey }],
+      mode: 'live',
+      isUnlocked: true,
+      hasLiveIpc: true,
+      nowSeconds: now + 5,
+    })).verificationCode,
+    'UNAUTHORIZED_ISSUER',
+  );
+
+  // Mid-flight Demo Mode toggle race guard during async verification.
+  const origVerify = globalThis.crypto.subtle.verify.bind(globalThis.crypto.subtle);
+  globalThis.crypto.subtle.verify = async (...args) => {
+    const ok = await origVerify(...args);
+    controller.setDemoMode(true);
+    return ok;
+  };
+  try {
+    const raceRes = await controller.recordSignedQuestEvidence({
+      token: deskToken,
+      keyring,
+      mode: 'live',
+      isUnlocked: true,
+      hasLiveIpc: true,
+      nowSeconds: now + 5,
+    });
+    assert.equal(raceRes.awarded, false);
+    assert.equal(raceRes.verificationCode, 'DEMO_MODE');
+  } finally {
+    globalThis.crypto.subtle.verify = origVerify;
+    controller.setDemoMode(false);
+  }
+
+  assert.equal(controller.snapshot().earnedXp, 0);
+
+  // Accepted Hero issuer token (with hyphenated expectedQuestId normalization) awards XP and stores compact receipt <= 160 chars.
+  const acceptedDesk = await controller.recordSignedQuestEvidence({
+    token: deskToken,
+    keyring,
+    mode: 'live',
+    expectedQuestId: 'assistwen-q1',
+    isUnlocked: (slug) => slug === 'assistwen',
+    hasLiveIpc: true,
+    nowSeconds: now + 5,
+  });
+  assert.equal(acceptedDesk.verified, true);
+  assert.equal(acceptedDesk.awarded, true);
+  assert.equal(acceptedDesk.questId, 'assistwen-q1');
+  assert.equal(acceptedDesk.xpDelta, 120);
+  assert.equal(acceptedDesk.issuer, 'assistwen.coloradostartups.org');
+  assert.equal(acceptedDesk.kid, 'assistwen-k1');
+  assert.equal(badge.textContent, '970 XP · Level 2 · 1/32 Quests');
+  const persistedReceipt = controller.toPersisted().completed['assistwen-q1']?.evidence ?? '';
+  assert.ok(persistedReceipt.startsWith('signed-evidence:ml-dsa-65:assistwen_q1:assistwen-k1:'));
+  assert.ok(persistedReceipt.endsWith('@assistwen.coloradostartups.org'));
+  assert.ok(persistedReceipt.length <= MAX_QUEST_EVIDENCE_LEN);
+
+  // Idempotent repeat call.
+  const repeatDesk = await controller.recordSignedQuestEvidence({
+    token: deskToken,
+    keyring,
+    mode: 'live',
+    isUnlocked: true,
+    hasLiveIpc: true,
+    nowSeconds: now + 5,
+  });
+  assert.equal(repeatDesk.verified, true);
+  assert.equal(repeatDesk.awarded, false);
+  assert.equal(repeatDesk.xpDelta, 0);
+
+  // 2. Cross-Hero handoff partner issuer (assistwen -> calendriel_q2, +95 XP -> 1065 XP, Level 3).
+  const crossHeroToken = await signQuestEvidence(
+    {
+      quest_id: 'calendriel_q2',
+      sub: 'founder-1',
+      iss: 'assistwen.coloradostartups.org',
+      aud: DEFAULT_COLYMPUS_EVIDENCE_AUDIENCE,
+      evidence: 'handoff:assistwen->calendriel:h-101',
+    },
+    { kid: 'assistwen-k1', privateKey: heroPair.privateKey },
+    { nowSeconds: now, ttlSeconds: 300, catalog: controller.siteQuestCatalog },
+  );
+  const crossHeroRes = await controller.recordSignedQuestEvidence({
+    token: crossHeroToken,
+    keyring,
+    mode: 'live',
+    isUnlocked: true,
+    hasLiveIpc: true,
+    nowSeconds: now + 5,
+  });
+  assert.equal(crossHeroRes.verified, true);
+  assert.equal(crossHeroRes.awarded, true);
+  assert.equal(crossHeroRes.questId, 'calendriel-q2');
+  assert.equal(crossHeroRes.xpDelta, 95);
+  assert.equal(badge.textContent, '1065 XP · Level 3 · 2/32 Quests');
+
+  // 3. Site issuer token with DualVerifyKeyring ({ mlDsa65Keys }) shape (legallas_act_c, +150 XP -> 1215 XP).
+  const siteToken = await signQuestEvidence(
+    {
+      quest_id: 'legallas_act_c',
+      sub: 'founder-1',
+      iss: 'coloradostartups.org',
+      aud: ['colympus', 'coloradostartups.org'],
+      evidence: 'atelier:wing-raise:verified',
+    },
+    { kid: 'site-k1', privateKey: sitePair.privateKey },
+    { nowSeconds: now, ttlSeconds: 300, catalog: controller.siteQuestCatalog },
+  );
+  const siteRes = await controller.recordSignedQuestEvidence({
+    token: siteToken,
+    keyring: { mlDsa65Keys: keyring },
+    mode: 'live',
+    isUnlocked: true,
+    hasLiveIpc: true,
+    nowSeconds: now + 5,
+  });
+  assert.equal(siteRes.verified, true);
+  assert.equal(siteRes.awarded, true);
+  assert.equal(siteRes.questId, 'legallas-act-c');
+  assert.equal(siteRes.xpDelta, 150);
+  assert.equal(siteRes.snapshot.totalXp, 1215);
+  assert.equal(badge.textContent, '1215 XP · Level 3 · 3/32 Quests');
+});
+
+test('state.ts preserves 11-field allowlist, persists signed receipts, drops transplants/raw tokens, and keeps legacy migrations', async () => {
+  const { createColympusQuestController } = await import('../ui/src-ts/quests.ts');
+  const {
+    createColympusStateStore,
+    DEFAULT_PERSISTED_STATE,
+    sanitizePersistedState,
+    trimDraftsToBudget,
+  } = await import('../ui/src-ts/state.ts');
+
+  const expectedKeys = [
+    'activeSlug',
+    'aiClientConfirmations',
+    'consentedProviders',
+    'customModelsByProvider',
+    'deskDraftsBySlug',
+    'deskProvider',
+    'handoffDraftsBySlug',
+    'questProgress',
+    'recalledDrafts',
+    'schemaVersion',
+    'wizardUrlsBySlug',
+  ];
+  assert.deepEqual(Object.keys(DEFAULT_PERSISTED_STATE).sort(), expectedKeys);
+
+  let storedJson: string | null = null;
+  const mockIpc = {
+    stateLoad: async () => storedJson,
+    stateSave: async (raw: string) => {
+      storedJson = raw;
+    },
+  };
+  const store = createColympusStateStore(
+    mockIpc as unknown as Parameters<typeof createColympusStateStore>[0],
+    5,
+  );
+  await store.load();
+
+  store.scheduleSave({
+    questProgress: {
+      completed: {
+        'assistwen-q1': {
+          completedAt: '2026-12-30T12:00:00Z',
+          evidence: 'signed-evidence:ml-dsa-65:assistwen_q1:hero-k1:0123456789abcdef@assistwen.coloradostartups.org',
+        },
+        'webseidon-q1': {
+          completedAt: '2026-12-30T12:01:00Z',
+          evidence: 'signed-evidence:ml-dsa-65:assistwen_q1:hero-k1:0123456789abcdef@assistwen.coloradostartups.org',
+        },
+        'gameia-q1': {
+          completedAt: '2026-12-30T12:02:00Z',
+          evidence: `v2.hero-k1.eyJ0eXAiOiJzaXRlX3F1ZXN0X2V2aWRlbmNlL3YxIn0.${'A'.repeat(200)}`,
+        },
+        'linken-q1': {
+          completedAt: '2026-12-30T12:03:00Z',
+          evidence: `signed-evidence:ml-dsa-65:linken_q1:k1:0123456789abcdef@linken.coloradostartups.org${'x'.repeat(100)}`,
+        },
+        'resourzeus-q1': {
+          completedAt: '2026-12-30T12:04:00Z',
+          evidence: 'live-desk:resourzeus:ollama_local:llama3.2',
+        },
+        'legallas-q1': {
+          completedAt: '2026-12-30T12:05:00Z',
+          evidence: 'live-desk:legallas:ollama_local:llama3.2',
+        },
+        'perkules-q1': {
+          completedAt: '2026-12-30T12:06:00Z',
+          evidence: 'signed-evidence:sample:perkules_q1:k1:0123456789abcdef@sample',
+        },
+      },
+    },
+  });
+  await store.flush();
+  assert.ok(storedJson);
+
+  const loaded = sanitizePersistedState(JSON.parse(storedJson));
+  assert.deepEqual(Object.keys(loaded).sort(), expectedKeys);
+  assert.deepEqual(
+    Object.keys(loaded.questProgress.completed).sort(),
+    ['assistwen-q1', 'knowstor-q1', 'legallas-act-a'],
+  );
+
+  // Rehydrate controller from persisted signed + migrated entries.
+  const hydrated = createColympusQuestController({
+    manifest: ROSTER_MANIFEST,
+    initialCompleted: loaded.questProgress.completed,
+  });
+  assert.equal(hydrated.snapshot().completedCount, 3);
+  assert.equal(hydrated.snapshot().earnedXp, 120 + 115 + 140);
+
+  // Draft eviction preserves durable signed questProgress under 120,000 bytes.
+  const trimmed = trimDraftsToBudget({
+    ...DEFAULT_PERSISTED_STATE,
+    deskDraftsBySlug: { assistwen: 'd'.repeat(130_000) },
+    questProgress: loaded.questProgress,
+  });
+  assert.ok(Buffer.byteLength(JSON.stringify(trimmed), 'utf8') <= 120_000);
+  assert.deepEqual(
+    Object.keys(trimmed.questProgress.completed).sort(),
+    ['assistwen-q1', 'knowstor-q1', 'legallas-act-a'],
+  );
+});

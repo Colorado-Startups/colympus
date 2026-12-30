@@ -1,6 +1,652 @@
 {
   "schemaVersion": "1.0.0",
   "characterNpcSchema": "colorado-startups.character-npc/v1",
+  "siteQuestSchema": "colorado-startups.site-quests/v1",
+  "siteQuests": {
+    "schema": "colorado-startups.site-quests/v1",
+    "version": 1,
+    "storageKey": "colympus_site_quests_v1",
+    "quests": [
+      {
+        "id": "assistwen_q1",
+        "title": "Triage 12 unread investor threads",
+        "description": "Run Assistwen on your executive inbox queue to sort unread investor threads and stage concise draft replies for Wax Seal review.",
+        "category": "desk_turn",
+        "keeper": "Assistwen",
+        "keeperSlug": "assistwen",
+        "href": "/colympus/",
+        "anchor": "#assistwen-q1",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 120,
+        "evidenceIssuers": [
+          "assistwen.coloradostartups.org",
+          "coloradostartups.org"
+        ]
+      },
+      {
+        "id": "assistwen_q2",
+        "title": "Lock protected deep-work blocks",
+        "description": "Complete a live cross-Hero handoff to Assistwen to lock protected deep-work blocks on the founder calendar.",
+        "category": "handoff_complete",
+        "keeper": "Assistwen",
+        "keeperSlug": "assistwen",
+        "href": "/colympus/",
+        "anchor": "#assistwen-q2",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 110,
+        "evidenceIssuers": [
+          "assistwen.coloradostartups.org",
+          "coloradostartups.org",
+          "calendriel.coloradostartups.org",
+          "legallas.coloradostartups.org",
+          "linken.coloradostartups.org"
+        ]
+      },
+      {
+        "id": "calendriel_q1",
+        "title": "Publish weekly founder meetup card",
+        "description": "Use Calendriel to stage the weekly founder meetup card with clean ISO dates and Mountain Time defaults.",
+        "category": "desk_turn",
+        "keeper": "Calendriel",
+        "keeperSlug": "calendriel",
+        "href": "/colympus/",
+        "anchor": "#calendriel-q1",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 100,
+        "evidenceIssuers": [
+          "calendriel.coloradostartups.org",
+          "coloradostartups.org"
+        ]
+      },
+      {
+        "id": "calendriel_q2",
+        "title": "Resolve 2 overlapping coffee chats",
+        "description": "Complete a live cross-Hero handoff to Calendriel to resolve two overlapping founder coffee chats.",
+        "category": "handoff_complete",
+        "keeper": "Calendriel",
+        "keeperSlug": "calendriel",
+        "href": "/colympus/",
+        "anchor": "#calendriel-q2",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 95,
+        "evidenceIssuers": [
+          "calendriel.coloradostartups.org",
+          "coloradostartups.org",
+          "assistwen.coloradostartups.org",
+          "guildalf.coloradostartups.org",
+          "linken.coloradostartups.org",
+          "perkules.coloradostartups.org"
+        ]
+      },
+      {
+        "id": "gameia_q1",
+        "title": "Validate 3.5 MiB WebGL stage budget",
+        "description": "Run Gameia's stage check to confirm bundled GLB sizes, WebGL fallback readiness, and Boss Audit shields.",
+        "category": "desk_turn",
+        "keeper": "Gameia",
+        "keeperSlug": "gameia",
+        "href": "/colympus/",
+        "anchor": "#gameia-q1",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 130,
+        "evidenceIssuers": [
+          "gameia.coloradostartups.org",
+          "coloradostartups.org"
+        ]
+      },
+      {
+        "id": "gameia_q2",
+        "title": "Ship playable Sample Mode loop",
+        "description": "Complete a live cross-Hero handoff to Gameia to ship a playable Sample Mode interaction loop.",
+        "category": "handoff_complete",
+        "keeper": "Gameia",
+        "keeperSlug": "gameia",
+        "href": "/colympus/",
+        "anchor": "#gameia-q2",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 120,
+        "evidenceIssuers": [
+          "gameia.coloradostartups.org",
+          "coloradostartups.org",
+          "foloki.coloradostartups.org",
+          "linken.coloradostartups.org",
+          "magelin.coloradostartups.org",
+          "perkules.coloradostartups.org",
+          "songstrider.coloradostartups.org",
+          "webseidon.coloradostartups.org"
+        ]
+      },
+      {
+        "id": "guildalf_q1",
+        "title": "Welcome 5 new Colorado founders",
+        "description": "Use Guildalf to draft warm, high-trust welcome notes and office-hour prompts for five new Colorado founders.",
+        "category": "desk_turn",
+        "keeper": "Guildalf",
+        "keeperSlug": "guildalf",
+        "href": "/colympus/",
+        "anchor": "#guildalf-q1",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 100,
+        "evidenceIssuers": [
+          "guildalf.coloradostartups.org",
+          "coloradostartups.org"
+        ]
+      },
+      {
+        "id": "guildalf_q2",
+        "title": "Match 3 mentor office-hour pairs",
+        "description": "Complete a live cross-Hero handoff to Guildalf to match three mentor office-hour pairs.",
+        "category": "handoff_complete",
+        "keeper": "Guildalf",
+        "keeperSlug": "guildalf",
+        "href": "/colympus/",
+        "anchor": "#guildalf-q2",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 110,
+        "evidenceIssuers": [
+          "guildalf.coloradostartups.org",
+          "coloradostartups.org",
+          "calendriel.coloradostartups.org",
+          "leaderbeard.coloradostartups.org",
+          "perkules.coloradostartups.org"
+        ]
+      },
+      {
+        "id": "leaderbeard_q1",
+        "title": "Verify weekly ecosystem KPI table",
+        "description": "Ask Leaderbeard to compile the weekly ecosystem KPI table with source attribution on every figure.",
+        "category": "desk_turn",
+        "keeper": "Leaderbeard",
+        "keeperSlug": "leaderbeard",
+        "href": "/colympus/",
+        "anchor": "#leaderbeard-q1",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 105,
+        "evidenceIssuers": [
+          "leaderbeard.coloradostartups.org",
+          "coloradostartups.org"
+        ]
+      },
+      {
+        "id": "leaderbeard_q2",
+        "title": "Highlight top open-source contributors",
+        "description": "Complete a live cross-Hero handoff to Leaderbeard to highlight top open-source ecosystem contributors.",
+        "category": "handoff_complete",
+        "keeper": "Leaderbeard",
+        "keeperSlug": "leaderbeard",
+        "href": "/colympus/",
+        "anchor": "#leaderbeard-q2",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 95,
+        "evidenceIssuers": [
+          "leaderbeard.coloradostartups.org",
+          "coloradostartups.org",
+          "guildalf.coloradostartups.org",
+          "knowstor.coloradostartups.org",
+          "linken.coloradostartups.org"
+        ]
+      },
+      {
+        "id": "legallas_act_a",
+        "title": "Act A: Cloudflare Data Room Setup, PQ Sign-In & Share",
+        "description": "Verify Cloudflare /health, enroll Passkey or ML-KEM-768 TOTP strong factor, connect an AI host, and send a role-scoped guest invite.",
+        "category": "desk_turn",
+        "keeper": "Legallas",
+        "keeperSlug": "legallas",
+        "href": "/adventure/",
+        "anchor": "#legallas-act-a",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 140,
+        "evidenceIssuers": [
+          "legallas.coloradostartups.org",
+          "coloradostartups.org"
+        ]
+      },
+      {
+        "id": "legallas_act_b",
+        "title": "Act B: Startup Incorporation, Founder Docs & 83(b) Tracker",
+        "description": "Compare CO vs DE entities, select charter clauses, stage CC0 Founder Docs, and calculate the 30-day IRC 83(b) deadline.",
+        "category": "handoff_complete",
+        "keeper": "Legallas",
+        "keeperSlug": "legallas",
+        "href": "/adventure/",
+        "anchor": "#legallas-act-b",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 125,
+        "evidenceIssuers": [
+          "legallas.coloradostartups.org",
+          "coloradostartups.org",
+          "assistwen.coloradostartups.org",
+          "knowstor.coloradostartups.org",
+          "vidionys.coloradostartups.org",
+          "vocalrie.coloradostartups.org",
+          "webseidon.coloradostartups.org"
+        ]
+      },
+      {
+        "id": "legallas_act_c",
+        "title": "Act C: Fundraising (Angels, VCs, Venture Debt & Deal Rooms)",
+        "description": "Run Angel, Seed VC, and Venture Debt diligence simulations, track 15-day Form D, and isolate investor deal rooms.",
+        "category": "room_act",
+        "keeper": "Legallas",
+        "keeperSlug": "legallas",
+        "href": "/adventure/",
+        "anchor": "#legallas-act-c",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 150,
+        "evidenceIssuers": [
+          "legallas.coloradostartups.org",
+          "coloradostartups.org"
+        ]
+      },
+      {
+        "id": "legallas_act_d",
+        "title": "Act D: Litigation War Room (Legal Hold, Seal & Counsel Isolation)",
+        "description": "Activate Legal Hold with custodians, seal the SHA-256 manifest, revoke investor links, invite outside counsel, and enforce No-AI barriers.",
+        "category": "room_act",
+        "keeper": "Legallas",
+        "keeperSlug": "legallas",
+        "href": "/adventure/",
+        "anchor": "#legallas-act-d",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 165,
+        "evidenceIssuers": [
+          "legallas.coloradostartups.org",
+          "coloradostartups.org"
+        ]
+      },
+      {
+        "id": "linken_q1",
+        "title": "Draft zero-fluff launch note",
+        "description": "Have Linken draft a crisp, hype-free launch note and hold it in Drafts for your manual publish click.",
+        "category": "desk_turn",
+        "keeper": "Linken",
+        "keeperSlug": "linken",
+        "href": "/colympus/",
+        "anchor": "#linken-q1",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 115,
+        "evidenceIssuers": [
+          "linken.coloradostartups.org",
+          "coloradostartups.org"
+        ]
+      },
+      {
+        "id": "linken_q2",
+        "title": "Queue 2 reply drafts for review",
+        "description": "Complete a live cross-Hero handoff to Linken to queue two authentic reply drafts for manual review.",
+        "category": "handoff_complete",
+        "keeper": "Linken",
+        "keeperSlug": "linken",
+        "href": "/colympus/",
+        "anchor": "#linken-q2",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 100,
+        "evidenceIssuers": [
+          "linken.coloradostartups.org",
+          "coloradostartups.org",
+          "assistwen.coloradostartups.org",
+          "calendriel.coloradostartups.org",
+          "gameia.coloradostartups.org",
+          "leaderbeard.coloradostartups.org",
+          "magelin.coloradostartups.org",
+          "vidionys.coloradostartups.org",
+          "vocalrie.coloradostartups.org",
+          "webseidon.coloradostartups.org"
+        ]
+      },
+      {
+        "id": "perkules_q1",
+        "title": "Map $0 cloud & GPU credit stack",
+        "description": "Ask Perkules to map free tiers, credits, and open-source tools with explicit expiry and cost gates.",
+        "category": "desk_turn",
+        "keeper": "Perkules",
+        "keeperSlug": "perkules",
+        "href": "/colympus/",
+        "anchor": "#perkules-q1",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 120,
+        "evidenceIssuers": [
+          "perkules.coloradostartups.org",
+          "coloradostartups.org"
+        ]
+      },
+      {
+        "id": "perkules_q2",
+        "title": "Audit monthly SaaS burn",
+        "description": "Complete a live cross-Hero handoff to Perkules to audit monthly SaaS burn for zero-overage alternatives.",
+        "category": "handoff_complete",
+        "keeper": "Perkules",
+        "keeperSlug": "perkules",
+        "href": "/colympus/",
+        "anchor": "#perkules-q2",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 110,
+        "evidenceIssuers": [
+          "perkules.coloradostartups.org",
+          "coloradostartups.org",
+          "calendriel.coloradostartups.org",
+          "gameia.coloradostartups.org",
+          "guildalf.coloradostartups.org",
+          "knowstor.coloradostartups.org"
+        ]
+      },
+      {
+        "id": "knowstor_q1",
+        "title": "Merge scattered docs into one guide",
+        "description": "Use Knowstor to consolidate scattered operational notes into one canonical guide with verified resource links.",
+        "category": "desk_turn",
+        "keeper": "Knowstor",
+        "keeperSlug": "knowstor",
+        "href": "/colympus/",
+        "anchor": "#knowstor-q1",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 115,
+        "evidenceIssuers": [
+          "knowstor.coloradostartups.org",
+          "coloradostartups.org"
+        ]
+      },
+      {
+        "id": "knowstor_q2",
+        "title": "Prepare resource directory checklist",
+        "description": "Complete a live cross-Hero handoff to Knowstor to prepare a verified resource directory checklist.",
+        "category": "handoff_complete",
+        "keeper": "Knowstor",
+        "keeperSlug": "knowstor",
+        "href": "/colympus/",
+        "anchor": "#knowstor-q2",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 120,
+        "evidenceIssuers": [
+          "knowstor.coloradostartups.org",
+          "coloradostartups.org",
+          "leaderbeard.coloradostartups.org",
+          "legallas.coloradostartups.org",
+          "perkules.coloradostartups.org"
+        ]
+      },
+      {
+        "id": "webseidon_q1",
+        "title": "Pass 5 Boss Audit security shields",
+        "description": "Run Webseidon's edge check across all five Boss Audit shields, CSP headers, and SSRF protections.",
+        "category": "desk_turn",
+        "keeper": "Webseidon",
+        "keeperSlug": "webseidon",
+        "href": "/colympus/",
+        "anchor": "#webseidon-q1",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 150,
+        "evidenceIssuers": [
+          "webseidon.coloradostartups.org",
+          "coloradostartups.org"
+        ]
+      },
+      {
+        "id": "webseidon_q2",
+        "title": "Verify strict CSP & HSTS headers",
+        "description": "Complete a live cross-Hero handoff to Webseidon to verify strict CSP and HSTS edge headers.",
+        "category": "handoff_complete",
+        "keeper": "Webseidon",
+        "keeperSlug": "webseidon",
+        "href": "/colympus/",
+        "anchor": "#webseidon-q2",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 125,
+        "evidenceIssuers": [
+          "webseidon.coloradostartups.org",
+          "coloradostartups.org",
+          "gameia.coloradostartups.org",
+          "legallas.coloradostartups.org",
+          "linken.coloradostartups.org"
+        ]
+      },
+      {
+        "id": "magelin_q1",
+        "title": "Generate a first launch hero concept on the rented VM",
+        "description": "Use Magelin on a buyer-rented Crusoe l40s-48gb.1x VM to draft a FLUX 3 Image Klein launch hero concept.",
+        "category": "desk_turn",
+        "keeper": "Magelin",
+        "keeperSlug": "magelin",
+        "href": "/colympus/",
+        "anchor": "#magelin-q1",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 120,
+        "evidenceIssuers": [
+          "magelin.coloradostartups.org",
+          "coloradostartups.org"
+        ]
+      },
+      {
+        "id": "magelin_q2",
+        "title": "Hand a locked keyframe to Vidionys or Linken",
+        "description": "Complete a live cross-Hero handoff to Magelin to hand off a locked launch keyframe to Vidionys or Linken.",
+        "category": "handoff_complete",
+        "keeper": "Magelin",
+        "keeperSlug": "magelin",
+        "href": "/colympus/",
+        "anchor": "#magelin-q2",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 110,
+        "evidenceIssuers": [
+          "magelin.coloradostartups.org",
+          "coloradostartups.org",
+          "gameia.coloradostartups.org",
+          "linken.coloradostartups.org",
+          "vidionys.coloradostartups.org"
+        ]
+      },
+      {
+        "id": "vidionys_q1",
+        "title": "Render a labelled 5-second teaser clip",
+        "description": "Use Vidionys to stage a 5-second LTX-2.5 Fast teaser clip with mandatory Clause 5 public AI disclosure.",
+        "category": "desk_turn",
+        "keeper": "Vidionys",
+        "keeperSlug": "vidionys",
+        "href": "/colympus/",
+        "anchor": "#vidionys-q1",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 140,
+        "evidenceIssuers": [
+          "vidionys.coloradostartups.org",
+          "coloradostartups.org"
+        ]
+      },
+      {
+        "id": "vidionys_q2",
+        "title": "Pass a cut to Foloki for SFX or Linken for release copy",
+        "description": "Complete a live cross-Hero handoff to Vidionys to pass a launch cut to Foloki for SFX or Linken for copy.",
+        "category": "handoff_complete",
+        "keeper": "Vidionys",
+        "keeperSlug": "vidionys",
+        "href": "/colympus/",
+        "anchor": "#vidionys-q2",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 125,
+        "evidenceIssuers": [
+          "vidionys.coloradostartups.org",
+          "coloradostartups.org",
+          "foloki.coloradostartups.org",
+          "legallas.coloradostartups.org",
+          "linken.coloradostartups.org",
+          "magelin.coloradostartups.org",
+          "songstrider.coloradostartups.org",
+          "vocalrie.coloradostartups.org"
+        ]
+      },
+      {
+        "id": "foloki_q1",
+        "title": "Generate an attributed product SFX pack",
+        "description": "Use Foloki to design an instrumental 44.1 kHz product SFX pack with Stable Audio 3 Medium and no vocals.",
+        "category": "desk_turn",
+        "keeper": "Foloki",
+        "keeperSlug": "foloki",
+        "href": "/colympus/",
+        "anchor": "#foloki-q1",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 115,
+        "evidenceIssuers": [
+          "foloki.coloradostartups.org",
+          "coloradostartups.org"
+        ]
+      },
+      {
+        "id": "foloki_q2",
+        "title": "Deliver synced SFX stems to Gameia or Vidionys",
+        "description": "Complete a live cross-Hero handoff to Foloki to deliver synced instrumental SFX stems to Gameia or Vidionys.",
+        "category": "handoff_complete",
+        "keeper": "Foloki",
+        "keeperSlug": "foloki",
+        "href": "/colympus/",
+        "anchor": "#foloki-q2",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 105,
+        "evidenceIssuers": [
+          "foloki.coloradostartups.org",
+          "coloradostartups.org",
+          "gameia.coloradostartups.org",
+          "songstrider.coloradostartups.org",
+          "vidionys.coloradostartups.org"
+        ]
+      },
+      {
+        "id": "songstrider_q1",
+        "title": "Compose a launch theme stem with pinned MIT licence",
+        "description": "Use Songstrider to compose an instrumental launch theme stem with MIT-licensed ACE-Step 1.5 XL.",
+        "category": "desk_turn",
+        "keeper": "Songstrider",
+        "keeperSlug": "songstrider",
+        "href": "/colympus/",
+        "anchor": "#songstrider-q1",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 125,
+        "evidenceIssuers": [
+          "songstrider.coloradostartups.org",
+          "coloradostartups.org"
+        ]
+      },
+      {
+        "id": "songstrider_q2",
+        "title": "Hand music bed to Vidionys or Vocalrie",
+        "description": "Complete a live cross-Hero handoff to Songstrider to hand an MIT-licensed music bed to Vidionys or Vocalrie.",
+        "category": "handoff_complete",
+        "keeper": "Songstrider",
+        "keeperSlug": "songstrider",
+        "href": "/colympus/",
+        "anchor": "#songstrider-q2",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 110,
+        "evidenceIssuers": [
+          "songstrider.coloradostartups.org",
+          "coloradostartups.org",
+          "foloki.coloradostartups.org",
+          "gameia.coloradostartups.org",
+          "vidionys.coloradostartups.org",
+          "vocalrie.coloradostartups.org"
+        ]
+      },
+      {
+        "id": "vocalrie_q1",
+        "title": "Synthesize a multilingual announcement from a preset voice",
+        "description": "Use Vocalrie to generate multilingual announcement narration from a Zyphra ZONOS3-Mini preset voice.",
+        "category": "desk_turn",
+        "keeper": "Vocalrie",
+        "keeperSlug": "vocalrie",
+        "href": "/colympus/",
+        "anchor": "#vocalrie-q1",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 120,
+        "evidenceIssuers": [
+          "vocalrie.coloradostartups.org",
+          "coloradostartups.org"
+        ]
+      },
+      {
+        "id": "vocalrie_q2",
+        "title": "Hand narration to Vidionys or Legallas for disclosure review",
+        "description": "Complete a live cross-Hero handoff to Vocalrie to hand preset narration to Vidionys or Legallas for review.",
+        "category": "handoff_complete",
+        "keeper": "Vocalrie",
+        "keeperSlug": "vocalrie",
+        "href": "/colympus/",
+        "anchor": "#vocalrie-q2",
+        "verification": "signed_evidence",
+        "guestSyncable": false,
+        "optional": false,
+        "xp": 115,
+        "evidenceIssuers": [
+          "vocalrie.coloradostartups.org",
+          "coloradostartups.org",
+          "legallas.coloradostartups.org",
+          "linken.coloradostartups.org",
+          "songstrider.coloradostartups.org",
+          "vidionys.coloradostartups.org"
+        ]
+      }
+    ]
+  },
   "featuredOssClientId": "hermes",
   "endowedXp": 850,
   "xpPerLevel": 500,
@@ -638,11 +1284,31 @@
       "composition": {
         "role": "site_host",
         "defaultTargets": [
-          { "slug": "knowstor", "boundary": "directories", "defaultSlot": "guides-directory" },
-          { "slug": "leaderbeard", "boundary": "leaderboards", "defaultSlot": "ecosystem-leaderboards" },
-          { "slug": "perkules", "boundary": "perks", "defaultSlot": "startup-perks" },
-          { "slug": "calendriel", "boundary": "calendars", "defaultSlot": "community-events" },
-          { "slug": "guildalf", "boundary": "forums", "defaultSlot": "founder-guilds" }
+          {
+            "slug": "knowstor",
+            "boundary": "directories",
+            "defaultSlot": "guides-directory"
+          },
+          {
+            "slug": "leaderbeard",
+            "boundary": "leaderboards",
+            "defaultSlot": "ecosystem-leaderboards"
+          },
+          {
+            "slug": "perkules",
+            "boundary": "perks",
+            "defaultSlot": "startup-perks"
+          },
+          {
+            "slug": "calendriel",
+            "boundary": "calendars",
+            "defaultSlot": "community-events"
+          },
+          {
+            "slug": "guildalf",
+            "boundary": "forums",
+            "defaultSlot": "founder-guilds"
+          }
         ]
       }
     },

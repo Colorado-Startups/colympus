@@ -4,6 +4,7 @@ import {
   type NpcPropId,
   type ValidatedCharacterNpc,
 } from '@colorado-startups/character-kit/game/character-npc';
+import type { SiteQuestCatalogInput } from '@colorado-startups/character-kit/game/site-quests';
 import type { NonDuplicatingDomainBoundary } from '@colorado-startups/character-kit/worker/federation';
 
 export type QuestTrigger = 'desk_turn' | 'handoff_complete' | 'room_act';
@@ -101,6 +102,8 @@ export interface UiCharacter {
 export interface UiRosterManifest {
   readonly schemaVersion: string;
   readonly characterNpcSchema?: string;
+  readonly siteQuestSchema?: string;
+  readonly siteQuests?: SiteQuestCatalogInput;
   readonly featuredOssClientId: string;
   readonly endowedXp: number;
   readonly xpPerLevel?: number;
