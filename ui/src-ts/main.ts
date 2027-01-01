@@ -215,12 +215,15 @@ async function boot(): Promise<void> {
   const questController = createColympusQuestController({
     manifest,
     initialCompleted: persisted.questProgress.completed,
-    onProgressChange: (questProgress, snapshot) => {
+    onProgressChange: (questProgress, snapshot, completedCharacterSlug) => {
       renderXpBadge(xpBadge, snapshot);
       const active = characters.find((c) => c.slug === activeSlug) ?? characters[0];
       heroStage?.render(active, isSlugUnlocked(active.slug), snapshot);
       legallasGameRef?.render(active, isSlugUnlocked(active.slug), snapshot);
-      heroStage?.celebrate();
+      if (!completedCharacterSlug || completedCharacterSlug === active.slug) {
+        heroStage?.setMovement('dance');
+        heroStage?.celebrate();
+      }
       stateStore.scheduleSave({ questProgress });
     },
   });

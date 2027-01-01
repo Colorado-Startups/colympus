@@ -958,6 +958,30 @@ button:disabled {
   flex-wrap: wrap;
 }
 
+.npc-stage__moves {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.npc-stage__moves[hidden] {
+  display: none;
+}
+
+.npc-stage__move {
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 999px;
+}
+
+.npc-stage__move[aria-pressed="true"] {
+  border-color: var(--c-accent, #ffd100);
+  background: var(--c-surface-2, #e8f0fe);
+  color: var(--c-text);
+}
+
 .npc-stage__pause {
   padding: 4px 8px;
   font-size: 11px;
