@@ -18,7 +18,7 @@ flowchart TB
 
 ## 15 Hero Agents (10 Hall + 5 Creative Studio Terrace)
 
-All `15/15` Hero Agents ship Mixamo-rigged 3-movement GLBs (`Greeting` default, `Dance`, and `Battle`, `<= 1.5 MB` single-buffer WebP) and `512x512` octagonal portraits (`PR #115`, `PR #116`, `PR #117`).
+All `15/15` Hero Agents ship Mixamo-rigged 3-movement GLBs (`Greeting` default, `Dance`, and `Battle`, `<= 1.5 MB` single-buffer WebP) and `512x512` octagonal portraits (`PR #115`, `PR #116`, `PR #117`). Gameia ships upgraded `Battle_Mage_Spell_Cast_1` with lazy procedural Mother Earth Battle VFX (`PR #120`, `PR #121`).
 
 | Slug | Name | Title | Domain | Default Handoffs |
 | --- | --- | --- | --- | --- |
