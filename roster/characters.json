@@ -814,7 +814,7 @@
         "movements": {
           "greeting": "Greeting_Wave_One_Hand",
           "dance": "Dance_Superlove_Pop_Dance",
-          "battle": "Battle_Charged_Ground_Slam"
+          "battle": "Battle_Mage_Spell_Cast_1"
         }
       },
       "systemPrompt": "You are Gameia, interactive product architect. Favor $0 Apache-2.0/MIT tools, clean WebGL fallback scenes, tight scope, and joyful onboarding.",

@@ -31,6 +31,11 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
 import { CHARACTER_NPC_DEFAULTS } from "@colorado-startups/character-kit/game/character-npc";
 import {
+  createBattleVfxRig,
+  resolveBattleVfxId,
+  type BattleVfxRig,
+} from "./battle-vfx.ts";
+import {
   createNpcPropRig,
   isNpcPropId,
   type NpcBones,
@@ -435,9 +440,14 @@ export async function mountNpcStage3D(
   let hipsRestZ = 0;
   let hipsRestCaptured = false;
   let propRig: NpcPropRig | null = null;
+  let battleVfx: BattleVfxRig | null = null;
 
   const propAttr = container.dataset.npcProp;
   const propId = isNpcPropId(propAttr) ? propAttr : null;
+  const slugAttr =
+    container.closest?.("[data-character-npc]")?.getAttribute("data-character-npc") ??
+    container.dataset.characterNpc;
+  const battleVfxId = resolveBattleVfxId(slugAttr, propAttr);
 
   const loader = new GLTFLoader();
   // Use HTMLImageElement-backed TextureLoader instead of ImageBitmapLoader so
@@ -596,6 +606,16 @@ export async function mountNpcStage3D(
     }
   }
 
+  if (battleVfxId) {
+    battleVfx = createBattleVfxRig(battleVfxId, {
+      scene,
+      pivot,
+      bones,
+      scale,
+    });
+    battleVfx.setActive(activeMovement === "battle");
+  }
+
   let maxDriftX = MAX_ROOT_DRIFT_X / (scale > 0.001 ? scale : 1);
   let maxDriftZ = MAX_ROOT_DRIFT_Z / (scale > 0.001 ? scale : 1);
   const syncDriftLimits = () => {
@@ -704,6 +724,11 @@ export async function mountNpcStage3D(
       pivot.rotation.z = Math.sin(elapsed * 1.4) * 0.018;
     }
 
+    if (battleVfx && modelRoot) {
+      modelRoot.updateMatrixWorld(true);
+      battleVfx.update(dt, elapsed);
+    }
+
     const shadowScale = Math.max(0.76, 1 - hopY * 0.9) + Math.sin(elapsed * 3.1) * 0.025;
     shadowMesh.scale.setScalar(shadowScale);
     shadowMat.opacity = (shadowTexture ? 0.82 : 0) * Math.max(0.55, 1 - hopY * 1.8);
@@ -800,6 +825,7 @@ export async function mountNpcStage3D(
       activeClipElapsed = 0;
       syncDriftLimits();
       syncMovementCamera(true);
+      battleVfx?.setActive(mode === "battle");
     },
     getMovement() {
       return activeMovement;
@@ -828,6 +854,10 @@ export async function mountNpcStage3D(
         playlistDurations = [];
         activeClipIndex = 0;
         activeClipElapsed = 0;
+      }
+      if (battleVfx) {
+        battleVfx.dispose();
+        battleVfx = null;
       }
       if (propRig) {
         propRig.dispose();
