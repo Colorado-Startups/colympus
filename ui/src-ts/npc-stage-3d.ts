@@ -169,6 +169,39 @@ function applyClipFloorOffset(
   return cloned;
 }
 
+export function needsLoopCrossfade(clip: AnimationClip | undefined): boolean {
+  if (!clip || !Number.isFinite(clip.duration) || clip.duration <= 0.6) return false;
+  const tracks = clip.tracks ?? [];
+  for (const track of tracks) {
+    const name = track.name || "";
+    const values = track.values;
+    if (!values) continue;
+    if (/\.quaternion$/i.test(name) && values.length >= 8) {
+      const end = values.length - 4;
+      const dot = Math.min(
+        1,
+        Math.abs(
+          values[0]! * values[end]! +
+            values[1]! * values[end + 1]! +
+            values[2]! * values[end + 2]! +
+            values[3]! * values[end + 3]!,
+        ),
+      );
+      const deg = (2 * Math.acos(dot) * 180) / Math.PI;
+      if (deg > 12) return true;
+    } else if (/hips.*\.position$/i.test(name) && values.length >= 6) {
+      const end = values.length - 3;
+      const dist = Math.hypot(
+        values[end]! - values[0]!,
+        values[end + 1]! - values[1]!,
+        values[end + 2]! - values[2]!,
+      );
+      if (dist > 0.04) return true;
+    }
+  }
+  return false;
+}
+
 const MAX_PIXEL_RATIO = 2;
 const TARGET_HEIGHT = 1.9;
 const CAMERA_FOV = 32;
@@ -492,12 +525,18 @@ export async function mountNpcStage3D(
   const buildActionsForMode = (mode: NpcMovementMode) => {
     const cached = actionCache.get(mode);
     if (cached) return cached;
-    const clips = movementGroups[mode];
+    const rawClips = movementGroups[mode];
+    const sourceClips =
+      rawClips.length === 1 &&
+      needsLoopCrossfade(rawClips[0]) &&
+      typeof rawClips[0]?.clone === "function"
+        ? [rawClips[0]!, rawClips[0]!.clone()]
+        : rawClips;
     const durations: number[] = [];
-    const actions = clips.map((rawClip) => {
+    const actions = sourceClips.map((rawClip) => {
       const clip = applyClipFloorOffset(rawClip, hipsRestY);
       const act = mixer!.clipAction(clip);
-      if (clips.length === 1) {
+      if (sourceClips.length === 1) {
         act.setLoop(LoopRepeat, Infinity);
         act.clampWhenFinished = false;
         durations.push(clip.duration > 0 ? clip.duration : 0);
@@ -560,7 +599,8 @@ export async function mountNpcStage3D(
   let maxDriftX = MAX_ROOT_DRIFT_X / (scale > 0.001 ? scale : 1);
   let maxDriftZ = MAX_ROOT_DRIFT_Z / (scale > 0.001 ? scale : 1);
   const syncDriftLimits = () => {
-    const driftScale = playlistActions.length > 1 || activeMovement !== "greeting" ? 0.3 : 1;
+    const isMultiClipGroup = movementGroups[activeMovement].length > 1;
+    const driftScale = isMultiClipGroup || activeMovement !== "greeting" ? 0.3 : 1;
     maxDriftX = (MAX_ROOT_DRIFT_X * driftScale) / (scale > 0.001 ? scale : 1);
     maxDriftZ = (MAX_ROOT_DRIFT_Z * driftScale) / (scale > 0.001 ? scale : 1);
   };
@@ -569,7 +609,8 @@ export async function mountNpcStage3D(
   let lastAspect = 0;
   let lastWideMode = false;
   const syncMovementCamera = (force = false) => {
-    const wide = activeMovement === "dance" || activeMovement === "battle" || playlistActions.length > 1;
+    const isMultiClipGroup = movementGroups[activeMovement].length > 1;
+    const wide = activeMovement === "dance" || activeMovement === "battle" || isMultiClipGroup;
     const aspect = camera.aspect || width / height || 1;
     if (!force && aspect === lastAspect && wide === lastWideMode) return;
     lastAspect = aspect;
