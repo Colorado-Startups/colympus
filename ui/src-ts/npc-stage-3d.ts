@@ -152,6 +152,23 @@ export function computeClipFloorOffsetY(
   return drop > hipsRestY * 0.25 ? drop : 0;
 }
 
+function applyClipFloorOffset(
+  clip: AnimationClip,
+  hipsRestY: number,
+): AnimationClip {
+  const offset = computeClipFloorOffsetY(clip, hipsRestY);
+  if (offset === 0) return clip;
+  const cloned = clip.clone();
+  for (const track of cloned.tracks) {
+    if (!/hips.*\.position$/i.test(track.name || "")) continue;
+    const values = track.values;
+    for (let i = 1; i < values.length; i += 3) {
+      values[i] = values[i]! + offset;
+    }
+  }
+  return cloned;
+}
+
 const MAX_PIXEL_RATIO = 2;
 const TARGET_HEIGHT = 1.9;
 const CAMERA_FOV = 32;
@@ -384,9 +401,6 @@ export async function mountNpcStage3D(
   let hipsRestY = 0;
   let hipsRestZ = 0;
   let hipsRestCaptured = false;
-  let baseModelY = 0;
-  let currentFloorOffsetY = 0;
-  let targetFloorOffsetY = 0;
   let propRig: NpcPropRig | null = null;
 
   const propAttr = container.dataset.npcProp;
@@ -480,7 +494,8 @@ export async function mountNpcStage3D(
     if (cached) return cached;
     const clips = movementGroups[mode];
     const durations: number[] = [];
-    const actions = clips.map((clip) => {
+    const actions = clips.map((rawClip) => {
+      const clip = applyClipFloorOffset(rawClip, hipsRestY);
       const act = mixer!.clipAction(clip);
       if (clips.length === 1) {
         act.setLoop(LoopRepeat, Infinity);
@@ -508,6 +523,12 @@ export async function mountNpcStage3D(
     // Play real motion-captured animation clip(s) grouped by movement mode
     // (greeting default, dance playlist with crossfades, battle clip).
     mixer = new AnimationMixer(modelRoot);
+    if (hipsBone) {
+      hipsRestX = hipsBone.position.x;
+      hipsRestY = hipsBone.position.y;
+      hipsRestZ = hipsBone.position.z;
+      hipsRestCaptured = true;
+    }
     const initialMode = availableMovements.includes(activeMovement)
       ? activeMovement
       : availableMovements[0]!;
@@ -520,12 +541,6 @@ export async function mountNpcStage3D(
     activeClipElapsed = 0;
     playlistActions[0]!.reset().play();
     mixer.update(0);
-    if (hipsBone) {
-      hipsRestX = hipsBone.position.x;
-      hipsRestY = hipsBone.position.y;
-      hipsRestZ = hipsBone.position.z;
-      hipsRestCaptured = true;
-    }
     modelRoot.updateMatrixWorld(true);
     const posedBounds = new Box3().setFromObject(modelRoot);
     const posedCenter = new Vector3();
@@ -533,10 +548,6 @@ export async function mountNpcStage3D(
     modelRoot.position.x -= posedCenter.x;
     modelRoot.position.z -= posedCenter.z;
     modelRoot.position.y -= posedBounds.min.y;
-    baseModelY = modelRoot.position.y;
-    targetFloorOffsetY = computeClipFloorOffsetY(movementGroups[activeMovement][0], hipsRestY);
-    currentFloorOffsetY = targetFloorOffsetY;
-    modelRoot.position.y = baseModelY + currentFloorOffsetY * scale;
   } else if (propId) {
     const candidate = createNpcPropRig(propId);
     if (candidate.attach(bones, scale, scene, pivot)) {
@@ -626,16 +637,8 @@ export async function mountNpcStage3D(
               cur.crossFadeTo(next, fade, false);
               activeClipIndex = nextIndex;
               activeClipElapsed = 0;
-              targetFloorOffsetY = computeClipFloorOffsetY(movementGroups[activeMovement][nextIndex], hipsRestY);
             }
         }
-      }
-      if (modelRoot && Math.abs(targetFloorOffsetY - currentFloorOffsetY) > 1e-4) {
-        currentFloorOffsetY += (targetFloorOffsetY - currentFloorOffsetY) * Math.min(1, dt * 8);
-        modelRoot.position.y = baseModelY + currentFloorOffsetY * scale;
-      } else if (modelRoot && Math.abs(targetFloorOffsetY - currentFloorOffsetY) > 0) {
-        currentFloorOffsetY = targetFloorOffsetY;
-        modelRoot.position.y = baseModelY + currentFloorOffsetY * scale;
       }
       if (hipsBone && hipsRestCaptured) {
         // Clamp horizontal root drift so the dancer stays centered in the card
@@ -754,7 +757,6 @@ export async function mountNpcStage3D(
       playlistDurations = nextEntry.durations;
       activeClipIndex = 0;
       activeClipElapsed = 0;
-      targetFloorOffsetY = computeClipFloorOffsetY(movementGroups[mode][0], hipsRestY);
       syncDriftLimits();
       syncMovementCamera(true);
     },
