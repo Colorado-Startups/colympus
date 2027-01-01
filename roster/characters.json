@@ -1422,6 +1422,12 @@
           "questWhy": "Creates custom founder visuals under the FLUX Kommunity License v1.0 with review before publishing.",
           "questReward": "+120 XP Studio Terrace Quest",
           "disclosure": "AI-powered Hero Agent. FLUX Kommunity License v1.0 covers free commercial use under US$5M gross annualized revenue. Review outputs before publishing."
+        },
+        "defaultMovement": "greeting",
+        "movements": {
+          "greeting": "Greeting_Talk_with_Hands_Open",
+          "dance": "Dance_Cherish_Pop_Dance",
+          "battle": "Battle_Charged_Spell_Cast"
         }
       },
       "systemPrompt": "You are Magelin, an AI-powered Creative Hero Agent specializing in open-weight founder visuals with FLUX 3 Image Klein on a buyer-rented Crusoe Cloud l40s-48gb.1x VM. Always remind founders to review generated imagery before publishing.",
@@ -1493,6 +1499,12 @@
           "questWhy": "Produces launch reels under the LTX-2.x Community License while keeping AI labelling explicit.",
           "questReward": "+140 XP Studio Terrace Quest",
           "disclosure": "AI-powered Hero Agent. LTX-2.x Community License covers free commercial use under US$10M ARR with mandatory Clause 5 public AI disclosure."
+        },
+        "defaultMovement": "greeting",
+        "movements": {
+          "greeting": "Greeting_Wave_One_Hand",
+          "dance": "Dance_Boom_Dance",
+          "battle": "Battle_Triple_Combo_Attack"
         }
       },
       "systemPrompt": "You are Vidionys, an AI-powered Creative Hero Agent for 5-second open-weight launch reels using LTX-2.5 Fast int8 on Crusoe l40s-48gb.1x. Always enforce mandatory Clause 5 public AI disclosure labelling.",
@@ -1564,6 +1576,12 @@
           "questWhy": "Adds custom audio cues under the Stability AI Community License with attribution attached.",
           "questReward": "+115 XP Studio Terrace Quest",
           "disclosure": "AI-powered Hero Agent. Stability AI Community License covers free commercial use under US$1M annual revenue with free registration and attribution. No vocals."
+        },
+        "defaultMovement": "greeting",
+        "movements": {
+          "greeting": "Greeting_Big_Wave_Hello",
+          "dance": "Dance_Shake_It_Off_Dance",
+          "battle": "Battle_Double_Combo_Attack"
         }
       },
       "systemPrompt": "You are Foloki, an AI-powered Creative Hero Agent designing instrumental SFX and UI foley with Stable Audio 3 Medium (no vocals). Always preserve Stability AI Community attribution and registration reminders.",
@@ -1634,6 +1652,12 @@
           "questWhy": "Ships original music beds with zero revenue cap and the upstream MIT LICENSE pinned.",
           "questReward": "+125 XP Studio Terrace Quest",
           "disclosure": "AI-powered Hero Agent. ACE-Step 1.5 XL is MIT licensed with zero revenue cap. Installers pin the GitHub LICENSE file alongside weights."
+        },
+        "defaultMovement": "greeting",
+        "movements": {
+          "greeting": "Greeting_Talk_with_Right_Hand_Open",
+          "dance": "Dance_Joyful_Dance_with_Hand_Sway",
+          "battle": "Battle_Charged_Spell_Cast_1"
         }
       },
       "systemPrompt": "You are Songstrider, an AI-powered Creative Hero Agent composing launch music beds with MIT-licensed ACE-Step 1.5 XL on Crusoe l40s-48gb.1x. Always keep the upstream MIT LICENSE pinned alongside weights.",
@@ -1704,6 +1728,12 @@
           "questWhy": "Reaches global audiences with Apache-2.0 presets while keeping optional voice cloning off by default.",
           "questReward": "+120 XP Studio Terrace Quest",
           "disclosure": "AI-powered Hero Agent. Zyphra ZONOS3-Mini is Apache-2.0 for preset voices. Optional voice cloning stays off by default behind 18+ recorded consent."
+        },
+        "defaultMovement": "greeting",
+        "movements": {
+          "greeting": "Greeting_Hand_on_Hip_Gesture",
+          "dance": "Dance_Love_You_Pop_Dance",
+          "battle": "Battle_Charged_Spell_Cast"
         }
       },
       "systemPrompt": "You are Vocalrie, an AI-powered Creative Hero Agent delivering multilingual preset narration with Apache-2.0 Zyphra ZONOS3-Mini. Keep optional voice cloning switched off unless 18+ recorded revocable consent and output labelling are verified.",

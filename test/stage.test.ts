@@ -213,36 +213,34 @@ test('all 15 bundled GLBs exist in ui/models and ui/dist/models, stay <= 1.5 MB,
         maxTriangles: MAX_GLB_TRIANGLES,
       });
       assert.equal(summary.ok, true, `Invalid GLB ${glbPath}: ${summary.errors.join('; ')}`);
-      if (character.wing !== 'creative_terrace') {
-        const jsonLen = buf.readUInt32LE(12);
-        const doc = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8')) as {
-          buffers?: unknown[];
-          animations?: Array<{ name?: string }>;
-          extensionsRequired?: string[];
-        };
-        assert.equal(doc.buffers?.length, 1, `${glbPath} must remain single-buffer`);
-        assert.ok((doc.animations?.length ?? 0) >= 3, `${glbPath} missing 3-movement mocap animations`);
-        assert.equal(
-          doc.extensionsRequired?.includes('EXT_meshopt_compression') ?? false,
-          false,
-          `${glbPath} must not require EXT_meshopt_compression under strict CSP`,
-        );
-        assert.equal(
-          doc.extensionsRequired?.includes('KHR_mesh_quantization') ?? false,
-          false,
-          `${glbPath} must not require KHR_mesh_quantization`,
-        );
-        const clipNames = new Set((doc.animations ?? []).map((a) => a.name ?? ''));
-        const moves = character.stage.movements;
-        assert.ok(moves, `${character.slug} missing stage.movements in roster/characters.json`);
-        assert.equal(character.stage.defaultMovement, 'greeting', `${character.slug} defaultMovement must be greeting`);
-        for (const mode of ['greeting', 'dance', 'battle'] as const) {
-          const ref: string | readonly string[] | undefined = moves[mode];
-          assert.ok(ref, `${character.slug} missing stage.movements.${mode}`);
-          const expectedNames: readonly string[] = Array.isArray(ref) ? ref : [ref];
-          for (const clipName of expectedNames) {
-            assert.equal(clipNames.has(clipName), true, `${glbPath} missing clip "${clipName}" for ${mode}`);
-          }
+      const jsonLen = buf.readUInt32LE(12);
+      const doc = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8')) as {
+        buffers?: unknown[];
+        animations?: Array<{ name?: string }>;
+        extensionsRequired?: string[];
+      };
+      assert.equal(doc.buffers?.length, 1, `${glbPath} must remain single-buffer`);
+      assert.ok((doc.animations?.length ?? 0) >= 3, `${glbPath} missing 3-movement mocap animations`);
+      assert.equal(
+        doc.extensionsRequired?.includes('EXT_meshopt_compression') ?? false,
+        false,
+        `${glbPath} must not require EXT_meshopt_compression under strict CSP`,
+      );
+      assert.equal(
+        doc.extensionsRequired?.includes('KHR_mesh_quantization') ?? false,
+        false,
+        `${glbPath} must not require KHR_mesh_quantization`,
+      );
+      const clipNames = new Set((doc.animations ?? []).map((a) => a.name ?? ''));
+      const moves = character.stage.movements;
+      assert.ok(moves, `${character.slug} missing stage.movements in roster/characters.json`);
+      assert.equal(character.stage.defaultMovement, 'greeting', `${character.slug} defaultMovement must be greeting`);
+      for (const mode of ['greeting', 'dance', 'battle'] as const) {
+        const ref: string | readonly string[] | undefined = moves[mode];
+        assert.ok(ref, `${character.slug} missing stage.movements.${mode}`);
+        const expectedNames: readonly string[] = Array.isArray(ref) ? ref : [ref];
+        for (const clipName of expectedNames) {
+          assert.equal(clipNames.has(clipName), true, `${glbPath} missing clip "${clipName}" for ${mode}`);
         }
       }
     }
