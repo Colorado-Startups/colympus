@@ -884,3 +884,40 @@ test('computeClipFloorOffsetY rebases inverted breakdance clips without shifting
   const offset = computeClipFloorOffsetY(mkClip([-0.0813, -0.0713]), 0.5251);
   assert.ok(Math.abs(offset - (0.5251 - -0.0713)) < 1e-4, `unexpected floor offset: ${offset}`);
 });
+
+test('needsLoopCrossfade flags quaternion and hip position seams only on clips longer than 0.6s', async () => {
+  const { needsLoopCrossfade } = await import('../ui/src-ts/npc-stage-3d.ts');
+  const q30 = Math.sin((30 * Math.PI) / 360);
+  const w30 = Math.cos((30 * Math.PI) / 360);
+  const mk = (duration: number, tracks: Array<{ name: string; values: Float32Array }>) =>
+    ({ duration, tracks }) as unknown as import('three').AnimationClip;
+
+  assert.equal(needsLoopCrossfade(undefined), false);
+  assert.equal(
+    needsLoopCrossfade(
+      mk(2.0, [
+        { name: 'mixamorig:Hips.quaternion', values: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1]) },
+        { name: 'mixamorig:Hips.position', values: new Float32Array([0, 0.5, 0, 0.01, 0.5, 0]) },
+      ]),
+    ),
+    false,
+  );
+  assert.equal(
+    needsLoopCrossfade(
+      mk(2.0, [{ name: 'mixamorig:RightArm.quaternion', values: new Float32Array([0, 0, 0, 1, 0, q30, 0, w30]) }]),
+    ),
+    true,
+  );
+  assert.equal(
+    needsLoopCrossfade(
+      mk(2.0, [{ name: 'mixamorig:Hips.position', values: new Float32Array([0, 0.5, 0, 0.25, 0.5, 0]) }]),
+    ),
+    true,
+  );
+  assert.equal(
+    needsLoopCrossfade(
+      mk(0.5, [{ name: 'mixamorig:RightArm.quaternion', values: new Float32Array([0, 0, 0, 1, 0, q30, 0, w30]) }]),
+    ),
+    false,
+  );
+});

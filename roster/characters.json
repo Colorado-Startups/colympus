@@ -685,7 +685,7 @@
         },
         "defaultMovement": "greeting",
         "movements": {
-          "greeting": "Greeting_Warm_Welcome",
+          "greeting": "Greeting_Wave_One_Hand",
           "dance": "Dance_Not_Your_Mom",
           "battle": "Battle_Mage_Spell_Cast"
         }
@@ -749,7 +749,7 @@
         },
         "defaultMovement": "greeting",
         "movements": {
-          "greeting": "Greeting_Wise_Welcome",
+          "greeting": "Greeting_Talk_with_Left_Hand_Raised",
           "dance": "Dance_You_Groove",
           "battle": "Battle_Charged_Spell_Cast"
         }
@@ -812,7 +812,7 @@
         },
         "defaultMovement": "greeting",
         "movements": {
-          "greeting": "Greeting_Energetic_Welcome",
+          "greeting": "Greeting_Wave_One_Hand",
           "dance": "Dance_Superlove_Pop_Dance",
           "battle": "Battle_Charged_Ground_Slam"
         }
@@ -875,7 +875,7 @@
         },
         "defaultMovement": "greeting",
         "movements": {
-          "greeting": "Greeting_Wise_Welcome",
+          "greeting": "Greeting_Talk_with_Right_Hand_Open",
           "dance": "Dance_FunnyDancing_02",
           "battle": "Battle_Mage_Spell_Cast_2"
         }
@@ -938,7 +938,7 @@
         },
         "defaultMovement": "greeting",
         "movements": {
-          "greeting": "Greeting_Energetic_Welcome",
+          "greeting": "Greeting_Hand_on_Hip_Gesture",
           "dance": "Dance_FunnyDancing_01",
           "battle": "Battle_Heavy_Hammer_Swing"
         }
@@ -1001,7 +1001,7 @@
         },
         "defaultMovement": "greeting",
         "movements": {
-          "greeting": "Greeting_Warm_Welcome",
+          "greeting": "Greeting_Talk_with_Hands_Open",
           "dance": "Dance_Hip_Hop_Dance_2",
           "battle": "Battle_Sword_Judgment"
         }
@@ -1124,7 +1124,7 @@
         },
         "defaultMovement": "greeting",
         "movements": {
-          "greeting": "Greeting_Energetic_Welcome",
+          "greeting": "Greeting_Big_Wave_Hello",
           "dance": [
             "Dance_Step_Hip_Hop_Dance",
             "Dance_One_Arm_Handstand",
@@ -1193,7 +1193,7 @@
         },
         "defaultMovement": "greeting",
         "movements": {
-          "greeting": "Greeting_Energetic_Welcome",
+          "greeting": "Greeting_Big_Wave_Hello",
           "dance": "Dance_FunnyDancing_03",
           "battle": "Battle_Axe_Spin_Attack"
         }
@@ -1256,7 +1256,7 @@
         },
         "defaultMovement": "greeting",
         "movements": {
-          "greeting": "Greeting_Wise_Welcome",
+          "greeting": "Greeting_Talk_with_Hands_Open",
           "dance": "Dance_Hip_Hop_Dance",
           "battle": "Battle_Charged_Spell_Cast_1"
         }
@@ -1319,7 +1319,7 @@
         },
         "defaultMovement": "greeting",
         "movements": {
-          "greeting": "Greeting_Warm_Welcome",
+          "greeting": "Greeting_Talk_with_Right_Hand_Open",
           "dance": "Dance_Hip_Hop_Dance_3",
           "battle": "Battle_Double_Combo_Attack"
         }
