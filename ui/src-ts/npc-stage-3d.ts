@@ -613,7 +613,7 @@ export async function mountNpcStage3D(
       bones,
       scale,
     });
-    battleVfx.setActive(activeMovement === "battle");
+    battleVfx.setActive(Boolean(mixer) && activeMovement === "battle");
   }
 
   let maxDriftX = MAX_ROOT_DRIFT_X / (scale > 0.001 ? scale : 1);
@@ -725,7 +725,7 @@ export async function mountNpcStage3D(
     }
 
     if (battleVfx && modelRoot) {
-      modelRoot.updateMatrixWorld(true);
+      pivot.updateMatrixWorld(true);
       battleVfx.update(dt, elapsed);
     }
 

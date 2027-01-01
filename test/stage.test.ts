@@ -919,3 +919,50 @@ test('needsLoopCrossfade flags quaternion and hip position seams only on clips l
     false,
   );
 });
+
+test('mother_earth battle VFX resolves for Gameia only, handles null hands, hides untextured halos, and disposes idempotently', async () => {
+  const { Group, Scene } = await import('three');
+  const { createBattleVfxRig, resolveBattleVfxId } = await import('../ui/src-ts/battle-vfx.ts');
+
+  assert.equal(resolveBattleVfxId('gameia', undefined), 'mother_earth');
+  assert.equal(resolveBattleVfxId(undefined, 'prism'), 'mother_earth');
+  assert.equal(resolveBattleVfxId('magelin', 'prism_lens'), null);
+  assert.equal(resolveBattleVfxId('linken', 'ocarina'), null);
+
+  const scene = new Scene();
+  const pivot = new Group();
+  scene.add(pivot);
+
+  const rig = createBattleVfxRig('mother_earth', {
+    scene,
+    pivot,
+    bones: { leftHand: null, rightHand: null, hips: null },
+    scale: 1,
+  });
+
+  const vfxRoot = scene.getObjectByName('mother_earth_battle_vfx');
+  assert.ok(vfxRoot, 'vfxRoot should be mounted in scene');
+  assert.equal(vfxRoot.visible, false);
+  assert.equal(scene.children.length, 3);
+
+  const sprites = vfxRoot.children.filter((child) => child.type === 'Sprite');
+  assert.equal(sprites.length, 2);
+  for (const sprite of sprites) {
+    assert.equal(sprite.visible, false);
+  }
+
+  rig.setActive(true);
+  rig.update(0.4, 0.4);
+  assert.equal(vfxRoot.visible, true);
+
+  rig.setActive(false);
+  rig.update(0.5, 0.9);
+  assert.equal(vfxRoot.visible, false);
+
+  rig.dispose();
+  rig.dispose();
+  rig.setActive(true);
+  assert.equal(rig.isActive(), false);
+  rig.update(0.2, 1.1);
+  assert.equal(scene.children.length, 1);
+});
