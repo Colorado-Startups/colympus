@@ -476,6 +476,8 @@ export function createHeroStageController(
       }
       activeController = ctrl;
       ctrl.setMovement?.(activeMovement);
+      const resolvedMove = ctrl.getMovement?.() ?? activeMovement;
+      activeMovement = resolvedMove;
       ctrl.setVisible(!userPaused);
       actorBtn.dataset.npc3dReady = 'true';
       stageEl.dataset.npcRenderMode = '3d';
@@ -485,7 +487,7 @@ export function createHeroStageController(
       pauseBtn.textContent = userPaused ? 'Resume motion' : 'Pause motion';
       if (activeMovesGroup && !reduceMotion) {
         activeMovesGroup.hidden = false;
-        syncMoveButtons(activeMovement);
+        syncMoveButtons(resolvedMove);
       }
     } catch {
       if (disposed || gen !== mountGeneration) return;
@@ -994,7 +996,7 @@ export function createHeroStageController(
 
   const setMovement = (mode: NpcMovementMode) => {
     if (disposed || reduceMotion) return;
-    if (lastRendered?.character.stage.movements && !lastRendered.character.stage.movements[mode]) {
+    if (!lastRendered?.character.stage.movements?.[mode]) {
       return;
     }
     activeMovement = mode;

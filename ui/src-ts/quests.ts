@@ -441,7 +441,11 @@ export function createColympusQuestController(opts: {
   manifest: UiRosterManifest;
   initialCompleted?: Record<string, { completedAt?: string; evidence?: string }>;
   xpPerLevel?: number;
-  onProgressChange?: (persisted: PersistedQuestProgress, snapshot: QuestProgressSnapshot) => void;
+  onProgressChange?: (
+    persisted: PersistedQuestProgress,
+    snapshot: QuestProgressSnapshot,
+    completedCharacterSlug?: string,
+  ) => void;
 }): ColympusQuestController {
   const siteQuestCatalog = buildColympusSiteQuestCatalog(opts.manifest);
   const definitions: IndexedQuest[] = extractQuestDefinitions(opts.manifest).map((q) => {
@@ -562,7 +566,7 @@ export function createColympusQuestController(opts: {
         snapshot: nextSnap,
       };
     }
-    opts.onProgressChange?.(toPersisted(), nextSnap);
+    opts.onProgressChange?.(toPersisted(), nextSnap, quest.characterSlug);
     return {
       awarded: true,
       questId: quest.id,

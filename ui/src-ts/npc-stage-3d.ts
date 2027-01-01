@@ -132,6 +132,26 @@ export function partitionMovementClips(
   return groups;
 }
 
+export function computeClipFloorOffsetY(
+  clip: AnimationClip | undefined,
+  hipsRestY: number,
+): number {
+  if (!clip || !Number.isFinite(hipsRestY) || hipsRestY <= 0) return 0;
+  const tracks = clip.tracks ?? [];
+  const hipsTrack = tracks.find((t) => /hips.*\.position$/i.test(t.name || ""));
+  if (!hipsTrack || !hipsTrack.values || hipsTrack.values.length < 3) return 0;
+  let maxY = -Infinity;
+  for (let i = 1; i < hipsTrack.values.length; i += 3) {
+    const y = hipsTrack.values[i]!;
+    if (Number.isFinite(y) && y > maxY) maxY = y;
+  }
+  if (!Number.isFinite(maxY)) return 0;
+  const drop = hipsRestY - maxY;
+  // Only rebase clips whose entire vertical range sits well below standing hip height
+  // (e.g., inverted breakdance exports whose origin is shifted down).
+  return drop > hipsRestY * 0.25 ? drop : 0;
+}
+
 const MAX_PIXEL_RATIO = 2;
 const TARGET_HEIGHT = 1.9;
 const CAMERA_FOV = 32;
@@ -361,8 +381,12 @@ export async function mountNpcStage3D(
   let modelRoot: Group | null = null;
   let hipsBone: Object3D | null = null;
   let hipsRestX = 0;
+  let hipsRestY = 0;
   let hipsRestZ = 0;
   let hipsRestCaptured = false;
+  let baseModelY = 0;
+  let currentFloorOffsetY = 0;
+  let targetFloorOffsetY = 0;
   let propRig: NpcPropRig | null = null;
 
   const propAttr = container.dataset.npcProp;
@@ -498,6 +522,7 @@ export async function mountNpcStage3D(
     mixer.update(0);
     if (hipsBone) {
       hipsRestX = hipsBone.position.x;
+      hipsRestY = hipsBone.position.y;
       hipsRestZ = hipsBone.position.z;
       hipsRestCaptured = true;
     }
@@ -508,6 +533,10 @@ export async function mountNpcStage3D(
     modelRoot.position.x -= posedCenter.x;
     modelRoot.position.z -= posedCenter.z;
     modelRoot.position.y -= posedBounds.min.y;
+    baseModelY = modelRoot.position.y;
+    targetFloorOffsetY = computeClipFloorOffsetY(movementGroups[activeMovement][0], hipsRestY);
+    currentFloorOffsetY = targetFloorOffsetY;
+    modelRoot.position.y = baseModelY + currentFloorOffsetY * scale;
   } else if (propId) {
     const candidate = createNpcPropRig(propId);
     if (candidate.attach(bones, scale, scene, pivot)) {
@@ -550,6 +579,7 @@ export async function mountNpcStage3D(
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
+    syncMovementCamera(true);
     if (!disposed && !contextLost && !rafId) {
       renderer.render(scene, camera);
     }
@@ -593,11 +623,19 @@ export async function mountNpcStage3D(
             const nextIndex = (activeClipIndex + 1) % playlistActions.length;
             const next = playlistActions[nextIndex]!;
             next.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
-            cur.crossFadeTo(next, fade, false);
-            activeClipIndex = nextIndex;
-            activeClipElapsed = 0;
-          }
+              cur.crossFadeTo(next, fade, false);
+              activeClipIndex = nextIndex;
+              activeClipElapsed = 0;
+              targetFloorOffsetY = computeClipFloorOffsetY(movementGroups[activeMovement][nextIndex], hipsRestY);
+            }
         }
+      }
+      if (modelRoot && Math.abs(targetFloorOffsetY - currentFloorOffsetY) > 1e-4) {
+        currentFloorOffsetY += (targetFloorOffsetY - currentFloorOffsetY) * Math.min(1, dt * 8);
+        modelRoot.position.y = baseModelY + currentFloorOffsetY * scale;
+      } else if (modelRoot && Math.abs(targetFloorOffsetY - currentFloorOffsetY) > 0) {
+        currentFloorOffsetY = targetFloorOffsetY;
+        modelRoot.position.y = baseModelY + currentFloorOffsetY * scale;
       }
       if (hipsBone && hipsRestCaptured) {
         // Clamp horizontal root drift so the dancer stays centered in the card
@@ -716,6 +754,7 @@ export async function mountNpcStage3D(
       playlistDurations = nextEntry.durations;
       activeClipIndex = 0;
       activeClipElapsed = 0;
+      targetFloorOffsetY = computeClipFloorOffsetY(movementGroups[mode][0], hipsRestY);
       syncDriftLimits();
       syncMovementCamera(true);
     },

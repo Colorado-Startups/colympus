@@ -865,3 +865,22 @@ test('partitionMovementClips groups greeting/dance/battle, honors movementMap, s
   assert.equal(legacy.dance.length, 0);
   assert.equal(legacy.battle.length, 0);
 });
+
+test('computeClipFloorOffsetY rebases inverted breakdance clips without shifting upright dances', async () => {
+  const { computeClipFloorOffsetY } = await import('../ui/src-ts/npc-stage-3d.ts');
+  const mkClip = (ys: number[]) =>
+    ({
+      tracks: [
+        {
+          name: 'mixamorig:Hips.position',
+          values: new Float32Array(ys.flatMap((y) => [0, y, 0])),
+        },
+      ],
+    }) as unknown as import('three').AnimationClip;
+  // Normal standing/dancing/flipping clips preserve full internal motion (offset 0).
+  assert.equal(computeClipFloorOffsetY(mkClip([0.525, 0.526]), 0.5251), 0);
+  assert.equal(computeClipFloorOffsetY(mkClip([0.222, 0.516]), 0.5251), 0);
+  // Inverted breakdance clip completely below floor (maxY = -0.0713 vs rest 0.5251) rebases upward.
+  const offset = computeClipFloorOffsetY(mkClip([-0.0813, -0.0713]), 0.5251);
+  assert.ok(Math.abs(offset - (0.5251 - -0.0713)) < 1e-4, `unexpected floor offset: ${offset}`);
+});
