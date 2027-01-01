@@ -9,7 +9,13 @@ import {
 } from '@colorado-startups/character-kit/game/character-npc';
 import type { NpcStage3DController } from './npc-stage-3d.ts';
 import type { QuestProgressSnapshot } from './quests.ts';
-import type { UiCharacter } from './types.ts';
+import type { NpcMovementMode, UiCharacter } from './types.ts';
+
+const MOVEMENT_BUTTONS: ReadonlyArray<{ mode: NpcMovementMode; label: string }> = [
+  { mode: 'greeting', label: 'Greet' },
+  { mode: 'dance', label: 'Dance' },
+  { mode: 'battle', label: 'Battle' },
+];
 
 export type StageRenderMode = '3d' | 'reduced-motion' | 'low-gpu' | 'no-webgl';
 
@@ -62,6 +68,7 @@ export interface HeroStageDeps {
 
 export interface HeroStageController {
   render(character: UiCharacter, unlocked: boolean, questSnapshot: QuestProgressSnapshot): void;
+  setMovement(mode: NpcMovementMode): void;
   celebrate(): void;
   dispose(): void;
 }
@@ -364,12 +371,16 @@ export function createHeroStageController(
   let mountGeneration = 0;
   let bootingGen: number | null = null;
   let userPaused = false;
+  let activeMovement: NpcMovementMode = 'greeting';
+  let activeSlug: string | null = null;
   let celebrateTimer: ReturnType<typeof setTimeout> | null = null;
   let activeController: NpcStage3DController | null = null;
   let activeObserver: { disconnect(): void } | null = null;
   let activeStageEl: HTMLElement | null = null;
   let activeActorBtn: HTMLElement | null = null;
   let activePauseBtn: HTMLButtonElement | null = null;
+  let activeMovesGroup: HTMLElement | null = null;
+  let activeMoveButtons: HTMLButtonElement[] = [];
   let activeModePill: HTMLElement | null = null;
   let activeCanvasEl: HTMLCanvasElement | null = null;
   let activeQuestListEl: HTMLElement | null = null;
@@ -406,12 +417,23 @@ export function createHeroStageController(
     activeStageEl = null;
     activeActorBtn = null;
     activePauseBtn = null;
+    activeMovesGroup = null;
+    activeMoveButtons = [];
     activeModePill = null;
     activeCanvasEl = null;
     activeQuestListEl = null;
     activeDialogQuestListEl = null;
     activeDialogGiverEl = null;
     activeAcceptBtn = null;
+  };
+
+  const syncMoveButtons = (mode: NpcMovementMode) => {
+    for (const btn of activeMoveButtons) {
+      btn.setAttribute('aria-pressed', btn.dataset.npcMove === mode ? 'true' : 'false');
+    }
+    if (activeActorBtn) {
+      activeActorBtn.dataset.npcMovement = mode;
+    }
   };
 
   const applyFallbackVisual = (mode: StageRenderMode | 'poster') => {
@@ -425,6 +447,9 @@ export function createHeroStageController(
       activePauseBtn.hidden = true;
       activePauseBtn.setAttribute('aria-pressed', 'false');
       activePauseBtn.textContent = 'Pause motion';
+    }
+    if (activeMovesGroup) {
+      activeMovesGroup.hidden = true;
     }
   };
 
@@ -450,6 +475,7 @@ export function createHeroStageController(
         return;
       }
       activeController = ctrl;
+      ctrl.setMovement?.(activeMovement);
       ctrl.setVisible(!userPaused);
       actorBtn.dataset.npc3dReady = 'true';
       stageEl.dataset.npcRenderMode = '3d';
@@ -457,6 +483,10 @@ export function createHeroStageController(
       pauseBtn.hidden = false;
       pauseBtn.setAttribute('aria-pressed', userPaused ? 'true' : 'false');
       pauseBtn.textContent = userPaused ? 'Resume motion' : 'Pause motion';
+      if (activeMovesGroup && !reduceMotion) {
+        activeMovesGroup.hidden = false;
+        syncMoveButtons(activeMovement);
+      }
     } catch {
       if (disposed || gen !== mountGeneration) return;
       delete actorBtn.dataset.npc3dReady;
@@ -514,6 +544,11 @@ export function createHeroStageController(
       return;
     }
 
+    if (activeSlug !== character.slug) {
+      activeSlug = character.slug;
+      activeMovement = character.stage.defaultMovement ?? 'greeting';
+    }
+
     lastRendered = { character, unlocked, questSnapshot };
     mountGeneration += 1;
     const gen = mountGeneration;
@@ -551,6 +586,10 @@ export function createHeroStageController(
     actorBtn.dataset.npcCameraY = String(character.stage.cameraY ?? CHARACTER_NPC_DEFAULTS.cameraY);
     actorBtn.dataset.npcCameraZ = String(character.stage.cameraZ ?? CHARACTER_NPC_DEFAULTS.cameraZ);
     actorBtn.dataset.npcLookY = String(character.stage.lookY ?? 0.96);
+    actorBtn.dataset.npcMovement = activeMovement;
+    if (character.stage.movements) {
+      actorBtn.dataset.npcMovements = JSON.stringify(character.stage.movements);
+    }
 
     const questMark = document.createElement('span');
     questMark.className = 'npc-stage__quest-mark';
@@ -599,6 +638,33 @@ export function createHeroStageController(
 
     const controls = document.createElement('div');
     controls.className = 'npc-stage__controls';
+
+    let movesGroup: HTMLElement | null = null;
+    const moveButtons: HTMLButtonElement[] = [];
+    if (character.stage.movements) {
+      movesGroup = document.createElement('div');
+      movesGroup.className = 'npc-stage__moves';
+      movesGroup.setAttribute('role', 'group');
+      movesGroup.setAttribute('aria-label', `Choose movement for ${character.name}`);
+      movesGroup.dataset.npcMoves = 'true';
+      movesGroup.hidden = true;
+      for (const item of MOVEMENT_BUTTONS) {
+        if (!character.stage.movements[item.mode]) continue;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-ghost npc-stage__move';
+        btn.dataset.npcMove = item.mode;
+        btn.setAttribute('aria-pressed', activeMovement === item.mode ? 'true' : 'false');
+        btn.textContent = item.label;
+        movesGroup.appendChild(btn);
+        moveButtons.push(btn);
+      }
+      if (moveButtons.length > 0) {
+        controls.appendChild(movesGroup);
+      } else {
+        movesGroup = null;
+      }
+    }
 
     const pauseBtn = document.createElement('button');
     pauseBtn.type = 'button';
@@ -763,6 +829,8 @@ export function createHeroStageController(
     activeStageEl = stageEl;
     activeActorBtn = actorBtn;
     activePauseBtn = pauseBtn;
+    activeMovesGroup = movesGroup;
+    activeMoveButtons = moveButtons;
     activeModePill = modePill;
     activeCanvasEl = canvas;
     activeQuestListEl = questList;
@@ -837,6 +905,32 @@ export function createHeroStageController(
       activeController?.setPointer(0, 0);
     };
 
+    const selectMovement = (mode: NpcMovementMode) => {
+      if (reduceMotion) return;
+      activeMovement = mode;
+      syncMoveButtons(mode);
+      if (userPaused) {
+        userPaused = false;
+        pauseBtn.setAttribute('aria-pressed', 'false');
+        pauseBtn.textContent = 'Pause motion';
+        delete stageEl.dataset.npcPaused;
+        activeController?.setVisible(true);
+      }
+      if (activeController) {
+        activeController.setMovement?.(mode);
+      } else if (capability.eligible && activeCanvasEl) {
+        void boot3D(gen, character, actorBtn, activeCanvasEl, stageEl, pauseBtn, modePill);
+      }
+    };
+
+    const moveClickHandlers: Array<{ btn: HTMLButtonElement; fn: () => void }> = [];
+    for (const btn of moveButtons) {
+      const mode = btn.dataset.npcMove as NpcMovementMode;
+      const fn = () => selectMovement(mode);
+      btn.addEventListener('click', fn);
+      moveClickHandlers.push({ btn, fn });
+    }
+
     actorBtn.addEventListener('click', handleOpen);
     openScrollBtn.addEventListener('click', handleOpen);
     closeBtn.addEventListener('click', handleClose);
@@ -849,6 +943,9 @@ export function createHeroStageController(
     heroEl.addEventListener('pointerleave', handlePointerLeave);
 
     domCleanups.push(() => {
+      for (const { btn, fn } of moveClickHandlers) {
+        btn.removeEventListener('click', fn);
+      }
       actorBtn.removeEventListener('click', handleOpen);
       openScrollBtn.removeEventListener('click', handleOpen);
       closeBtn.removeEventListener('click', handleClose);
@@ -895,8 +992,19 @@ export function createHeroStageController(
     }
   };
 
+  const setMovement = (mode: NpcMovementMode) => {
+    if (disposed || reduceMotion) return;
+    if (lastRendered?.character.stage.movements && !lastRendered.character.stage.movements[mode]) {
+      return;
+    }
+    activeMovement = mode;
+    syncMoveButtons(mode);
+    activeController?.setMovement?.(mode);
+  };
+
   return {
     render,
+    setMovement,
     celebrate: triggerCelebrate,
     dispose() {
       if (disposed) return;

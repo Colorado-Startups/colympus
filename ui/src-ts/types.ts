@@ -42,6 +42,10 @@ export interface SampleQuest {
 
 export { NPC_PROP_IDS, type NpcPropId, type ValidatedCharacterNpc };
 
+export type NpcMovementMode = 'greeting' | 'dance' | 'battle';
+export type NpcClipRef = string | readonly string[];
+export type NpcMovementsMap = Partial<Readonly<Record<NpcMovementMode, NpcClipRef>>>;
+
 export interface CharacterStageConfig {
   readonly model: string;
   readonly poster: string;
@@ -51,6 +55,8 @@ export interface CharacterStageConfig {
   readonly cameraZ?: number;
   readonly lookY?: number;
   readonly questBadge?: string;
+  readonly defaultMovement?: NpcMovementMode;
+  readonly movements?: NpcMovementsMap;
   readonly npc?: ValidatedCharacterNpc;
 }
 

@@ -220,6 +220,7 @@ async function boot(): Promise<void> {
       const active = characters.find((c) => c.slug === activeSlug) ?? characters[0];
       heroStage?.render(active, isSlugUnlocked(active.slug), snapshot);
       legallasGameRef?.render(active, isSlugUnlocked(active.slug), snapshot);
+      heroStage?.setMovement('dance');
       heroStage?.celebrate();
       stateStore.scheduleSave({ questProgress });
     },

@@ -217,16 +217,33 @@ test('all 15 bundled GLBs exist in ui/models and ui/dist/models, stay <= 1.5 MB,
         const jsonLen = buf.readUInt32LE(12);
         const doc = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8')) as {
           buffers?: unknown[];
-          animations?: unknown[];
+          animations?: Array<{ name?: string }>;
           extensionsRequired?: string[];
         };
         assert.equal(doc.buffers?.length, 1, `${glbPath} must remain single-buffer`);
-        assert.ok((doc.animations?.length ?? 0) >= 1, `${glbPath} missing embedded mocap animation`);
+        assert.ok((doc.animations?.length ?? 0) >= 3, `${glbPath} missing 3-movement mocap animations`);
         assert.equal(
           doc.extensionsRequired?.includes('EXT_meshopt_compression') ?? false,
           false,
           `${glbPath} must not require EXT_meshopt_compression under strict CSP`,
         );
+        assert.equal(
+          doc.extensionsRequired?.includes('KHR_mesh_quantization') ?? false,
+          false,
+          `${glbPath} must not require KHR_mesh_quantization`,
+        );
+        const clipNames = new Set((doc.animations ?? []).map((a) => a.name ?? ''));
+        const moves = character.stage.movements;
+        assert.ok(moves, `${character.slug} missing stage.movements in roster/characters.json`);
+        assert.equal(character.stage.defaultMovement, 'greeting', `${character.slug} defaultMovement must be greeting`);
+        for (const mode of ['greeting', 'dance', 'battle'] as const) {
+          const ref: string | readonly string[] | undefined = moves[mode];
+          assert.ok(ref, `${character.slug} missing stage.movements.${mode}`);
+          const expectedNames: readonly string[] = Array.isArray(ref) ? ref : [ref];
+          for (const clipName of expectedNames) {
+            assert.equal(clipNames.has(clipName), true, `${glbPath} missing clip "${clipName}" for ${mode}`);
+          }
+        }
       }
     }
   }
@@ -361,6 +378,9 @@ test('createHeroStageController renders all 10 unlocked and locked states, dispo
             return {
               setPointer: () => undefined,
               celebrate: () => undefined,
+              setMovement: () => undefined,
+              getMovement: () => 'greeting' as const,
+              getAvailableMovements: () => ['greeting', 'dance', 'battle'] as const,
               setVisible: (v: boolean) => visibilityLog.push(v),
               dispose: () => {
                 disposedCount.n += 1;
@@ -501,6 +521,9 @@ test('reduced-motion (initial + runtime) and low-gpu modes keep static poster fa
           mountNpcStage3D: async () => ({
             setPointer: () => undefined,
             celebrate: () => undefined,
+            setMovement: () => undefined,
+            getMovement: () => 'greeting' as const,
+            getAvailableMovements: () => ['greeting', 'dance', 'battle'] as const,
             setVisible: () => undefined,
             dispose: () => {
               disposed.n += 1;
@@ -607,6 +630,9 @@ test('boot3D deduplicates concurrent mounts, preserves Resume on switch, and kee
                   return {
                     setPointer: () => undefined,
                     celebrate: () => undefined,
+                    setMovement: () => undefined,
+                    getMovement: () => 'greeting' as const,
+                    getAvailableMovements: () => ['greeting', 'dance', 'battle'] as const,
                     setVisible: () => undefined,
                     dispose: () => undefined,
                   };
@@ -735,4 +761,107 @@ test('roster/characters.json validates against @colorado-startups/character-kit/
   assert.equal(validateCharacterNpc({ ...base, modelUrl: '../secret.glb' }).ok, false);
   assert.equal(validateCharacterNpc({ ...base, prop: 'sword' }).ok, false);
   assert.equal(validateCharacterNpc({ ...base, cameraZ: 99 }).ok, false);
+});
+
+test('movement switcher sits outside actor button, syncs aria-pressed, unpauses, and resets per character', async () => {
+  await withFakeDocumentAsync(async () => {
+    const heroEl = new FakeNode('article');
+    const moveCalls: string[] = [];
+    const visCalls: boolean[] = [];
+
+    const controller = createHeroStageController(heroEl as unknown as HTMLElement, {
+      deps: {
+        matchMedia: () => ({ matches: false }),
+        navigatorInfo: () => ({ deviceMemory: 8, hardwareConcurrency: 8 }),
+        probeWebGL: () => ({ supported: true, maxTextureSize: 8192, renderer: 'Apple M4' }),
+        loadStage3D: async () => ({
+          mountNpcStage3D: async () => ({
+            setPointer: () => undefined,
+            celebrate: () => undefined,
+            setMovement: (mode) => { moveCalls.push(mode); },
+            getMovement: () => 'greeting' as const,
+            getAvailableMovements: () => ['greeting', 'dance', 'battle'] as const,
+            setVisible: (v) => { visCalls.push(v); },
+            dispose: () => undefined,
+          }),
+        }),
+      },
+    });
+
+    const linken = CHARACTERS.find((c) => c.slug === 'linken');
+    assert.ok(linken);
+    controller.render(linken, true, EMPTY_QUEST_SNAPSHOT);
+    await new Promise((r) => setTimeout(r, 0));
+
+    const actorBtn = heroEl.findOne((el) => el.className === 'npc-stage__actor');
+    const controls = heroEl.findOne((el) => el.className === 'npc-stage__controls');
+    const movesGroup = controls?.findOne((el) => el.dataset.npcMoves === 'true');
+    assert.ok(actorBtn && controls && movesGroup);
+    assert.equal(actorBtn.findOne((el) => el.dataset.npcMoves === 'true'), undefined, 'moves must not nest inside actor button');
+    assert.equal(movesGroup.getAttribute('role'), 'group');
+    assert.equal(movesGroup.hidden, false);
+
+    const danceBtn = movesGroup.findOne((el) => el.dataset.npcMove === 'dance');
+    const battleBtn = movesGroup.findOne((el) => el.dataset.npcMove === 'battle');
+    const greetBtn = movesGroup.findOne((el) => el.dataset.npcMove === 'greeting');
+    assert.ok(greetBtn && danceBtn && battleBtn);
+    assert.equal(greetBtn.getAttribute('aria-pressed'), 'true');
+    assert.equal(danceBtn.getAttribute('aria-pressed'), 'false');
+
+    // Pause, then click Battle: must unpause and forward mode.
+    const pauseBtn = controls.findOne((el) => el.dataset.npcPause === 'true');
+    pauseBtn?.dispatch('click');
+    assert.equal(visCalls.at(-1), false);
+    battleBtn.dispatch('click');
+    assert.equal(visCalls.at(-1), true);
+    assert.equal(battleBtn.getAttribute('aria-pressed'), 'true');
+    assert.equal(greetBtn.getAttribute('aria-pressed'), 'false');
+    assert.equal(moveCalls.at(-1), 'battle');
+
+    // Controller setMovement('dance') syncs UI and forwards.
+    controller.setMovement('dance');
+    assert.equal(danceBtn.getAttribute('aria-pressed'), 'true');
+    assert.equal(moveCalls.at(-1), 'dance');
+
+    // Switching to another Hero Agent resets movement back to greeting default.
+    const assistwen = CHARACTERS.find((c) => c.slug === 'assistwen');
+    assert.ok(assistwen);
+    controller.render(assistwen, true, EMPTY_QUEST_SNAPSHOT);
+    await new Promise((r) => setTimeout(r, 0));
+    const nextGreet = heroEl.findOne((el) => el.dataset.npcMove === 'greeting');
+    const nextActor = heroEl.findOne((el) => el.className === 'npc-stage__actor');
+    assert.equal(nextActor?.dataset.npcMovement, 'greeting');
+    assert.equal(nextGreet?.getAttribute('aria-pressed'), 'true');
+    assert.equal(moveCalls.at(-1), 'greeting');
+
+    controller.dispose();
+  });
+});
+
+test('partitionMovementClips groups greeting/dance/battle, honors movementMap, skips invalid clips, and falls back', async () => {
+  const { partitionMovementClips } = await import('../ui/src-ts/npc-stage-3d.ts');
+  const mk = (name: string, duration: number) => ({ name, duration }) as unknown as import('three').AnimationClip;
+  const groups = partitionMovementClips([
+    mk('Greeting_Energetic_Welcome', 3.0),
+    mk('Dance_Step_Hip_Hop_Dance', 2.0),
+    mk('Dance_Breakdance_1990', 0.5),
+    mk('Broken_Zero', 0),
+    mk('Battle_Double_Blade_Spin', 1.8),
+  ]);
+  assert.deepEqual(groups.greeting.map((c) => c.name), ['Greeting_Energetic_Welcome']);
+  assert.deepEqual(groups.dance.map((c) => c.name), ['Dance_Step_Hip_Hop_Dance', 'Dance_Breakdance_1990']);
+  assert.deepEqual(groups.battle.map((c) => c.name), ['Battle_Double_Blade_Spin']);
+
+  const mapped = partitionMovementClips(
+    [mk('IntroWave', 2.0), mk('Spin', 2.0), mk('Slash', 1.5)],
+    { greeting: 'IntroWave', dance: 'Spin', battle: 'Slash' },
+  );
+  assert.deepEqual(mapped.greeting.map((c) => c.name), ['IntroWave']);
+  assert.deepEqual(mapped.dance.map((c) => c.name), ['Spin']);
+  assert.deepEqual(mapped.battle.map((c) => c.name), ['Slash']);
+
+  const legacy = partitionMovementClips([mk('All_Night_Dance', 4.0)]);
+  assert.deepEqual(legacy.greeting.map((c) => c.name), ['All_Night_Dance']);
+  assert.equal(legacy.dance.length, 0);
+  assert.equal(legacy.battle.length, 0);
 });

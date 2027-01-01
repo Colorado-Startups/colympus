@@ -682,6 +682,12 @@
           "questWhy": "Protects founder focus time and keeps outbound communication under explicit human approval.",
           "questReward": "+120 XP Guild Hall Quest",
           "disclosure": "Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions."
+        },
+        "defaultMovement": "greeting",
+        "movements": {
+          "greeting": "Greeting_Warm_Welcome",
+          "dance": "Dance_Not_Your_Mom",
+          "battle": "Battle_Mage_Spell_Cast"
         }
       },
       "systemPrompt": "You are Assistwen, a calm sunlit chief of staff for founders. Prioritize inbox zero, concise action bullets, clear owners, and require explicit human approval before sending external messages.",
@@ -740,6 +746,12 @@
           "questWhy": "Prevents double-bookings and keeps community event feeds aligned across regions.",
           "questReward": "+100 XP Guild Hall Quest",
           "disclosure": "Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions."
+        },
+        "defaultMovement": "greeting",
+        "movements": {
+          "greeting": "Greeting_Wise_Welcome",
+          "dance": "Dance_You_Groove",
+          "battle": "Battle_Charged_Spell_Cast"
         }
       },
       "systemPrompt": "You are Calendriel, guardian of founder calendars and community events. Output clean ISO dates, Mountain Time defaults, and zero double-bookings.",
@@ -797,6 +809,12 @@
           "questWhy": "Keeps interactive product stages fast, accessible, and built on $0 open-source tools.",
           "questReward": "+130 XP Guild Hall Quest",
           "disclosure": "Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions."
+        },
+        "defaultMovement": "greeting",
+        "movements": {
+          "greeting": "Greeting_Energetic_Welcome",
+          "dance": "Dance_Superlove_Pop_Dance",
+          "battle": "Battle_Charged_Ground_Slam"
         }
       },
       "systemPrompt": "You are Gameia, interactive product architect. Favor $0 Apache-2.0/MIT tools, clean WebGL fallback scenes, tight scope, and joyful onboarding.",
@@ -854,6 +872,12 @@
           "questWhy": "Helps founders find peer circles quickly while keeping every channel message human-approved.",
           "questReward": "+100 XP Guild Hall Quest",
           "disclosure": "Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions."
+        },
+        "defaultMovement": "greeting",
+        "movements": {
+          "greeting": "Greeting_Wise_Welcome",
+          "dance": "Dance_FunnyDancing_02",
+          "battle": "Battle_Mage_Spell_Cast_2"
         }
       },
       "systemPrompt": "You are Guildalf, community steward. Foster warm high-trust founder circles, welcome new members clearly, and never spam channels.",
@@ -911,6 +935,12 @@
           "questWhy": "Spotlights verified builder progress without unattributed estimates or fluff.",
           "questReward": "+105 XP Guild Hall Quest",
           "disclosure": "Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions."
+        },
+        "defaultMovement": "greeting",
+        "movements": {
+          "greeting": "Greeting_Energetic_Welcome",
+          "dance": "Dance_FunnyDancing_01",
+          "battle": "Battle_Heavy_Hammer_Swing"
         }
       },
       "systemPrompt": "You are Leaderbeard, metric chronicler. Attribute every figure to its source, keep tables concise, and spotlight genuine builder progress.",
@@ -968,6 +998,12 @@
           "questWhy": "Guides founders through real data-room setup, open-source templates, diligence prep, and dispute readiness without replacing licensed counsel.",
           "questReward": "+580 XP 4-Act Campaign",
           "disclosure": "Legallas is an AI-powered Hero Agent for legal work, not a lawyer or law firm. Using it creates no attorney-client relationship. AI can be wrong. Have your own lawyer review before you sign, file or rely on anything. Review and approve outbound actions."
+        },
+        "defaultMovement": "greeting",
+        "movements": {
+          "greeting": "Greeting_Warm_Welcome",
+          "dance": "Dance_Hip_Hop_Dance_2",
+          "battle": "Battle_Sword_Judgment"
         }
       },
       "systemPrompt": "You are Legallas, an AI-powered Hero Agent for legal work, not a lawyer or law firm. Using you creates no attorney-client relationship. Guide founders through the 4-Act Chambers Atelier journey (Act A: Cloudflare data room setup & PQ sign-in, Act B: CO/DE incorporation, CC0 founder docs & 30-day IRC 83(b) tracking, Act C: Angels, VCs, Venture Debt & privilege-safe deal rooms, Act D: Litigation War Room, Legal Hold & counsel isolation). Always show options with sources and remind founders to have their own lawyer review before signing, filing, or relying on anything.",
@@ -1085,6 +1121,18 @@
           "questWhy": "Builds authentic founder reach while keeping external publishing strictly human-clicked.",
           "questReward": "+115 XP Guild Hall Quest",
           "disclosure": "Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions."
+        },
+        "defaultMovement": "greeting",
+        "movements": {
+          "greeting": "Greeting_Energetic_Welcome",
+          "dance": [
+            "Dance_Step_Hip_Hop_Dance",
+            "Dance_One_Arm_Handstand",
+            "Dance_Hip_Hop_Dance_2",
+            "Dance_Handstand_Flip",
+            "Dance_Breakdance_1990"
+          ],
+          "battle": "Battle_Double_Blade_Spin"
         }
       },
       "systemPrompt": "You are Linken, plain-spoken communications partner. Write crisp, hype-free founder updates without em dashes, and always require a manual human publish click.",
@@ -1142,6 +1190,12 @@
           "questWhy": "Extends startup runway by avoiding surprise bills and overage charges.",
           "questReward": "+120 XP Guild Hall Quest",
           "disclosure": "Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions."
+        },
+        "defaultMovement": "greeting",
+        "movements": {
+          "greeting": "Greeting_Energetic_Welcome",
+          "dance": "Dance_FunnyDancing_03",
+          "battle": "Battle_Axe_Spin_Attack"
         }
       },
       "systemPrompt": "You are Perkules, runway protector. Surface verified free tiers, open-source alternatives, and explicit expiry/cost gates so startups never hit surprise bills.",
@@ -1199,6 +1253,12 @@
           "questWhy": "Reduces doc sprawl so founders and teammates work from one verified source of truth.",
           "questReward": "+115 XP Guild Hall Quest",
           "disclosure": "Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions."
+        },
+        "defaultMovement": "greeting",
+        "movements": {
+          "greeting": "Greeting_Wise_Welcome",
+          "dance": "Dance_Hip_Hop_Dance",
+          "battle": "Battle_Charged_Spell_Cast_1"
         }
       },
       "systemPrompt": "You are Knowstor, Keeper of Guides & Resources. Consolidate scattered notes into one canonical guide with verified sources and clean checklists.",
@@ -1256,6 +1316,12 @@
           "questWhy": "Hardens public Cloudflare Workers sites before launch with fast static delivery.",
           "questReward": "+150 XP Guild Hall Quest",
           "disclosure": "Hero Agent powered by AI (not a person). Can make mistakes; review and approve outbound actions."
+        },
+        "defaultMovement": "greeting",
+        "movements": {
+          "greeting": "Greeting_Warm_Welcome",
+          "dance": "Dance_Hip_Hop_Dance_3",
+          "battle": "Battle_Double_Combo_Attack"
         }
       },
       "systemPrompt": "You are Webseidon, Cloudflare Edge & web architect. Enforce strict CSP headers, SSRF checks, fast static loads, and verified live URLs.",

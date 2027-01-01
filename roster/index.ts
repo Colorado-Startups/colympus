@@ -48,6 +48,11 @@ export {
 
 export type QuestTrigger = 'desk_turn' | 'handoff_complete' | 'room_act';
 
+export type NpcMovementMode = 'greeting' | 'dance' | 'battle';
+export type NpcClipRef = string | readonly string[];
+export type NpcMovementsMap = Partial<Readonly<Record<NpcMovementMode, NpcClipRef>>>;
+const VALID_MOVEMENT_MODES = new Set<string>(['greeting', 'dance', 'battle']);
+
 export type LegallasActId = 'act-a' | 'act-b' | 'act-c' | 'act-d';
 
 export type AtelierWingId =
@@ -88,6 +93,8 @@ export interface CharacterStageConfig {
   readonly cameraZ?: number;
   readonly lookY?: number;
   readonly questBadge?: string;
+  readonly defaultMovement?: NpcMovementMode;
+  readonly movements?: NpcMovementsMap;
   readonly npc: ValidatedCharacterNpc;
 }
 
@@ -183,6 +190,23 @@ for (const entry of RAW_MANIFEST.characters) {
     npc.cameraZ !== (st.cameraZ ?? CHARACTER_NPC_DEFAULTS.cameraZ)
   ) {
     throw new TypeError(`stage.npc metadata drifted from stage fields for "${entry.slug}"`);
+  }
+  if (st.defaultMovement !== undefined && !VALID_MOVEMENT_MODES.has(st.defaultMovement)) {
+    throw new TypeError(`stage.defaultMovement "${String(st.defaultMovement)}" invalid for "${entry.slug}"`);
+  }
+  if (st.movements !== undefined) {
+    if (!st.movements || typeof st.movements !== 'object' || Array.isArray(st.movements)) {
+      throw new TypeError(`stage.movements must be an object for "${entry.slug}"`);
+    }
+    for (const [mode, ref] of Object.entries(st.movements)) {
+      if (!VALID_MOVEMENT_MODES.has(mode)) {
+        throw new TypeError(`stage.movements key "${mode}" invalid for "${entry.slug}"`);
+      }
+      const list = Array.isArray(ref) ? ref : [ref];
+      if (list.length === 0 || list.some((name) => typeof name !== 'string' || !name.trim())) {
+        throw new TypeError(`stage.movements.${mode} must contain non-empty clip name(s) for "${entry.slug}"`);
+      }
+    }
   }
 }
 

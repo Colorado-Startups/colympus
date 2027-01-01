@@ -4,12 +4,16 @@
 // npc-stage.client.ts. Held IK props live in the modular npc-props.ts registry.
 import {
   ACESFilmicToneMapping,
+  type AnimationAction,
+  type AnimationClip,
   AnimationMixer,
   Box3,
   CanvasTexture,
   DirectionalLight,
   Group,
   HemisphereLight,
+  LoopOnce,
+  LoopRepeat,
   Mesh,
   MeshBasicMaterial,
   Object3D,
@@ -32,12 +36,100 @@ import {
   type NpcBones,
   type NpcPropRig,
 } from "./npc-props.ts";
+import type { NpcMovementMode, NpcMovementsMap } from "./types.ts";
+
+export type { NpcMovementMode, NpcMovementsMap };
 
 export interface NpcStage3DController {
   setPointer(nx: number, ny: number): void;
   celebrate(): void;
+  setMovement(mode: NpcMovementMode): void;
+  getMovement(): NpcMovementMode;
+  getAvailableMovements(): readonly NpcMovementMode[];
   setVisible(visible: boolean): void;
   dispose(): void;
+}
+
+const MOVEMENT_MODES: readonly NpcMovementMode[] = ["greeting", "dance", "battle"];
+const MOVEMENT_PREFIX_RES: Readonly<Record<NpcMovementMode, RegExp>> = {
+  greeting: /^greeting(?:_|\b)/i,
+  dance: /^dance(?:_|\b)/i,
+  battle: /^battle(?:_|\b)/i,
+};
+
+function isNpcMovementMode(value: unknown): value is NpcMovementMode {
+  return value === "greeting" || value === "dance" || value === "battle";
+}
+
+function parseMovementsDataset(raw: string | undefined): NpcMovementsMap | undefined {
+  if (!raw || !raw.trim()) return undefined;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
+    return parsed as NpcMovementsMap;
+  } catch {
+    return undefined;
+  }
+}
+
+export function partitionMovementClips(
+  clips: readonly AnimationClip[],
+  movementMap?: NpcMovementsMap,
+): Record<NpcMovementMode, AnimationClip[]> {
+  const validClips =
+    clips.length > 1
+      ? clips.filter((c) => Number.isFinite(c.duration) && c.duration > 0)
+      : [...clips];
+  const groups: Record<NpcMovementMode, AnimationClip[]> = {
+    greeting: [],
+    dance: [],
+    battle: [],
+  };
+  if (validClips.length === 0) return groups;
+
+  if (movementMap) {
+    const byName = new Map<string, AnimationClip>();
+    for (const clip of validClips) {
+      if (clip.name && !byName.has(clip.name)) byName.set(clip.name, clip);
+    }
+    for (const mode of MOVEMENT_MODES) {
+      const ref = movementMap[mode];
+      if (!ref) continue;
+      const names = Array.isArray(ref) ? ref : [ref];
+      for (const name of names) {
+        if (typeof name !== "string") continue;
+        const matched = byName.get(name);
+        if (matched && !groups[mode].includes(matched)) {
+          groups[mode].push(matched);
+        }
+      }
+    }
+  }
+
+  for (const clip of validClips) {
+    const alreadyMapped =
+      groups.greeting.includes(clip) ||
+      groups.dance.includes(clip) ||
+      groups.battle.includes(clip);
+    if (alreadyMapped) continue;
+    const name = clip.name || "";
+    if (MOVEMENT_PREFIX_RES.greeting.test(name)) {
+      groups.greeting.push(clip);
+    } else if (MOVEMENT_PREFIX_RES.dance.test(name)) {
+      groups.dance.push(clip);
+    } else if (MOVEMENT_PREFIX_RES.battle.test(name)) {
+      groups.battle.push(clip);
+    }
+  }
+
+  if (
+    groups.greeting.length === 0 &&
+    groups.dance.length === 0 &&
+    groups.battle.length === 0
+  ) {
+    groups.greeting.push(...validClips);
+  }
+  return groups;
 }
 
 const MAX_PIXEL_RATIO = 2;
@@ -46,6 +138,8 @@ const CAMERA_FOV = 32;
 const MAX_YAW_OFFSET = 0.28;
 const MAX_PITCH_OFFSET = 0.06;
 const CELEBRATE_DURATION = 0.55;
+const CLIP_CROSSFADE_SEC = 0.35;
+const MIN_PLAYLIST_CLIP_SEC = 2.0;
 const MAX_ROOT_DRIFT_X = 0.14;
 const MAX_ROOT_DRIFT_Z = 0.1;
 
@@ -247,6 +341,23 @@ export async function mountNpcStage3D(
   let targetPitch = 0;
   let celebrateTimer = 0;
   let mixer: AnimationMixer | null = null;
+  let movementGroups: Record<NpcMovementMode, AnimationClip[]> = {
+    greeting: [],
+    dance: [],
+    battle: [],
+  };
+  const actionCache = new Map<
+    NpcMovementMode,
+    { actions: AnimationAction[]; durations: number[] }
+  >();
+  let availableMovements: NpcMovementMode[] = [];
+  let activeMovement: NpcMovementMode = isNpcMovementMode(container.dataset.npcMovement)
+    ? container.dataset.npcMovement
+    : "greeting";
+  let playlistActions: AnimationAction[] = [];
+  let playlistDurations: number[] = [];
+  let activeClipIndex = 0;
+  let activeClipElapsed = 0;
   let modelRoot: Group | null = null;
   let hipsBone: Object3D | null = null;
   let hipsRestX = 0;
@@ -298,13 +409,19 @@ export async function mountNpcStage3D(
     return {
       setPointer: () => undefined,
       celebrate: () => undefined,
+      setMovement: () => undefined,
+      getMovement: () => activeMovement,
+      getAvailableMovements: () => [],
       setVisible: () => undefined,
       dispose: () => undefined,
     };
   }
 
   modelRoot = gltf.scene;
-  const hasEmbeddedAnimation = gltf.animations.length > 0;
+  const movementMap = parseMovementsDataset(container.dataset.npcMovements);
+  movementGroups = partitionMovementClips(gltf.animations, movementMap);
+  availableMovements = MOVEMENT_MODES.filter((mode) => movementGroups[mode].length > 0);
+  const hasEmbeddedAnimation = availableMovements.length > 0;
   const skinnedMesh = findFirstSkinnedMesh(modelRoot);
   if (!hasEmbeddedAnimation && propId && skinnedMesh?.skeleton) {
     // Reset cleanly to the symmetrical bind skeleton before procedural IK fallback.
@@ -334,13 +451,50 @@ export async function mountNpcStage3D(
   }
   const bindHipsPos = bones.hips ? bones.hips.position.clone() : new Vector3();
 
+  const buildActionsForMode = (mode: NpcMovementMode) => {
+    const cached = actionCache.get(mode);
+    if (cached) return cached;
+    const clips = movementGroups[mode];
+    const durations: number[] = [];
+    const actions = clips.map((clip) => {
+      const act = mixer!.clipAction(clip);
+      if (clips.length === 1) {
+        act.setLoop(LoopRepeat, Infinity);
+        act.clampWhenFinished = false;
+        durations.push(clip.duration > 0 ? clip.duration : 0);
+      } else {
+        const rawDur = clip.duration;
+        const reps = rawDur > 0 && rawDur < 1.2 ? Math.ceil(MIN_PLAYLIST_CLIP_SEC / rawDur) : 1;
+        if (reps > 1) {
+          act.setLoop(LoopRepeat, reps);
+        } else {
+          act.setLoop(LoopOnce, 1);
+        }
+        act.clampWhenFinished = true;
+        durations.push(rawDur * reps);
+      }
+      return act;
+    });
+    const entry = { actions, durations };
+    actionCache.set(mode, entry);
+    return entry;
+  };
+
   if (hasEmbeddedAnimation) {
-    // Play real motion-captured animation clip natively (freeing arms and torso
-    // from static chest-locked props).
+    // Play real motion-captured animation clip(s) grouped by movement mode
+    // (greeting default, dance playlist with crossfades, battle clip).
     mixer = new AnimationMixer(modelRoot);
-    const clip = gltf.animations[0]!;
-    const action = mixer.clipAction(clip);
-    action.play();
+    const initialMode = availableMovements.includes(activeMovement)
+      ? activeMovement
+      : availableMovements[0]!;
+    activeMovement = initialMode;
+    container.dataset.npcMovement = activeMovement;
+    const entry = buildActionsForMode(activeMovement);
+    playlistActions = entry.actions;
+    playlistDurations = entry.durations;
+    activeClipIndex = 0;
+    activeClipElapsed = 0;
+    playlistActions[0]!.reset().play();
     mixer.update(0);
     if (hipsBone) {
       hipsRestX = hipsBone.position.x;
@@ -363,8 +517,32 @@ export async function mountNpcStage3D(
     }
   }
 
-  const maxDriftX = MAX_ROOT_DRIFT_X / (scale > 0.001 ? scale : 1);
-  const maxDriftZ = MAX_ROOT_DRIFT_Z / (scale > 0.001 ? scale : 1);
+  let maxDriftX = MAX_ROOT_DRIFT_X / (scale > 0.001 ? scale : 1);
+  let maxDriftZ = MAX_ROOT_DRIFT_Z / (scale > 0.001 ? scale : 1);
+  const syncDriftLimits = () => {
+    const driftScale = playlistActions.length > 1 || activeMovement !== "greeting" ? 0.3 : 1;
+    maxDriftX = (MAX_ROOT_DRIFT_X * driftScale) / (scale > 0.001 ? scale : 1);
+    maxDriftZ = (MAX_ROOT_DRIFT_Z * driftScale) / (scale > 0.001 ? scale : 1);
+  };
+  syncDriftLimits();
+
+  let lastAspect = 0;
+  let lastWideMode = false;
+  const syncMovementCamera = (force = false) => {
+    const wide = activeMovement === "dance" || activeMovement === "battle" || playlistActions.length > 1;
+    const aspect = camera.aspect || width / height || 1;
+    if (!force && aspect === lastAspect && wide === lastWideMode) return;
+    lastAspect = aspect;
+    lastWideMode = wide;
+    if (wide) {
+      const narrowBoost = aspect < 0.85 ? Math.min(1.22, 0.85 / aspect) : 1;
+      camera.position.z = cameraZ * 1.08 * narrowBoost;
+    } else {
+      camera.position.z = cameraZ;
+    }
+    camera.lookAt(0, lookY, 0);
+  };
+  syncMovementCamera(true);
 
   const resize = () => {
     const w = Math.max(1, Math.round(canvas.clientWidth || container.clientWidth || width));
@@ -405,6 +583,22 @@ export async function mountNpcStage3D(
 
     if (mixer) {
       mixer.update(dt);
+      if (playlistActions.length > 1) {
+        activeClipElapsed += dt;
+        const totalDur = playlistDurations[activeClipIndex] ?? 0;
+        if (totalDur > 0) {
+          const fade = Math.min(CLIP_CROSSFADE_SEC, Math.max(0.08, totalDur * 0.15));
+          if (activeClipElapsed >= totalDur - fade) {
+            const cur = playlistActions[activeClipIndex]!;
+            const nextIndex = (activeClipIndex + 1) % playlistActions.length;
+            const next = playlistActions[nextIndex]!;
+            next.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
+            cur.crossFadeTo(next, fade, false);
+            activeClipIndex = nextIndex;
+            activeClipElapsed = 0;
+          }
+        }
+      }
       if (hipsBone && hipsRestCaptured) {
         // Clamp horizontal root drift so the dancer stays centered in the card
         // while leaving vertical Y motion free for natural bounces and hops.
@@ -432,6 +626,7 @@ export async function mountNpcStage3D(
     shadowMesh.scale.setScalar(shadowScale);
     shadowMat.opacity = (shadowTexture ? 0.82 : 0) * Math.max(0.55, 1 - hopY * 1.8);
 
+    syncMovementCamera();
     renderer.render(scene, camera);
     rafId = window.requestAnimationFrame(renderFrame);
   };
@@ -502,6 +697,34 @@ export async function mountNpcStage3D(
     celebrate() {
       celebrateTimer = CELEBRATE_DURATION;
     },
+    setMovement(mode: NpcMovementMode) {
+      if (!mixer || !isNpcMovementMode(mode) || mode === activeMovement) return;
+      if (movementGroups[mode].length === 0) return;
+      const prevAction = playlistActions[activeClipIndex];
+      const nextEntry = buildActionsForMode(mode);
+      const nextAction = nextEntry.actions[0]!;
+      const prevDur = playlistDurations[activeClipIndex] ?? 0;
+      const fade =
+        prevDur > 0 ? Math.min(CLIP_CROSSFADE_SEC, Math.max(0.08, prevDur * 0.25)) : CLIP_CROSSFADE_SEC;
+      nextAction.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
+      if (prevAction && prevAction !== nextAction) {
+        prevAction.crossFadeTo(nextAction, fade, false);
+      }
+      activeMovement = mode;
+      container.dataset.npcMovement = mode;
+      playlistActions = nextEntry.actions;
+      playlistDurations = nextEntry.durations;
+      activeClipIndex = 0;
+      activeClipElapsed = 0;
+      syncDriftLimits();
+      syncMovementCamera(true);
+    },
+    getMovement() {
+      return activeMovement;
+    },
+    getAvailableMovements() {
+      return [...availableMovements];
+    },
     setVisible(nextVisible: boolean) {
       visible = nextVisible;
       if (visible) startLoop();
@@ -518,6 +741,11 @@ export async function mountNpcStage3D(
       if (mixer) {
         mixer.stopAllAction();
         mixer = null;
+        actionCache.clear();
+        playlistActions = [];
+        playlistDurations = [];
+        activeClipIndex = 0;
+        activeClipElapsed = 0;
       }
       if (propRig) {
         propRig.dispose();
