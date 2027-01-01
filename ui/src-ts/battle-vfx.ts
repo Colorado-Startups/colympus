@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Modular procedural Battle VFX registry for full-body 3D Colympus NPCs.
-// Loaded lazily via dynamic import() from npc-stage-3d.ts; never import
-// this module from up-front client scripts.
+// Imported only by the dynamically loaded npc-stage-3d.ts stage module; never
+// import from up-front client scripts.
 import {
   CanvasTexture,
   DodecahedronGeometry,
@@ -379,6 +379,7 @@ function createMotherEarthVfxRig(ctx: BattleVfxContext): BattleVfxRig {
       depthWrite: false,
     });
     const halo = new Sprite(haloMat);
+    halo.visible = Boolean(haloTex);
     halo.scale.set(0.32, 0.32, 1);
     vfxRoot.add(core);
     vfxRoot.add(halo);
@@ -401,20 +402,21 @@ function createMotherEarthVfxRig(ctx: BattleVfxContext): BattleVfxRig {
   let intensity = 0;
   let disposed = false;
 
+  const readHandWorldPos = (bone: Object3D | null, fallback: Vector3, out: Vector3) => {
+    if (bone && typeof bone.getWorldPosition === "function") {
+      bone.getWorldPosition(out);
+    } else {
+      out.copy(fallback);
+    }
+  };
+
   const updateHandOrb = (
     orb: HandOrb,
-    bone: Object3D | null,
-    fallback: Vector3,
     eased: number,
     spreadBoost: number,
     elapsed: number,
     phaseOffset: number,
   ) => {
-    if (bone && typeof bone.getWorldPosition === "function") {
-      bone.getWorldPosition(orb.worldPos);
-    } else {
-      orb.worldPos.copy(fallback);
-    }
     const pulse = 1 + Math.sin(elapsed * 5.2 + phaseOffset) * 0.16;
     const coreScale = Math.max(0.001, eased * pulse * (0.92 + spreadBoost * 0.35));
     orb.core.position.copy(orb.worldPos);
@@ -516,6 +518,10 @@ function createMotherEarthVfxRig(ctx: BattleVfxContext): BattleVfxRig {
       }
 
       // Hand-tracked orbs flare stronger as Gameia sweeps her arms wide open.
+      // Read each hand world position once per frame so bone matrices are not walked twice.
+      readHandWorldPos(ctx.bones.leftHand, leftFallbackPos, leftOrb.worldPos);
+      readHandWorldPos(ctx.bones.rightHand, rightFallbackPos, rightOrb.worldPos);
+
       let spreadBoost = 0.35;
       if (
         ctx.bones.leftHand &&
@@ -523,8 +529,6 @@ function createMotherEarthVfxRig(ctx: BattleVfxContext): BattleVfxRig {
         typeof ctx.bones.leftHand.getWorldPosition === "function" &&
         typeof ctx.bones.rightHand.getWorldPosition === "function"
       ) {
-        ctx.bones.leftHand.getWorldPosition(leftOrb.worldPos);
-        ctx.bones.rightHand.getWorldPosition(rightOrb.worldPos);
         const span = Math.hypot(
           rightOrb.worldPos.x - leftOrb.worldPos.x,
           rightOrb.worldPos.y - leftOrb.worldPos.y,
@@ -533,8 +537,8 @@ function createMotherEarthVfxRig(ctx: BattleVfxContext): BattleVfxRig {
         spreadBoost = Math.max(0, Math.min(1, (span - 0.55) / 0.85));
       }
 
-      updateHandOrb(leftOrb, ctx.bones.leftHand, leftFallbackPos, eased, spreadBoost, elapsed, 0);
-      updateHandOrb(rightOrb, ctx.bones.rightHand, rightFallbackPos, eased, spreadBoost, elapsed, Math.PI * 0.65);
+      updateHandOrb(leftOrb, eased, spreadBoost, elapsed, 0);
+      updateHandOrb(rightOrb, eased, spreadBoost, elapsed, Math.PI * 0.65);
     },
     dispose() {
       if (disposed) return;
@@ -545,6 +549,7 @@ function createMotherEarthVfxRig(ctx: BattleVfxContext): BattleVfxRig {
       uplight.intensity = 0;
       ctx.scene.remove(vfxRoot);
       ctx.scene.remove(uplight);
+      (uplight as { dispose?: () => void }).dispose?.();
       for (const item of disposables) {
         item.dispose();
       }
