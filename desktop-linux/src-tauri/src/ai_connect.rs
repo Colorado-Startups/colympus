@@ -49,6 +49,7 @@ pub enum AiRemoteConfigKind {
     HttpUrlMcpServers,
     ServerUrlMcpServers,
     HttpServers,
+    HttpMcpServers,
     TomlMcpServers,
     TomlMcpServersArray,
     Portal,
@@ -156,6 +157,10 @@ fn json_root_and_entry(kind: AiRemoteConfigKind, url: &str, is_local: bool) -> (
         ),
         AiRemoteConfigKind::HttpServers => (
             &["servers"],
+            json!({ "type": "http", "url": url }),
+        ),
+        AiRemoteConfigKind::HttpMcpServers => (
+            &["mcpServers"],
             json!({ "type": "http", "url": url }),
         ),
         _ => {
@@ -872,8 +877,8 @@ mod tests {
     }
 
     #[test]
-    fn registry_contains_all_23_clients_with_hermes_first() {
-        assert_eq!(AI_CLIENT_TARGETS.len(), 23);
+    fn registry_contains_all_33_clients_with_hermes_first() {
+        assert_eq!(AI_CLIENT_TARGETS.len(), 33);
         assert_eq!(AI_CLIENT_TARGETS[0].id, "hermes");
         assert!(find_client_target(" HERMES ").is_some());
         assert!(find_client_target("nonexistent").is_none());
@@ -884,13 +889,13 @@ mod tests {
                 c.id
             })
             .collect();
-        assert_eq!(unique_ids.len(), 23);
+        assert_eq!(unique_ids.len(), 33);
         assert_eq!(
             AI_CLIENT_TARGETS
                 .iter()
                 .filter(|c| c.format == AiConfigFormat::Portal)
                 .count(),
-            3
+            11
         );
     }
 

@@ -38,6 +38,7 @@ const KIND_MAP: Record<string, string> = {
   geminiHttpUrl: 'HttpUrlMcpServers',
   windsurfServerUrl: 'ServerUrlMcpServers',
   vscodeServers: 'HttpServers',
+  mcpServersHttp: 'HttpMcpServers',
   tomlMcpServers: 'TomlMcpServers',
   vibeTomlArray: 'TomlMcpServersArray',
 };

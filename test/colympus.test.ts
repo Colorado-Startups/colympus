@@ -79,7 +79,7 @@ test('roster defines all 15 Hero Agents, Hermes #1, and 512px portraits', () => 
 });
 
 test('wizard registry keeps Hermes first and excludes OpenBot and Cherry Studio', () => {
-  assert.equal(AI_CLIENTS.length, 23);
+  assert.equal(AI_CLIENTS.length, 33);
   assert.equal(AI_CLIENTS[0]?.id, 'hermes');
   const ids = new Set(AI_CLIENTS.map((c) => c.id));
   assert.equal(ids.has('openbot'), false);
@@ -1997,19 +1997,19 @@ test('colympus-connect --character linken --client antigravity writes mode 0600,
   }
 });
 
-test('wizard Antigravity recipe, 23-host auth badges, and CK-1 client IDs match @colorado-startups/character-kit v1.9.0', async () => {
+test('wizard Antigravity recipe, 33-host auth badges, and CK-1 client IDs match @colorado-startups/character-kit v1.10.2', async () => {
   const { buildValidatedRecipes, formatAuthCapabilityBadge, renderWizardForCharacter, seedWizardUrls } = await import('../ui/src-ts/wizard.ts');
   const kitPkg = JSON.parse(
     readFileSync(join(ROOT, 'node_modules', '@colorado-startups', 'character-kit', 'package.json'), 'utf8'),
   ) as { version: string };
-  assert.equal(kitPkg.version, '1.9.0');
-  assert.equal(AI_CLIENTS.length, 23);
+  assert.equal(kitPkg.version, '1.10.2');
+  assert.equal(AI_CLIENTS.length, 33);
 
   for (const character of CHARACTERS) {
     const url = `https://${character.slug}.coloradostartups.workers.dev/mcp`;
     const stdioPackage = `@colorado-startups/${character.slug}-mcp`;
     const validated = buildValidatedRecipes(character, url, 'hermes');
-    assert.equal(validated.otherRecipes.length, 22);
+    assert.equal(validated.otherRecipes.length, 32);
     const agy = validated.otherRecipes.find((r) => r.id === 'antigravity');
     assert.ok(agy, `Missing Antigravity recipe for ${character.slug}`);
     assert.equal(agy.name, 'Antigravity');
@@ -2029,9 +2029,8 @@ test('wizard Antigravity recipe, 23-host auth badges, and CK-1 client IDs match 
         stdioPackage,
       }),
     );
-    const { configPaths: _ignoredPaths, ...agyWithoutPaths } = agy;
     assert.deepEqual(
-      agyWithoutPaths,
+      agy,
       renderClientRecipe('antigravity', {
         slug: character.slug,
         name: character.name,
@@ -2072,7 +2071,7 @@ test('wizard Antigravity recipe, 23-host auth badges, and CK-1 client IDs match 
   try {
     seedWizardUrls({});
     renderWizardForCharacter(linken, 'hermes');
-    assert.equal(summaryEl.textContent, 'Already use another AI app? (22 supported hosts)');
+    assert.equal(summaryEl.textContent, 'Already use another AI app? (32 supported hosts)');
     const featuredCard = dom.byId.get('featuredHostCard')!;
     const featuredBadge = featuredCard.children[0]?.children[1];
     assert.equal(featuredBadge?.textContent, 'MCP-Guided / DCR');
@@ -2083,7 +2082,7 @@ test('wizard Antigravity recipe, 23-host auth badges, and CK-1 client IDs match 
     urlInput.dispatch('input');
 
     const otherList = dom.byId.get('otherHostsList')!;
-    assert.equal(otherList.children.length, 22);
+    assert.equal(otherList.children.length, 32);
     const findRow = (label: string) =>
       otherList.children.find((row) => row.children[0]?.children[0]?.textContent === label);
 

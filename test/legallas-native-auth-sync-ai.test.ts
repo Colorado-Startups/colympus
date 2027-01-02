@@ -145,13 +145,13 @@ async function flush(): Promise<void> {
   await new Promise((r) => setTimeout(r, 15));
 }
 
-test('ai-application-connectors registry exposes 23 non-PRC AI apps with Hermes first', () => {
-  assert.equal(AI_CLIENTS.length, 23);
+test('ai-application-connectors registry exposes 33 non-PRC AI apps with Hermes first', () => {
+  assert.equal(AI_CLIENTS.length, 33);
   assert.equal(AI_CLIENTS[0]?.id, 'hermes');
   const listed = listSupportedAiClients({ homeDir: os.tmpdir() });
-  assert.equal(listed.length, 23);
+  assert.equal(listed.length, 33);
   const portalCount = listed.filter((c) => c.configFormat === 'portal').length;
-  assert.equal(portalCount, 2);
+  assert.equal(portalCount, 10);
 });
 
 test('CLI --client auto wires detected JSON/TOML/YAML configs at 0600 and enforces fresh confirmation on endpoint change', () => {
