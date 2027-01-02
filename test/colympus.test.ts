@@ -79,7 +79,7 @@ test('roster defines all 15 Hero Agents, Hermes #1, and 512px portraits', () => 
 });
 
 test('wizard registry keeps Hermes first and excludes OpenBot and Cherry Studio', () => {
-  assert.equal(AI_CLIENTS.length, 23);
+  assert.equal(AI_CLIENTS.length, 33);
   assert.equal(AI_CLIENTS[0]?.id, 'hermes');
   const ids = new Set(AI_CLIENTS.map((c) => c.id));
   assert.equal(ids.has('openbot'), false);
@@ -2002,14 +2002,14 @@ test('wizard Antigravity recipe, 23-host auth badges, and CK-1 client IDs match 
   const kitPkg = JSON.parse(
     readFileSync(join(ROOT, 'node_modules', '@colorado-startups', 'character-kit', 'package.json'), 'utf8'),
   ) as { version: string };
-  assert.equal(kitPkg.version, '1.9.0');
-  assert.equal(AI_CLIENTS.length, 23);
+  assert.equal(kitPkg.version, '1.10.2');
+  assert.equal(AI_CLIENTS.length, 33);
 
   for (const character of CHARACTERS) {
     const url = `https://${character.slug}.coloradostartups.workers.dev/mcp`;
     const stdioPackage = `@colorado-startups/${character.slug}-mcp`;
     const validated = buildValidatedRecipes(character, url, 'hermes');
-    assert.equal(validated.otherRecipes.length, 22);
+    assert.equal(validated.otherRecipes.length, 32);
     const agy = validated.otherRecipes.find((r) => r.id === 'antigravity');
     assert.ok(agy, `Missing Antigravity recipe for ${character.slug}`);
     assert.equal(agy.name, 'Antigravity');
