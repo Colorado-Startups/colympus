@@ -49,6 +49,7 @@ pub enum AiRemoteConfigKind {
     HttpUrlMcpServers,
     ServerUrlMcpServers,
     HttpServers,
+    HttpMcpServers,
     TomlMcpServers,
     TomlMcpServersArray,
     Portal,
@@ -156,6 +157,10 @@ fn json_root_and_entry(kind: AiRemoteConfigKind, url: &str, is_local: bool) -> (
         ),
         AiRemoteConfigKind::HttpServers => (
             &["servers"],
+            json!({ "type": "http", "url": url }),
+        ),
+        AiRemoteConfigKind::HttpMcpServers => (
+            &["mcpServers"],
             json!({ "type": "http", "url": url }),
         ),
         _ => {
