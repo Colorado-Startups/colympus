@@ -1997,7 +1997,7 @@ test('colympus-connect --character linken --client antigravity writes mode 0600,
   }
 });
 
-test('wizard Antigravity recipe, 23-host auth badges, and CK-1 client IDs match @colorado-startups/character-kit v1.9.0', async () => {
+test('wizard Antigravity recipe, 33-host auth badges, and CK-1 client IDs match @colorado-startups/character-kit v1.10.2', async () => {
   const { buildValidatedRecipes, formatAuthCapabilityBadge, renderWizardForCharacter, seedWizardUrls } = await import('../ui/src-ts/wizard.ts');
   const kitPkg = JSON.parse(
     readFileSync(join(ROOT, 'node_modules', '@colorado-startups', 'character-kit', 'package.json'), 'utf8'),
@@ -2029,9 +2029,8 @@ test('wizard Antigravity recipe, 23-host auth badges, and CK-1 client IDs match 
         stdioPackage,
       }),
     );
-    const { configPaths: _ignoredPaths, ...agyWithoutPaths } = agy;
     assert.deepEqual(
-      agyWithoutPaths,
+      agy,
       renderClientRecipe('antigravity', {
         slug: character.slug,
         name: character.name,
@@ -2072,7 +2071,7 @@ test('wizard Antigravity recipe, 23-host auth badges, and CK-1 client IDs match 
   try {
     seedWizardUrls({});
     renderWizardForCharacter(linken, 'hermes');
-    assert.equal(summaryEl.textContent, 'Already use another AI app? (22 supported hosts)');
+    assert.equal(summaryEl.textContent, 'Already use another AI app? (32 supported hosts)');
     const featuredCard = dom.byId.get('featuredHostCard')!;
     const featuredBadge = featuredCard.children[0]?.children[1];
     assert.equal(featuredBadge?.textContent, 'MCP-Guided / DCR');
@@ -2083,7 +2082,7 @@ test('wizard Antigravity recipe, 23-host auth badges, and CK-1 client IDs match 
     urlInput.dispatch('input');
 
     const otherList = dom.byId.get('otherHostsList')!;
-    assert.equal(otherList.children.length, 22);
+    assert.equal(otherList.children.length, 32);
     const findRow = (label: string) =>
       otherList.children.find((row) => row.children[0]?.children[0]?.textContent === label);
 
