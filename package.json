@@ -36,7 +36,7 @@
   },
   "dependencies": {
     "@colorado-startups/ai-application-connectors": "^0.3.0",
-    "@colorado-startups/character-kit": "^1.9.0",
+    "@colorado-startups/character-kit": "^1.10.2",
     "@colorado-startups/cloudflare-free-tier-guard": "^1.0.0",
     "@colorado-startups/startup-legal-templates": "^0.2.2",
     "three": "0.187.0"
